@@ -23,6 +23,33 @@ test("7 AM Pacific in winter is 15:00 UTC, and 14:00 UTC sends nothing", () => {
   ]);
 });
 
+test("every-day paint digest and site-ready send Tuesday and Saturday", () => {
+  const options = {
+    timezone: "America/Los_Angeles",
+    sendHour: 7,
+    notesDigestHour: 7,
+    notesDigestEnabled: true,
+    digestWeekday: 5,
+    digestEveryWeekday: true,
+    wallcoveringDigestWeekday: 5,
+    siteReadyWeekday: 1,
+    siteReadyEveryWeekday: true,
+  };
+  const tuesdayMorning = new Date("2026-11-24T15:00:00.000Z");
+  const saturdayMorning = new Date("2026-11-28T15:00:00.000Z");
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(tuesdayMorning, options), [
+    "daily",
+    "monday",
+    "weekly",
+    "notes",
+  ]);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(saturdayMorning, options), ["monday", "weekly"]);
+  assert.deepEqual(
+    trackerSlotsForWeekday(2, { ...options, digestEveryWeekday: false, siteReadyEveryWeekday: false }),
+    ["daily", "notes"],
+  );
+});
+
 test("Monday's mail includes the combined digest and leaves Friday's wallcovering digest out", () => {
   assert.deepEqual(
     trackerSlotsForWeekday(1, {

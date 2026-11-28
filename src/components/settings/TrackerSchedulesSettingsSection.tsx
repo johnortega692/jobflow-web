@@ -148,21 +148,35 @@ function SendNowButton({
 
 function WeekdaySelect({
   value,
+  everyWeekday,
+  allowEveryWeekday,
   disabled,
   onChange,
+  onEveryWeekday,
 }: {
   value: number;
+  everyWeekday?: boolean;
+  allowEveryWeekday?: boolean;
   disabled?: boolean;
   onChange: (value: number) => void;
+  onEveryWeekday?: (value: boolean) => void;
 }) {
   return (
     <select
       className="sched-day-select"
-      value={value}
+      value={everyWeekday ? "every" : value}
       disabled={disabled}
-      onChange={(e) => onChange(Number(e.target.value))}
+      onChange={(e) => {
+        if (e.target.value === "every") {
+          onEveryWeekday?.(true);
+          return;
+        }
+        onEveryWeekday?.(false);
+        onChange(Number(e.target.value));
+      }}
       aria-label="Send day"
     >
+      {allowEveryWeekday ? <option value="every">Every day</option> : null}
       {WEEKDAY_LABELS.map((label, day) => (
         <option key={label} value={day}>
           {label}
@@ -617,7 +631,7 @@ export function TrackerSchedulesSettingsSection({
           <div className="sched-card-copy">
             <strong>Send weekly submittal digests</strong>
             <p>
-              pick a day per digest · Sat/Sun send Monday · {hourLabel} {tzShort}
+              pick a day per digest · paint digest and site-ready can send every day, including Saturday and Sunday · a single weekend day sends Monday · {hourLabel} {tzShort}
             </p>
           </div>
           <span className="sched-hint">Send now = test copy to you</span>
@@ -630,7 +644,10 @@ export function TrackerSchedulesSettingsSection({
           disabled={readOnly || !schedule.weekly.enabled}
           busy={sending === "combined"}
           weekday={schedule.weekly.digest_weekday}
+          everyWeekday={schedule.weekly.digest_every_weekday}
+          allowEveryWeekday
           onWeekday={(digest_weekday) => patchWeekly({ digest_weekday })}
+          onEveryWeekday={(digest_every_weekday) => patchWeekly({ digest_every_weekday })}
           onToggle={(combined_digest) => patchWeekly({ combined_digest })}
           onSend={() => void runTestSend("combined", (ctx) => sendDigestKind("combined", ctx))}
         />
@@ -652,7 +669,10 @@ export function TrackerSchedulesSettingsSection({
           disabled={readOnly || !schedule.weekly.enabled}
           busy={sending === "site_ready"}
           weekday={schedule.weekly.site_ready_weekday}
+          everyWeekday={schedule.weekly.site_ready_every_weekday}
+          allowEveryWeekday
           onWeekday={(site_ready_weekday) => patchWeekly({ site_ready_weekday })}
+          onEveryWeekday={(site_ready_every_weekday) => patchWeekly({ site_ready_every_weekday })}
           onToggle={(startup_site_ready) => patchWeekly({ startup_site_ready })}
           onSend={() => void runTestSend("site_ready", sendSiteReadyTest)}
         />
@@ -678,7 +698,10 @@ function ScheduleRow({
   disabled,
   busy,
   weekday,
+  everyWeekday,
+  allowEveryWeekday,
   onWeekday,
+  onEveryWeekday,
   hour,
   onHour,
   sendLabel,
@@ -692,7 +715,10 @@ function ScheduleRow({
   disabled?: boolean;
   busy: boolean;
   weekday?: number;
+  everyWeekday?: boolean;
+  allowEveryWeekday?: boolean;
   onWeekday?: (value: number) => void;
+  onEveryWeekday?: (value: boolean) => void;
   hour?: number;
   onHour?: (value: number) => void;
   sendLabel?: string;
@@ -723,7 +749,14 @@ function ScheduleRow({
           ))}
         </select>
       ) : typeof weekday === "number" && onWeekday ? (
-        <WeekdaySelect value={weekday} disabled={disabled} onChange={onWeekday} />
+        <WeekdaySelect
+          value={weekday}
+          everyWeekday={everyWeekday}
+          allowEveryWeekday={allowEveryWeekday}
+          disabled={disabled}
+          onChange={onWeekday}
+          onEveryWeekday={onEveryWeekday}
+        />
       ) : (
         <span className="sched-row-meta">{meta}</span>
       )}

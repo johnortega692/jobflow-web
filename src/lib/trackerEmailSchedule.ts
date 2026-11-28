@@ -40,10 +40,14 @@ export type TrackerEmailSchedule = {
     startup_site_ready: boolean;
     /** Weekday (0–6, local timezone) to send combined digest. */
     digest_weekday: number;
+    /** When true, the combined digest sends every day, including Saturday and Sunday. The saved day is kept for when this is turned off. */
+    digest_every_weekday: boolean;
     /** Weekday (0–6, local timezone) to send wallcovering-only digest. */
     wallcovering_digest_weekday: number;
     /** Weekday (0–6, local timezone) to send site-ready + Needs attention. */
     site_ready_weekday: number;
+    /** When true, site-ready sends every day, including Saturday and Sunday. The saved day is kept for when this is turned off. */
+    site_ready_every_weekday: boolean;
   };
   /** Weekday-morning follow-ups digest. Weekends are skipped. */
   notes_digest: {
@@ -70,8 +74,10 @@ export const DEFAULT_TRACKER_EMAIL_SCHEDULE: TrackerEmailSchedule = {
     wallcovering_digest: false,
     startup_site_ready: true,
     digest_weekday: DEFAULT_DIGEST_WEEKDAY,
+    digest_every_weekday: false,
     wallcovering_digest_weekday: DEFAULT_DIGEST_WEEKDAY,
     site_ready_weekday: DEFAULT_SITE_READY_WEEKDAY,
+    site_ready_every_weekday: false,
   },
   notes_digest: {
     enabled: true,
@@ -215,11 +221,17 @@ export function normalizeTrackerEmailSchedule(raw: unknown): TrackerEmailSchedul
     }
     if (typeof w.billing_due === "boolean") legacyWeeklyBillingDue = w.billing_due;
     base.weekly.digest_weekday = normalizeWeekday(w.digest_weekday, DEFAULT_DIGEST_WEEKDAY);
+    if (typeof w.digest_every_weekday === "boolean") {
+      base.weekly.digest_every_weekday = w.digest_every_weekday;
+    }
     base.weekly.wallcovering_digest_weekday = normalizeWeekday(
       w.wallcovering_digest_weekday,
       base.weekly.digest_weekday,
     );
     base.weekly.site_ready_weekday = normalizeWeekday(w.site_ready_weekday, DEFAULT_SITE_READY_WEEKDAY);
+    if (typeof w.site_ready_every_weekday === "boolean") {
+      base.weekly.site_ready_every_weekday = w.site_ready_every_weekday;
+    }
   }
 
   base.notes_digest.send_hour = base.send_hour;
@@ -274,20 +286,25 @@ export function trackerSlotsForWeekday(
   weekday: number,
   weekdays?: {
     digestWeekday?: number;
+    digestEveryWeekday?: boolean;
     wallcoveringDigestWeekday?: number;
     siteReadyWeekday?: number;
+    siteReadyEveryWeekday?: boolean;
     notesDigestEnabled?: boolean;
   },
 ): TrackerEmailCronSlot[] {
   const notesEnabled = weekdays?.notesDigestEnabled !== false;
   const slots: TrackerEmailCronSlot[] = [];
-  if (!isWeekendWeekday(weekday)) slots.push("daily");
+  const weekend = isWeekendWeekday(weekday);
+  if (!weekend) slots.push("daily");
   const digest = effectiveScheduleWeekday(weekdays?.digestWeekday, DEFAULT_DIGEST_WEEKDAY);
   const wcDigest = effectiveScheduleWeekday(weekdays?.wallcoveringDigestWeekday, digest);
   const siteReady = effectiveScheduleWeekday(weekdays?.siteReadyWeekday, DEFAULT_SITE_READY_WEEKDAY);
-  if (weekday === siteReady) slots.push("monday");
-  if (weekday === digest || weekday === wcDigest) slots.push("weekly");
-  if (notesEnabled && !isWeekendWeekday(weekday)) slots.push("notes");
+  if (weekday === siteReady || weekdays?.siteReadyEveryWeekday) slots.push("monday");
+  if (weekday === digest || weekday === wcDigest || weekdays?.digestEveryWeekday) {
+    slots.push("weekly");
+  }
+  if (notesEnabled && !weekend) slots.push("notes");
   return slots;
 }
 
@@ -296,8 +313,10 @@ export function trackerCronSlotsDueOnUtcDate(
   now: Date,
   weekdays?: {
     digestWeekday?: number;
+    digestEveryWeekday?: boolean;
     wallcoveringDigestWeekday?: number;
     siteReadyWeekday?: number;
+    siteReadyEveryWeekday?: boolean;
     timezone?: string;
     sendHour?: number;
     /** Follow-ups digest. Omitted means on, at `sendHour`, weekdays only. */
@@ -345,8 +364,10 @@ export function resolveTrackerCronSlots(input: {
   cronScheduleHeader?: string;
   now?: Date;
   digestWeekday?: number;
+  digestEveryWeekday?: boolean;
   wallcoveringDigestWeekday?: number;
   siteReadyWeekday?: number;
+  siteReadyEveryWeekday?: boolean;
   timezone?: string;
   sendHour?: number;
   notesDigestEnabled?: boolean;
@@ -362,8 +383,10 @@ export function resolveTrackerCronSlots(input: {
 
   return trackerCronSlotsDueOnUtcDate(input.now ?? new Date(), {
     digestWeekday: input.digestWeekday,
+    digestEveryWeekday: input.digestEveryWeekday,
     wallcoveringDigestWeekday: input.wallcoveringDigestWeekday,
     siteReadyWeekday: input.siteReadyWeekday,
+    siteReadyEveryWeekday: input.siteReadyEveryWeekday,
     timezone: input.timezone,
     sendHour: input.sendHour,
     notesDigestEnabled: input.notesDigestEnabled,

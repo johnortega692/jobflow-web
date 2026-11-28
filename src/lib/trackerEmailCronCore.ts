@@ -207,7 +207,8 @@ export async function runTrackerEmailCron(slot: TrackerEmailCronSlot): Promise<C
         const digestDay = effectiveScheduleWeekday(schedule.weekly.digest_weekday);
         const wcDigestDay = effectiveScheduleWeekday(schedule.weekly.wallcovering_digest_weekday, digestDay);
         if (schedule.weekly.combined_digest) {
-          if (weekday !== digestDay) {
+          const digestDue = schedule.weekly.digest_every_weekday || weekday === digestDay;
+          if (!digestDue) {
             result.skipped.push(`${label}: combined digest skipped (not ${weekdayLabel(digestDay)})`);
           } else if (!primaryEmail) {
             result.skipped.push(`${label}: combined digest skipped (no primary email)`);
