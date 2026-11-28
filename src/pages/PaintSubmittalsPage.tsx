@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { useOutletContext } from "react-router-dom";
+import { HelpButton } from "../components/help/HelpButton";
+import { HelpFrame } from "../components/help/HelpFrame";
 import { StartRevisionFromHistoryModal } from "../components/submittals/StartRevisionFromHistoryModal";
 import { applySubmittalEdit } from "../lib/submittalDraftGuard";
 import { AtticStockOrderModal } from "../components/paint/AtticStockOrderModal";
@@ -11,6 +13,7 @@ import { PaintSubmittalMetaPanel } from "../components/paint/PaintSubmittalMetaP
 import { PaintItemRow } from "../components/paint/PaintItemRow";
 import { SubmittalHistoryModal } from "../components/paint/SubmittalHistoryModal";
 import { PaintImageImport } from "../components/PaintImageImport";
+import { PaintPackageLinkStatus } from "../components/sds/PaintPackageLinkList";
 import { useAuth } from "../contexts/AuthContext";
 import { useLetterhead } from "../contexts/LetterheadContext";
 import {
@@ -110,7 +113,7 @@ export function PaintSubmittalsPage() {
   const [atticOpen, setAtticOpen] = useState(false);
   const [emailDraft, setEmailDraft] = useState<PaintSubmittalData | null>(null);
   const [prepOpen, setPrepOpen] = useState(false);
-  const [toolbarMenu, setToolbarMenu] = useState<"new" | "help" | "order" | null>(null);
+  const [toolbarMenu, setToolbarMenu] = useState<"new" | "order" | null>(null);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingDraft, setTrackingDraft] = useState("");
   const [itemsMenu, setItemsMenu] = useState<"add" | "more" | null>(null);
@@ -348,7 +351,7 @@ export function PaintSubmittalsPage() {
       (item) => (paintItemSpecScope(item) === "secondary" && secondary ? secondary : lead),
       catalogProducts,
     );
-    return paintPackageGaps(groups, productPacket.sections);
+    return paintPackageGaps(groups, productPacket.sections, productPacket.product_links);
   }, [draft, productPacket.sections, catalogProducts]);
   const itemsStatus = useMemo(() => {
     const packageNumber = formatSubmittalNumberDisplay(productPacket.submittal_number);
@@ -713,6 +716,19 @@ export function PaintSubmittalsPage() {
     await persist(draft, history);
   }
 
+  async function onLinkPackageProduct(groupKey: string, sectionId: string) {
+    const label = paintLinkGaps.unmatched.find((gap) => gap.key === groupKey)?.label ?? "Product";
+    const nextPacket = {
+      ...productPacket,
+      product_links: [
+        ...(productPacket.product_links ?? []).filter((link) => link.group_key !== groupKey),
+        { group_key: groupKey, section_id: sectionId },
+      ],
+    };
+    const ok = await save({ ...tradeData, sds_packet: nextPacket });
+    if (ok) setStatus(`${label} linked to the package product.`);
+  }
+
   async function onDownloadPdf() {
     if (!confirmGapsIfNeeded()) return;
     try {
@@ -906,6 +922,7 @@ export function PaintSubmittalsPage() {
   if (loading) return <p className="muted">Loading paint submittal…</p>;
 
   return (
+    <HelpFrame helpId="submittal-paint">
     <div className="stack paint-submittal-page">
       <div className="card paint-toolbar" ref={toolbarRef}>
         <div className="paint-toolbar-row">
@@ -913,6 +930,7 @@ export function PaintSubmittalsPage() {
           <button
             type="button"
             className="btn paint-toolbar-new"
+            data-help="new"
             aria-haspopup="menu"
             aria-expanded={toolbarMenu === "new"}
             onClick={() => setToolbarMenu((open) => (open === "new" ? null : "new"))}
@@ -974,6 +992,7 @@ export function PaintSubmittalsPage() {
                   type="button"
                   role="menuitem"
                   title="Copy this issued package into the next revision"
+                  data-help="create-next-revision"
                   onClick={() => {
                     setToolbarMenu(null);
                     onCreateRevision();
@@ -992,6 +1011,7 @@ export function PaintSubmittalsPage() {
               <button
                 type="button"
                 className="btn paint-toolbar-order"
+                data-help="order"
                 aria-haspopup="menu"
                 aria-expanded={toolbarMenu === "order"}
                 onClick={() => setToolbarMenu((open) => (open === "order" ? null : "order"))}
@@ -1058,34 +1078,7 @@ export function PaintSubmittalsPage() {
             </svg>
             History
           </button>
-          <div className="paint-toolbar-menu">
-            <button
-              type="button"
-              className="paint-toolbar-help-btn"
-              aria-label="How revisions work"
-              aria-expanded={toolbarMenu === "help"}
-              title="How revisions work"
-              onClick={() => setToolbarMenu((open) => (open === "help" ? null : "help"))}
-            >
-              ?
-            </button>
-            {toolbarMenu === "help" ? (
-              <div className="paint-toolbar-help" role="dialog" aria-label="How revisions work">
-                <strong>How revisions work</strong>
-                <p>
-                  Added colors or a color switch after the first package was issued: use{" "}
-                  <strong>Create next revision</strong> (same submittal number). It copies the list — change the
-                  color on the existing row, and <strong>Add row</strong> for new colors. Do not import the whole
-                  schedule again, or labels will duplicate. <strong>Download PDF</strong> on the revision is a new
-                  file for the GC: the full updated list, Revision number, and your revision note. Lines are marked{" "}
-                  <strong>NEW</strong>, <strong>REVISED</strong>, <strong>Removed</strong>, or <strong>No Change</strong>{" "}
-                  against the previous issued package. It does not replace the first PDF they already received.{" "}
-                  <strong>Order</strong> lets you check which colors to request — on a revision, new and switched
-                  colors are selected; use All if you need every color again.
-                </p>
-              </div>
-            ) : null}
-          </div>
+          <HelpButton helpId="submittal-paint" />
           <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void onSave()}>
             {saving ? "Saving…" : "Save"}
           </button>
@@ -1129,6 +1122,7 @@ export function PaintSubmittalsPage() {
             <button
               type="button"
               className="btn btn-primary paint-toolbar-download"
+              data-help="download-pdf"
               onClick={() => void onDownloadPdf()}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -1182,6 +1176,15 @@ export function PaintSubmittalsPage() {
           <div className="paint-items-title">
             <h3>Paint items ({draft.items.length})</h3>
             <p className={`paint-items-status paint-items-status--${primerStatus.tone}`}>{primerStatus.text}</p>
+            {paintLinkGaps.unmatched.length && itemsReadiness.missingColor === 0 ? (
+              <PaintPackageLinkStatus
+                text={itemsStatus.text}
+                gaps={paintLinkGaps.unmatched}
+                sections={productPacket.sections}
+                disabled={saving}
+                onLink={(groupKey, sectionId) => void onLinkPackageProduct(groupKey, sectionId)}
+              />
+            ) : (
             <p
               className={`paint-items-status paint-items-status--${itemsStatus.tone}`}
               title={"title" in itemsStatus ? itemsStatus.title : undefined}
@@ -1200,6 +1203,7 @@ export function PaintSubmittalsPage() {
               )}
               {itemsStatus.text}
             </p>
+            )}
             {draft.items.some((item) => item.pdf_hidden) ? (
               <p className="muted small paint-items-pdf-note">
                 {draft.items.filter((item) => item.pdf_hidden).length} hidden from the PDF
@@ -1261,6 +1265,7 @@ export function PaintSubmittalsPage() {
                 <button
                   type="button"
                   className="btn btn-secondary paint-items-action-btn paint-split-btn-main"
+                  data-help="add-row"
                   onClick={() => addPaintRow("primary")}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -1388,7 +1393,7 @@ export function PaintSubmittalsPage() {
                   <p className="muted small">{primaryIndexed.length} line(s)</p>
                 </div>
                 <div className="paint-add-buttons">
-                  <button type="button" className="btn btn-primary btn-small" onClick={() => addPaintRow("primary")}>
+                  <button type="button" className="btn btn-primary btn-small" data-help="add-row" onClick={() => addPaintRow("primary")}>
                     + Add row
                   </button>
                   <button
@@ -1576,6 +1581,8 @@ export function PaintSubmittalsPage() {
           onClose={() => setPrepOpen(false)}
         />
       )}
+
     </div>
+    </HelpFrame>
   );
 }

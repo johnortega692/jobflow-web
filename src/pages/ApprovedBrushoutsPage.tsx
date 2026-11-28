@@ -465,6 +465,8 @@ export function ApprovedBrushoutsPage() {
           jobNumber={project.job_number}
           brushoutRows={rows}
           updatedByName={approverName}
+          importSources={importSources}
+          paintVendor={paintVendor}
         />
       ) : null}
 

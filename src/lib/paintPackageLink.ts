@@ -1,7 +1,7 @@
 import { parseSheenSelection, type PaintProduct } from "./paintCatalog.js";
 import { formatRevisionTag, formatSubmittalNumberDisplay } from "./printCore.js";
 import { sectionHasAnyAttachment } from "./sdsSectionModel.js";
-import type { PaintItem, SdsSection } from "../types/tradeDocuments";
+import type { PaintItem, PaintPackageProductLink, SdsSection } from "../types/tradeDocuments";
 
 type ScheduleMark = {
   label: string;
@@ -26,12 +26,26 @@ export type PaintPackageMerge = {
   updated: number;
 };
 
+export type PaintPackageGap = {
+  key: string;
+  label: string;
+};
+
 export type PaintPackageGaps = {
   /** Products on the color schedule with no matching package section. */
   scheduleOnly: string[];
+  /** Same products as scheduleOnly, with the key used to store a manual link. */
+  unmatched: PaintPackageGap[];
   /** Paint package sections that are not on the color schedule. */
   packageOnly: string[];
 };
+
+export function paintPackageSectionChoiceLabel(section: SdsSection): string {
+  const title = [section.manufacturer.trim(), section.product.trim()].filter(Boolean).join(" · ");
+  const finish = section.finish_type.trim();
+  if (title && finish) return `${title} · ${finish}`;
+  return title || finish || "Untitled section";
+}
 
 function norm(value: string): string {
   return value.trim().toLowerCase();
@@ -391,14 +405,35 @@ function sectionMatchesGroup(section: SdsSection, group: PaintPackageGroup): boo
   });
 }
 
-export function paintPackageGaps(groups: PaintPackageGroup[], sections: SdsSection[]): PaintPackageGaps {
+export function paintPackageGaps(
+  groups: PaintPackageGroup[],
+  sections: SdsSection[],
+  links: PaintPackageProductLink[] = [],
+): PaintPackageGaps {
   const used = new Set<string>();
+  const sectionById = new Map(sections.map((section) => [section.id, section]));
+  const linkByGroup = new Map<string, string>();
+  for (const link of links) {
+    const groupKey = link.group_key.trim();
+    const sectionId = link.section_id.trim();
+    if (!groupKey || !sectionId || !sectionById.has(sectionId)) continue;
+    linkByGroup.set(groupKey, sectionId);
+  }
   const scheduleOnly: string[] = [];
+  const unmatched: PaintPackageGap[] = [];
 
   for (const group of groups) {
+    const linkedId = linkByGroup.get(group.key);
+    const linked = linkedId ? sectionById.get(linkedId) : undefined;
+    if (linked && !used.has(linked.id)) {
+      used.add(linked.id);
+      continue;
+    }
     const match = sections.find((section) => !used.has(section.id) && sectionMatchesGroup(section, group));
     if (!match) {
-      scheduleOnly.push(productLabel(group.product, group.manufacturer, group.sheen));
+      const label = productLabel(group.product, group.manufacturer, group.sheen);
+      scheduleOnly.push(label);
+      unmatched.push({ key: group.key, label });
       continue;
     }
     used.add(match.id);
@@ -407,10 +442,11 @@ export function paintPackageGaps(groups: PaintPackageGroup[], sections: SdsSecti
   const packageOnly = sections
     .filter((section) => section.category === "Paint")
     .filter((section) => section.product.trim() || section.manufacturer.trim())
+    .filter((section) => !used.has(section.id))
     .filter((section) => !groups.some((group) => sectionMatchesGroup(section, group)))
     .map((section) => productLabel(section.product, section.manufacturer, section.finish_type));
 
-  return { scheduleOnly, packageOnly };
+  return { scheduleOnly, unmatched, packageOnly };
 }
 
 function bulletList(title: string, items: string[]): string {

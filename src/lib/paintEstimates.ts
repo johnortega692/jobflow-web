@@ -1,7 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
-import { parseSheenSelection } from "./paintCatalog";
-import { isStandalonePrimerBrushout, type ApprovedBrushoutDraft } from "./approvedBrushouts";
+import { parseSheenSelection, type PaintProduct } from "./paintCatalog";
+import {
+  isStandalonePrimerBrushout,
+  paintItemToBrushoutDraft,
+  type ApprovedBrushoutDraft,
+} from "./approvedBrushouts";
+import type { PaintItem } from "../types/tradeDocuments";
 
 export type PaintEstimateRole = "finish" | "primer" | "custom";
 
@@ -100,6 +105,26 @@ function brushoutEstimateTargets(rows: ApprovedBrushoutDraft[]): Omit<PaintEstim
     primers.push({ key, product: primer, sheen: "", role: "primer" });
   }
   return [...finishes, ...primers];
+}
+
+/** Unique products, sheens, and primers from paint lines, skipping ones already on the estimate. */
+export function estimateDraftsFromPaintItems(
+  items: PaintItem[],
+  products: PaintProduct[],
+  paintVendor: string,
+  taken: Set<string>,
+): PaintEstimateDraft[] {
+  const drafts = items.map((item, index) => paintItemToBrushoutDraft(item, index, paintVendor, products));
+  return brushoutEstimateTargets(drafts)
+    .filter((target) => target.product.trim() && !taken.has(target.key))
+    .map((target) => ({
+      ...target,
+      gallons: "",
+      notes: "",
+      adjustment: "",
+      orderedGallons: 0,
+      offList: true,
+    }));
 }
 
 /** Brush-out products with any saved gallons. Saved rows no longer on the list stay so nothing is lost. */

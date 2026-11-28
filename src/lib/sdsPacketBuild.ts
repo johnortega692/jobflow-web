@@ -4,7 +4,13 @@ import { setPdfOutlines, type PdfOutlineItem } from "./pdfOutlines";
 import { addExternalUrlLink, addInternalPageLink } from "./pdfPageLinks";
 import { paintItemsForPackageSchedule } from "./paintPackageLink";
 import { loadProductImage, isProgressiveJpeg, pngBytesFromImage } from "./productImage";
-import { buildPaintSystemSchedule, paintScheduleFromSnapshot, type PaintSystemSchedule } from "./paintSystemSchedule";
+import {
+  buildPaintSystemSchedule,
+  finishOverPrimerNote,
+  paintScheduleFromSnapshot,
+  paintSchedulePrimerText,
+  type PaintSystemSchedule,
+} from "./paintSystemSchedule";
 import type { PaintProduct } from "./paintCatalog";
 import type { PaintItem, SdsPacketData, SdsSection, WallcoveringItem } from "../types/tradeDocuments";
 import { companyLetterheadLine, formatSubmittalNumberDisplay, type PrintBranding } from "./printCore";
@@ -589,7 +595,16 @@ function summaryCell(value: string): string {
   return trimmed === "—" ? "" : trimmed;
 }
 
-function productSummaryColumns(sections: SdsSection[]): ProductSummaryColumn[] {
+function summaryNotes(section: SdsSection, schedule: PaintSystemSchedule | null): string {
+  const base = summaryCell(notesFromAttachments(section));
+  const extra = finishOverPrimerNote(section, schedule);
+  if (!extra) return base;
+  if (base.toLowerCase().includes(extra.toLowerCase())) return base;
+  if (/self-priming/i.test(extra) && /self-priming/i.test(base)) return base;
+  return base ? `${base}; ${extra}` : extra;
+}
+
+function productSummaryColumns(sections: SdsSection[], schedule: PaintSystemSchedule | null): ProductSummaryColumn[] {
   const showSpec = sections.some((section) => section.spec_section.trim());
   const candidates: (ProductSummaryColumn & { optional: boolean })[] = [
     { header: "#", weight: 0.04, optional: false, cell: (_section: SdsSection, rowNum) => String(rowNum) },
@@ -637,7 +652,7 @@ function productSummaryColumns(sections: SdsSection[]): ProductSummaryColumn[] {
       header: "Notes",
       weight: showSpec ? 0.14 : 0.2,
       optional: true,
-      cell: (section) => summaryCell(notesFromAttachments(section)),
+      cell: (section) => summaryNotes(section, schedule),
     },
   );
   return candidates
@@ -650,6 +665,7 @@ function addMaterialSummaryPage(
   packet: SdsPacketData,
   branding: PrintBranding,
   ctx: BuildContext,
+  schedule: PaintSystemSchedule | null,
 ): RowRect[] {
   const page = ctx.doc.addPage(LETTER_LANDSCAPE);
   const font = ctx.font;
@@ -666,7 +682,7 @@ function addMaterialSummaryPage(
   const tableWidth = w - tableMargin * 2;
 
   const ordered = sortSdsSectionsBySpec(packet.sections);
-  const cols = productSummaryColumns(ordered);
+  const cols = productSummaryColumns(ordered, schedule);
   const widths = columnWidthsFromWeights(
     tableWidth,
     cols.map((col) => col.weight),
@@ -1592,8 +1608,6 @@ function insertTableOfContents(
   return tocPageCount;
 }
 
-const PAINT_SCHEDULE_INTRO =
-  "Each finish product is listed with the primer it goes over. Product data (TDS and SDS) for every product follows this page, primer directly before its finish.";
 const PAINT_SCHEDULE_NOTE =
   "Colors are submitted separately as brush-outs; primers are not color-approved.";
 
@@ -1605,7 +1619,9 @@ function addPaintSystemSchedule(
   schedule: PaintSystemSchedule,
 ) {
   const margin = 36;
-  const pageW = LETTER[0];
+  const pageSize = LETTER_LANDSCAPE;
+  const pageW = pageSize[0];
+  const pageH = pageSize[1];
   const tableW = pageW - margin * 2;
   const bottom = 64;
   const ink = rgb(0.1, 0.1, 0.18);
@@ -1615,10 +1631,10 @@ function addPaintSystemSchedule(
   const white = rgb(1, 1, 1);
   const check = rgb(0.12, 0.42, 0.26);
 
-  let page = ctx.doc.addPage(LETTER);
+  let page = ctx.doc.addPage(pageSize);
 
   const drawMasthead = (continued: boolean): number => {
-    let y = LETTER[1] - 36;
+    let y = pageH - 36;
     const company = branding.companyName.trim();
     if (ctx.logo && !continued) {
       const scale = Math.min(160 / ctx.logo.width, 32 / ctx.logo.height, 1);
@@ -1643,11 +1659,13 @@ function addPaintSystemSchedule(
     const submittal = formatSubmittalNumberDisplay(packet.submittal_number) || "—";
     const spec = schedule.specSection.trim() || "—";
     page.drawText(`Job # ${jobNo}`, { x: margin, y, size: 9, font: ctx.bold, color: ink });
-    page.drawText(jobName, { x: margin + 120, y, size: 9, font: ctx.font, color: ink });
+    const jobNameWidth = ctx.font.widthOfTextAtSize(jobName, 9);
+    page.drawText(jobName, { x: (pageW - jobNameWidth) / 2, y, size: 9, font: ctx.font, color: ink });
     y -= 13;
     page.drawText(`Submittal # ${submittal}`, { x: margin, y, size: 9, font: ctx.bold, color: ink });
     const specLabel = truncateTextToWidth(`Spec section ${spec}`, tableW - 160, ctx.font, 9);
-    page.drawText(specLabel, { x: margin + 160, y, size: 9, font: ctx.font, color: ink });
+    const specWidth = ctx.font.widthOfTextAtSize(specLabel, 9);
+    page.drawText(specLabel, { x: (pageW - specWidth) / 2, y, size: 9, font: ctx.font, color: ink });
     y -= 8;
     page.drawLine({
       start: { x: margin, y },
@@ -1661,20 +1679,14 @@ function addPaintSystemSchedule(
   let y = drawMasthead(false);
   const nextPage = () => {
     drawPageFooter(page, ctx, branding, packet.preparer);
-    page = ctx.doc.addPage(LETTER);
+    page = ctx.doc.addPage(pageSize);
     y = drawMasthead(true);
   };
   const ensure = (needed: number) => {
     if (y - needed < bottom) nextPage();
   };
 
-  const introLines = wrapLines(PAINT_SCHEDULE_INTRO, ctx.font, 9, tableW);
-  ensure(introLines.length * 12 + 10);
-  for (const line of introLines) {
-    page.drawText(line, { x: margin, y, size: 9, font: ctx.font, color: ink });
-    y -= 12;
-  }
-  y -= 10;
+  y -= 22;
 
   const drawHeading = (text: string) => {
     ensure(52);
@@ -1701,29 +1713,35 @@ function addPaintSystemSchedule(
     y = rectBottom - 2;
   };
 
-  const systemWidths = columnWidthsFromWeights(tableW, [3.4, 1.5, 2.2]);
-  drawHeading("Systems");
-  drawTableHeader(["Finish", "Sheen", "Items"], systemWidths);
-  schedule.systems.forEach((system, index) => {
-    const finishWidth = Math.max(8, systemWidths[0]! - 8);
-    const sheenWidth = Math.max(8, systemWidths[1]! - 8);
-    const itemsWidth = Math.max(8, systemWidths[2]! - 8);
-    const finishLines = wrapCellLines(system.finishName, ctx.bold, 8, finishWidth);
-    const primerLines = system.primerLine.trim()
-      ? wrapCellLines(system.primerLine, ctx.font, 7.5, finishWidth)
-      : [];
-    const sheenLines = wrapCellLines(system.sheen || "—", ctx.font, 8, sheenWidth);
-    const itemLines = wrapCellLines(system.items || "—", ctx.font, 8, itemsWidth);
-    const lineCount = Math.max(finishLines.length + primerLines.length, sheenLines.length, itemLines.length, 1);
+  const showLocation = schedule.marks.some((mark) => mark.location.trim());
+  const markColumns: { header: string; weight: number; value: (mark: (typeof schedule.marks)[number]) => string; bold?: boolean }[] = [
+    { header: "Label", weight: 0.9, value: (mark) => mark.label, bold: true },
+    { header: "Color", weight: 2.2, value: (mark) => mark.color },
+    { header: "Product", weight: 1.4, value: (mark) => mark.product },
+    { header: "Sheen", weight: 1.6, value: (mark) => mark.sheen },
+    { header: "Primer", weight: 1.5, value: (mark) => paintSchedulePrimerText(mark) },
+  ];
+  if (showLocation) markColumns.push({ header: "Location", weight: 1.4, value: (mark) => mark.location });
+  const markWidths = columnWidthsFromWeights(
+    tableW,
+    markColumns.map((column) => column.weight),
+  );
+  const markHeaders = markColumns.map((column) => column.header);
+  drawTableHeader(markHeaders, markWidths);
+  schedule.marks.forEach((mark, index) => {
+    const wrapped = markColumns.map((column, columnIndex) =>
+      wrapCellLines(column.value(mark) || "—", column.bold ? ctx.bold : ctx.font, 8, Math.max(8, markWidths[columnIndex]! - 8)),
+    );
+    const lineCount = Math.max(1, ...wrapped.map((lines) => lines.length));
     const rowH = lineCount * 10 + 6;
     if (y - rowH < bottom) {
       nextPage();
-      drawTableHeader(["Finish", "Sheen", "Items"], systemWidths);
+      drawTableHeader(markHeaders, markWidths);
     }
     const rowBottom = y - rowH;
     const fill = index % 2 === 0 ? rgb(1, 1, 1) : rgb(0.97, 0.97, 0.97);
     let x = margin;
-    for (const width of systemWidths) {
+    for (const width of markWidths) {
       page.drawRectangle({
         x,
         y: rowBottom,
@@ -1735,31 +1753,16 @@ function addPaintSystemSchedule(
       });
       x += width;
     }
-    let textY = y - 11;
-    for (const line of finishLines) {
-      page.drawText(line, { x: margin + 4, y: textY, size: 8, font: ctx.bold, color: ink });
-      textY -= 10;
-    }
-    for (const line of primerLines) {
-      page.drawText(line, { x: margin + 4, y: textY, size: 7.5, font: ctx.font, color: muted });
-      textY -= 10;
-    }
-    sheenLines.forEach((line, lineIndex) => {
-      page.drawText(line, {
-        x: margin + systemWidths[0]! + 4,
-        y: y - 11 - lineIndex * 10,
-        size: 8,
-        font: ctx.font,
-        color: ink,
-      });
-    });
-    itemLines.forEach((line, lineIndex) => {
-      page.drawText(line, {
-        x: margin + systemWidths[0]! + systemWidths[1]! + 4,
-        y: y - 11 - lineIndex * 10,
-        size: 8,
-        font: ctx.font,
-        color: ink,
+    wrapped.forEach((lines, columnIndex) => {
+      const columnX = margin + markWidths.slice(0, columnIndex).reduce((sum, width) => sum + width, 0) + 4;
+      lines.forEach((line, lineIndex) => {
+        page.drawText(line, {
+          x: columnX,
+          y: y - 11 - lineIndex * 10,
+          size: 8,
+          font: markColumns[columnIndex]!.bold ? ctx.bold : ctx.font,
+          color: ink,
+        });
       });
     });
     y = rowBottom - 1;
@@ -1937,7 +1940,7 @@ export async function buildSdsPacketPdf(
   }
 
   tick("Product summary");
-  summaryRowRects = addMaterialSummaryPage(project, packet, branding, ctx);
+  summaryRowRects = addMaterialSummaryPage(project, packet, branding, ctx, chosenSchedule);
   summaryPageIndex = pageCount() - 1;
   outlines.push({ title: "Product Summary", to: summaryPageIndex });
   if (packet.include_toc) {

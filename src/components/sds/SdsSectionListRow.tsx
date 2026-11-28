@@ -83,6 +83,7 @@ export function SdsSectionListRow({
         draggable
         aria-label={`Reorder section ${index + 1}`}
         title="Drag to reorder"
+        data-help="drag-to-reorder"
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", String(index));
@@ -101,7 +102,7 @@ export function SdsSectionListRow({
         {detail ? <p className="sds-section-row-sub muted small">{detail}</p> : null}
         {primerHint ? <p className="sds-section-row-sub sds-section-primer-hint small">{primerHint}</p> : null}
         {showSelfPriming ? (
-          <label className="check sds-self-prime" onDoubleClick={(event) => event.stopPropagation()}>
+          <label className="check sds-self-prime" data-help="self-priming" onDoubleClick={(event) => event.stopPropagation()}>
             <input
               type="checkbox"
               checked={intendedUseHasSelfPriming(section.intended_use)}
@@ -138,7 +139,7 @@ export function SdsSectionListRow({
       </div>
 
       <div className="sds-section-row-actions">
-        <button type="button" className="sds-section-icon-btn" title="Edit" aria-label="Edit section" onClick={onEdit}>
+        <button type="button" className="sds-section-icon-btn" title="Edit" aria-label="Edit section" data-help="edit" onClick={onEdit}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
             <path d="M12 20h9" />
             <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
@@ -149,6 +150,7 @@ export function SdsSectionListRow({
           className="sds-section-icon-btn sds-section-icon-btn--danger"
           title="Remove"
           aria-label="Remove section"
+          data-help="remove"
           onClick={onRemove}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>

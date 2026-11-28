@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ImportApprovedBrushoutsModal } from "./ImportApprovedBrushoutsModal";
 import { PaintProductSelect } from "./PaintFieldSelects";
 import { useAuth } from "../../contexts/AuthContext";
-import type { ApprovedBrushoutDraft } from "../../lib/approvedBrushouts";
+import type { ApprovedBrushoutDraft, BrushoutImportSource } from "../../lib/approvedBrushouts";
 import {
   getProductDisplay,
   loadPaintProducts,
@@ -13,8 +14,10 @@ import {
   gallonsLabel,
   lastMinUncountedLabel,
   loadLastMinUncounted,
+  estimateDraftsFromPaintItems,
   loadPaintEstimates,
   mergePaintEstimates,
+  paintEstimateKey,
   parseAdjustmentGallons,
   parseEstimateGallons,
   savePaintEstimates,
@@ -28,6 +31,8 @@ type Props = {
   jobNumber: string;
   brushoutRows: ApprovedBrushoutDraft[];
   updatedByName: string;
+  importSources?: BrushoutImportSource[];
+  paintVendor?: string;
 };
 
 type SavedRows = Awaited<ReturnType<typeof loadPaintEstimates>>;
@@ -54,7 +59,14 @@ function emptyCustomRow(typed = false): PaintEstimateDraft {
   };
 }
 
-export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updatedByName }: Props) {
+export function PaintEstimatesCard({
+  projectId,
+  jobNumber,
+  brushoutRows,
+  updatedByName,
+  importSources = [],
+  paintVendor = "",
+}: Props) {
   const [saved, setSaved] = useState<SavedRows>([]);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
@@ -66,6 +78,8 @@ export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updated
   const [lastMin, setLastMin] = useState<LastMinUncounted>({ count: 0, amount: 0 });
   const [products, setProducts] = useState<PaintProduct[]>([]);
   const [sheens, setSheens] = useState<string[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const canImport = importSources.some((source) => source.items.length > 0);
   const { user } = useAuth();
 
   const load = useCallback(async () => {
@@ -112,10 +126,10 @@ export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updated
   }, [user?.id]);
 
   const rows = useMemo(() => {
-    const merged = mergePaintEstimates(brushoutRows, saved)
-      .filter((row) => !removed.has(row.key))
-      .map((row) => (edits[row.key] ? { ...row, ...edits[row.key] } : row));
-    return [...merged, ...custom];
+    const merged = mergePaintEstimates(brushoutRows, saved).filter((row) => !removed.has(row.key));
+    const mergedKeys = new Set(merged.map((row) => row.key));
+    const extra = custom.filter((row) => !mergedKeys.has(row.key) && !removed.has(row.key));
+    return [...merged, ...extra].map((row) => (edits[row.key] ? { ...row, ...edits[row.key] } : row));
   }, [brushoutRows, saved, edits, removed, custom]);
 
   const dirty = Object.keys(edits).length > 0 || removed.size > 0 || custom.length > 0;
@@ -188,6 +202,22 @@ export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updated
     edit(row, { sheen });
   }
 
+  function addFromSubmittal(items: Parameters<typeof estimateDraftsFromPaintItems>[0]) {
+    const taken = new Set(rows.map((row) => paintEstimateKey(row.product, row.sheen)));
+    const added = estimateDraftsFromPaintItems(items, products, paintVendor, taken);
+    setImportOpen(false);
+    if (!added.length) {
+      setStatus("Those products are already on the estimate.");
+      return;
+    }
+    setCustom((prev) => [...prev, ...added]);
+    setStatus(
+      added.length === 1
+        ? "Added 1 product. Enter the gallons, then save. A blank row is not kept."
+        : `Added ${added.length} products. Enter the gallons, then save. Blank rows are not kept.`,
+    );
+  }
+
   function remove(row: PaintEstimateDraft) {
     setStatus(null);
     if (isUnsavedRow(row.key)) {
@@ -226,41 +256,46 @@ export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updated
       <div className="row-between wrap gap">
         <div className="stack gap-xs">
           <h3>Estimated quantities</h3>
-          <p className="muted small">
-            Gallons per product and sheen. Ordered counts Field Tools field orders, PM orders, and last-min receipts
-            with paint on job {jobNumber || "—"}. Adjust adds gallons bought outside the app and does not use a PO
-            number.
-          </p>
           {lastMin.count > 0 ? (
             <p className="small paint-estimates-lastmin">{lastMinUncountedLabel(lastMin, jobNumber)}</p>
           ) : null}
         </div>
-        <div className="row-gap wrap">
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => setCustom((prev) => [...prev, emptyCustomRow()])}
-            disabled={busy || loading}
-          >
-            + Add product
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => setCustom((prev) => [...prev, emptyCustomRow(true)])}
-            disabled={busy || loading}
-          >
-            + Custom product
-          </button>
-          <button
-            type="button"
-            className={`btn${dirty ? " btn-primary" : " btn-secondary"}`}
-            onClick={() => void onSave()}
-            disabled={busy || loading || !dirty}
-          >
-            {busy ? "Saving…" : "Save estimates"}
-          </button>
-        </div>
+        {!loading && rows.length > 0 ? (
+          <div className="row-gap wrap">
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => setImportOpen(true)}
+              disabled={busy || !canImport}
+            >
+              From paint submittal
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => setCustom((prev) => [...prev, emptyCustomRow()])}
+              disabled={busy}
+            >
+              + Add product
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => setCustom((prev) => [...prev, emptyCustomRow(true)])}
+              disabled={busy}
+            >
+              + Custom product
+            </button>
+            <button
+              type="button"
+              className={`btn${dirty ? " btn-primary" : " btn-secondary"}`}
+              onClick={() => void onSave()}
+              disabled={busy || !dirty}
+            >
+              {busy ? "Saving…" : "Save estimates"}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <datalist id="paint-estimate-sheens">
@@ -274,7 +309,38 @@ export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updated
       {loading ? (
         <p className="muted">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="muted small">Add brush-out lines above, or add a catalog or custom product.</p>
+        <div className="stack gap-xs">
+          <p className="muted small">
+            No products yet. Bring in the whole paint submittal, or add one catalog or custom product. Brush-out lines
+            are not required.
+          </p>
+          <div className="row-gap wrap">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setImportOpen(true)}
+              disabled={busy || !canImport}
+            >
+              From paint submittal
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setCustom((prev) => [...prev, emptyCustomRow()])}
+              disabled={busy}
+            >
+              + Add product
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setCustom((prev) => [...prev, emptyCustomRow(true)])}
+              disabled={busy}
+            >
+              + Custom product
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="data-table paint-estimates-table">
@@ -435,6 +501,17 @@ export function PaintEstimatesCard({ projectId, jobNumber, brushoutRows, updated
           </table>
         </div>
       )}
+      {importOpen ? (
+        <ImportApprovedBrushoutsModal
+          sources={importSources}
+          existingRows={[]}
+          title="Add products from the paint submittal"
+          intro="Pick the finishes to estimate. Each product and sheen is added once, with its primer. This does not create brush-out lines."
+          confirmLabel={(count) => `Add ${count} to the estimate`}
+          onConfirm={addFromSubmittal}
+          onClose={() => setImportOpen(false)}
+        />
+      ) : null}
     </section>
   );
 }

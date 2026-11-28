@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { HelpButton } from "../components/help/HelpButton";
+import { HelpFrame } from "../components/help/HelpFrame";
 import { ImportPaintPackageModal } from "../components/sds/ImportPaintPackageModal";
+import { PaintPackageLinkStatus } from "../components/sds/PaintPackageLinkList";
 import { PackageHistoryModal } from "../components/sds/PackageHistoryModal";
 import { SdsSectionEditorModal } from "../components/sds/SdsSectionEditorModal";
 import { SdsSectionListRow } from "../components/sds/SdsSectionListRow";
@@ -160,7 +163,7 @@ export function SdsPacketPage() {
       (item) => (paintItemSpecScope(item) === "secondary" && secondary ? secondary : lead),
       products,
     );
-    return paintPackageGaps(groups, draft.sections);
+    return paintPackageGaps(groups, draft.sections, draft.product_links);
   }, [paintSubmittal, draft.sections, products]);
 
   const colorScheduleLabel = useMemo(() => {
@@ -492,6 +495,7 @@ export function SdsPacketPage() {
         ? packageScheduleWarning(
             {
               scheduleOnly: paintLinkGaps.scheduleOnly,
+              unmatched: paintLinkGaps.unmatched,
               packageOnly: colorScheduleLabel ? paintLinkGaps.packageOnly : [],
             },
             paintSubmittal.submittal_number,
@@ -574,6 +578,7 @@ export function SdsPacketPage() {
   if (loading) return <p className="muted">Loading submittal package…</p>;
 
   return (
+    <HelpFrame helpId="package">
     <div className="stack sds-packet-page">
       {historyOpen ? (
         <PackageHistoryModal
@@ -600,10 +605,11 @@ export function SdsPacketPage() {
               value={draft.contract}
               onChange={(contract) => setDraft({ ...draft, contract })}
               showJobLabel
+              dataHelp="contract"
             />
           )}
           <div className="stack sds-cover-fields">
-            <label>
+            <label data-help="packet-type">
               Packet type
               <select value={draft.packet_type} onChange={(e) => onPacketTypeChange(e.target.value as SdsPacketType)}>
                 {SDS_PACKET_TYPES.map((t) => (
@@ -634,12 +640,12 @@ export function SdsPacketPage() {
                 />
               </label>
             )}
-            <label className="stack">
+            <label className="stack" data-help="cover-purpose">
               <span className="row-between wrap">
                 <span>Cover purpose</span>
                 {draft.packet_type !== "Custom" &&
                   draft.cover_purpose.trim() !== defaultCoverPurpose(draft.packet_type) && (
-                    <button type="button" className="btn btn-ghost btn-small" onClick={resetCoverPurpose}>
+                    <button type="button" className="btn btn-ghost btn-small" data-help="reset-to-default" onClick={resetCoverPurpose}>
                       Reset to default
                     </button>
                   )}
@@ -674,7 +680,7 @@ export function SdsPacketPage() {
                 placeholder={profile.name || "From Settings → Your profile"}
               />
             </label>
-            <label className="sds-package-num-field">
+            <label className="sds-package-num-field" data-help="package-number">
               Package #
               <input
                 type="number"
@@ -697,7 +703,7 @@ export function SdsPacketPage() {
         <div className="card stack sds-options-panel">
           <h3>Packet options</h3>
           <div className="stack sds-checks">
-            <label className="check">
+            <label className="check" data-help="cover-page">
               <input
                 type="checkbox"
                 checked={draft.include_cover}
@@ -705,7 +711,7 @@ export function SdsPacketPage() {
               />
               Cover page
             </label>
-            <label className="check">
+            <label className="check" data-help="generate-table-of-contents">
               <input
                 type="checkbox"
                 checked={draft.include_toc}
@@ -713,7 +719,7 @@ export function SdsPacketPage() {
               />
               Generate table of contents
             </label>
-            <label className="check">
+            <label className="check" data-help="section-dividers">
               <input
                 type="checkbox"
                 checked={draft.include_dividers}
@@ -721,7 +727,7 @@ export function SdsPacketPage() {
               />
               Section dividers
             </label>
-            <label className="check">
+            <label className="check" data-help="add-banner-to-product-data">
               <input
                 type="checkbox"
                 checked={draft.include_stamp}
@@ -729,7 +735,7 @@ export function SdsPacketPage() {
               />
               Add banner to product data
             </label>
-            <label className="check">
+            <label className="check" data-help="end-page">
               <input
                 type="checkbox"
                 checked={draft.include_end}
@@ -762,6 +768,7 @@ export function SdsPacketPage() {
                 className="btn btn-primary"
                 disabled={building || !draft.sections.length}
                 title={outputFilename}
+                data-help="packet-pdf"
                 onClick={() => void onBuild()}
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -772,7 +779,8 @@ export function SdsPacketPage() {
                 {building ? "Building…" : "Packet PDF"}
               </button>
               <div className="sds-package-actions-row">
-                <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void onSave()}>
+                <HelpButton helpId="package" />
+                <button type="button" className="btn btn-secondary" data-help="save" disabled={saving} onClick={() => void onSave()}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
                     <path d="M17 21v-8H7v8" />
@@ -780,7 +788,7 @@ export function SdsPacketPage() {
                   </svg>
                   {saving ? "Saving…" : "Save"}
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setHistoryOpen(true)}>
+                <button type="button" className="btn btn-secondary" data-help="history" onClick={() => setHistoryOpen(true)}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <circle cx="12" cy="12" r="8" />
                     <path d="M12 8v5l3 2" />
@@ -793,13 +801,14 @@ export function SdsPacketPage() {
                   type="button"
                   className="btn btn-ghost btn-small"
                   disabled={saving || building}
+                  data-help="refresh-schedule-from-paint-tab"
                   onClick={() => void onRefreshSchedule()}
                 >
                   Refresh schedule from Paint tab
                 </button>
               ) : null}
               <hr className="sds-package-actions-rule" />
-              <button type="button" className="sds-package-new" disabled={saving} onClick={() => void onNewPackage()}>
+              <button type="button" className="sds-package-new" data-help="new-package" disabled={saving} onClick={() => void onNewPackage()}>
                 + New package
               </button>
             </div>
@@ -811,7 +820,28 @@ export function SdsPacketPage() {
         <div className="sds-sections-head">
           <div className="paint-items-title">
             <h3>Sections ({draft.sections.length})</h3>
-            {sectionStatus ? (
+            {paintLinkGaps.unmatched.length && sectionStatus ? (
+              <PaintPackageLinkStatus
+                text={sectionStatus.text}
+                gaps={paintLinkGaps.unmatched}
+                sections={draft.sections}
+                disabled={saving}
+                onLink={(groupKey, sectionId) => {
+                  const next = {
+                    ...draft,
+                    product_links: [
+                      ...(draft.product_links ?? []).filter((link) => link.group_key !== groupKey),
+                      { group_key: groupKey, section_id: sectionId },
+                    ],
+                  };
+                  const label = paintLinkGaps.unmatched.find((gap) => gap.key === groupKey)?.label ?? "Product";
+                  setDraft(next);
+                  void save(packetTrade(next, history)).then((ok) => {
+                    if (ok) setSuccess(`${label} linked to the package product.`);
+                  });
+                }}
+              />
+            ) : sectionStatus ? (
               <p
                 className={`paint-items-status paint-items-status--${sectionStatus.tone}`}
                 title={"detail" in sectionStatus ? sectionStatus.detail : undefined}
@@ -831,9 +861,6 @@ export function SdsPacketPage() {
                 {sectionStatus.text}
               </p>
             ) : null}
-            {sectionStatus && "detail" in sectionStatus ? (
-              <p className="paint-items-status-detail">{sectionStatus.detail}</p>
-            ) : null}
           </div>
           <div className="sds-sections-toolbar">
             <div className="paint-toolbar-menu" ref={importMenuRef}>
@@ -842,6 +869,7 @@ export function SdsPacketPage() {
                 className="btn btn-secondary btn-small"
                 aria-haspopup="menu"
                 aria-expanded={importOpen}
+                data-help="import"
                 onClick={() => setImportOpen((open) => !open)}
               >
                 Import
@@ -855,6 +883,7 @@ export function SdsPacketPage() {
                     type="button"
                     role="menuitem"
                     title="Add each product from the paint color schedule as a section in this package"
+                    data-help="from-paint-schedule"
                     onClick={() => {
                       setImportOpen(false);
                       importFromPaint();
@@ -866,6 +895,7 @@ export function SdsPacketPage() {
                     type="button"
                     role="menuitem"
                     title="Add each product from the wallcovering submittal as a section in this package"
+                    data-help="from-wallcovering"
                     onClick={() => {
                       setImportOpen(false);
                       importFromWallcovering();
@@ -876,7 +906,7 @@ export function SdsPacketPage() {
                 </div>
               ) : null}
             </div>
-            <button type="button" className="btn btn-secondary btn-small" onClick={openAddSection}>
+            <button type="button" className="btn btn-secondary btn-small" data-help="add-section" onClick={openAddSection}>
               Add section
             </button>
             <span className="sds-sections-toolbar-rule" aria-hidden />
@@ -884,6 +914,7 @@ export function SdsPacketPage() {
               type="button"
               className="btn btn-ghost btn-small"
               disabled={!draft.sections.length}
+              data-help="clear-all"
               onClick={() => setClearConfirm(true)}
             >
               Clear all
@@ -896,7 +927,7 @@ export function SdsPacketPage() {
             <button type="button" className="btn btn-ghost btn-small" onClick={() => setClearConfirm(false)}>
               Cancel
             </button>
-            <button type="button" className="btn btn-small sds-clear-confirm-go" onClick={onClearAll}>
+            <button type="button" className="btn btn-small sds-clear-confirm-go" data-help="clear-all" onClick={onClearAll}>
               Clear all
             </button>
           </div>
@@ -994,5 +1025,6 @@ export function SdsPacketPage() {
         />
       )}
     </div>
+    </HelpFrame>
   );
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useOutletContext } from "react-router-dom";
+import { HelpSidePanel } from "../components/submittals/HelpSidePanel";
 import { StartRevisionFromHistoryModal } from "../components/submittals/StartRevisionFromHistoryModal";
 import { applySubmittalEdit } from "../lib/submittalDraftGuard";
 import { SubmittalHistoryModal } from "../components/paint/SubmittalHistoryModal";
@@ -115,7 +116,8 @@ export function WallcoveringSubmittalsPage() {
   const [savedTrackItem, setSavedTrackItem] = useState<WallcoveringItem | null>(null);
   const [vendors, setVendors] = useState<MaterialVendor[]>([]);
   const [samplesOpen, setSamplesOpen] = useState(false);
-  const [toolbarMenu, setToolbarMenu] = useState<"new" | "help" | "tracker" | null>(null);
+  const [toolbarMenu, setToolbarMenu] = useState<"new" | "tracker" | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [orderToast, setOrderToast] = useState<{ id: number; text: string } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
@@ -935,31 +937,16 @@ export function WallcoveringSubmittalsPage() {
               </svg>
               History
             </button>
-            <div className="paint-toolbar-menu">
-              <button
-                type="button"
-                className="paint-toolbar-help-btn"
-                aria-label="How revisions work"
-                aria-expanded={toolbarMenu === "help"}
-                title="How revisions work"
-                onClick={() => setToolbarMenu((open) => (open === "help" ? null : "help"))}
-              >
-                ?
-              </button>
-              {toolbarMenu === "help" ? (
-                <div className="paint-toolbar-help" role="dialog" aria-label="How revisions work">
-                  <strong>How revisions work</strong>
-                  <p>
-                    Use <strong>New submittal package</strong> when you need a new number (#002, #003) for a
-                    different set of materials or package type (for example samples vs product data). Use{" "}
-                    <strong>Create next revision</strong> to change items on the same package after it is issued
-                    or approved. Older packages stay in <strong>History</strong> — open one to go back. After the
-                    first package, use <strong>Add new items</strong> to append that package's
-                    items. <strong>Refresh matching lines</strong> only refreshes lines already on the tracker.
-                  </p>
-                </div>
-              ) : null}
-            </div>
+            <button
+              type="button"
+              className={`paint-toolbar-help-btn${helpOpen ? " is-on" : ""}`}
+              aria-label="How revisions work"
+              aria-expanded={helpOpen}
+              title="How revisions work"
+              onClick={() => setHelpOpen((open) => !open)}
+            >
+              ?
+            </button>
             <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void onSave()}>
               {saving ? "Saving…" : "Save"}
             </button>
@@ -1229,6 +1216,19 @@ export function WallcoveringSubmittalsPage() {
           }}
         />
       )}
+
+      {helpOpen ? (
+        <HelpSidePanel title="How revisions work" onClose={() => setHelpOpen(false)}>
+          <p>
+            Use <strong>New submittal package</strong> when you need a new number (#002, #003) for a different set of
+            materials or package type (for example samples vs product data). Use <strong>Create next revision</strong>{" "}
+            to change items on the same package after it is issued or approved. Older packages stay in{" "}
+            <strong>History</strong> — open one to go back. After the first package, use <strong>Add new items</strong>{" "}
+            to append that package's items. <strong>Refresh matching lines</strong> only refreshes lines already on the
+            tracker.
+          </p>
+        </HelpSidePanel>
+      ) : null}
 
       {samplesOpen && (
         <WcOrderSamplesModal

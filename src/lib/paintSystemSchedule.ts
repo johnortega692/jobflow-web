@@ -48,13 +48,52 @@ export type PaintScheduleProductRow = {
   manufacturer: string;
 };
 
+/** One row of the finish schedule: a paint label, then its color, product, sheen, and primer. */
+export type PaintScheduleMark = {
+  label: string;
+  color: string;
+  location: string;
+  product: string;
+  manufacturer: string;
+  sheen: string;
+  primerName: string;
+  selfPriming: boolean;
+  missing: boolean;
+};
+
 export type PaintSystemSchedule = {
   specSection: string;
   systems: PaintSystemRow[];
+  /** Finish schedule, one row per paint label. */
+  marks: PaintScheduleMark[];
   products: PaintScheduleProductRow[];
   /** Package sections in primer-then-finish order. Copies may carry the finish spec so a divider does not split the pair. */
   orderedSections: SdsSection[];
 };
+
+export function paintSchedulePrimerText(mark: Pick<PaintScheduleMark, "primerName" | "selfPriming" | "missing">): string {
+  if (mark.primerName.trim()) return mark.primerName.trim();
+  if (mark.selfPriming) return "self-priming";
+  if (mark.missing) return "No primer";
+  return "";
+}
+
+/** Small note for a finish row on the product summary: "over Vinylastic Plus" or "self-priming". */
+export function finishOverPrimerNote(section: SdsSection, schedule: PaintSystemSchedule | null): string {
+  if (!schedule) return "";
+  const matches = schedule.systems.filter((system) =>
+    samePaintPackageProduct(
+      { manufacturer: section.manufacturer, product: section.product, sheen: section.finish_type },
+      { manufacturer: system.manufacturer, product: system.finishName, sheen: system.sheen },
+    ),
+  );
+  if (!matches.length) return "";
+  const primerNames = [...new Set(matches.map((system) => system.primerName.trim()).filter(Boolean))];
+  if (primerNames.length === 1) return `over ${primerNames[0]}`;
+  if (primerNames.length > 1) return primerNames.map((name) => `over ${name}`).join("; ");
+  if (matches.some((system) => system.selfPriming)) return "self-priming";
+  return "";
+}
 
 function norm(value: string): string {
   return value.trim().toLowerCase();
@@ -96,6 +135,46 @@ type SystemDraft = {
   selfPriming: boolean;
 };
 
+type MarkDraft = {
+  label: string;
+  color: string;
+  locations: string[];
+  product: string;
+  manufacturer: string;
+  sheens: string[];
+  primerName: string;
+  selfPriming: boolean;
+  missing: boolean;
+};
+
+function compareScheduleLabels(a: string, b: string): number {
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+
+function finishScheduleMarks(drafts: MarkDraft[]): PaintScheduleMark[] {
+  return drafts
+    .map((mark) => ({
+      label: mark.label,
+      color: mark.color,
+      location: mark.locations.join(", "),
+      product: mark.product,
+      manufacturer: mark.manufacturer,
+      sheen: mark.sheens.join(", "),
+      primerName: mark.primerName,
+      selfPriming: mark.selfPriming,
+      missing: mark.missing,
+    }))
+    .sort(
+      (a, b) =>
+        compareScheduleLabels(a.label, b.label) ||
+        a.product.localeCompare(b.product) ||
+        a.color.localeCompare(b.color),
+    );
+}
+
 function matchFinishSection(sections: SdsSection[], system: SystemDraft, used: Set<string>): SdsSection | undefined {
   const target = {
     manufacturer: system.manufacturer,
@@ -130,6 +209,8 @@ export function buildPaintSystemSchedule(
 ): PaintSystemSchedule | null {
   const groups: SystemDraft[] = [];
   const indexByKey = new Map<string, number>();
+  const markDrafts: MarkDraft[] = [];
+  const markIndex = new Map<string, number>();
   const catalogSheens = catalogSheenNames(products);
 
   for (const item of items) {
@@ -150,7 +231,30 @@ export function buildPaintSystemSchedule(
         : effect.missing
           ? "No primer"
           : "";
+    const markKey = [norm(item.label), norm(item.color), norm(item.product), norm(item.manufacturer), primerKey].join("|");
+    let markAt = markIndex.get(markKey);
+    if (markAt === undefined) {
+      markAt = markDrafts.length;
+      markIndex.set(markKey, markAt);
+      markDrafts.push({
+        label: item.label.trim(),
+        color: item.color.trim(),
+        locations: [],
+        product: item.product.trim(),
+        manufacturer: item.manufacturer.trim(),
+        sheens: [],
+        primerName: effect.primerName,
+        selfPriming: effect.selfPriming,
+        missing: effect.missing,
+      });
+    }
+    const mark = markDrafts[markAt]!;
+    const location = item.floor.trim();
+    if (location && !mark.locations.some((entry) => norm(entry) === norm(location))) mark.locations.push(location);
     for (const sheen of paintSheenParts(item.sheen, catalogSheens)) {
+      if (sheen && !mark.sheens.some((entry) => sheenMatchKey(entry) === sheenMatchKey(sheen))) {
+        mark.sheens.push(sheen);
+      }
       const key = [norm(item.manufacturer), norm(item.product), primerKey, sheenMatchKey(sheen)].join("|");
       let index = indexByKey.get(key);
       if (index === undefined) {
@@ -248,6 +352,7 @@ export function buildPaintSystemSchedule(
       selfPriming: system.selfPriming,
       specSection: system.specSection,
     })),
+    marks: finishScheduleMarks(markDrafts),
     products: listed.map((row) => ({
       product: row.sheen ? `${row.product} · ${row.sheen}` : row.product,
       use: row.role === "primer" ? `Primer for ${row.finishes.join(", ") || "finish"}` : "Finish",
@@ -444,7 +549,80 @@ export function snapshotFromPaintSchedule(
       voc: product.voc,
       manufacturer: product.manufacturer,
     })),
+    marks: (schedule?.marks ?? []).map((mark) => ({
+      label: mark.label,
+      color: mark.color,
+      location: mark.location,
+      product: mark.product,
+      manufacturer: mark.manufacturer,
+      sheen: mark.sheen,
+      primer_name: mark.primerName,
+      self_priming: mark.selfPriming,
+      missing: mark.missing,
+    })),
   };
+}
+
+function parseStoredColorMark(part: string): { label: string; color: string; location: string } {
+  const dash = part.search(/\s+[—–-]\s+/);
+  const head = (dash === -1 ? part : part.slice(0, dash)).trim();
+  const location = dash === -1 ? "" : part.slice(dash).replace(/^\s+[—–-]\s+/, "").trim();
+  const tokens = head.split(/\s+/).filter(Boolean);
+  const first = tokens[0] ?? "";
+  if (first && /^[A-Za-z]{1,3}-\d+[A-Za-z]?$/i.test(first)) {
+    return { label: first, color: tokens.slice(1).join(" "), location };
+  }
+  return { label: "", color: head, location };
+}
+
+/** Older snapshots stored labels on a product/sheen row. Rebuild one finish-schedule line per label. */
+function marksFromLegacyRows(
+  snapshot: PaintPackageScheduleSnapshot,
+  sections: SdsSection[],
+): PaintScheduleMark[] {
+  const drafts: MarkDraft[] = [];
+  const indexByKey = new Map<string, number>();
+  for (const row of snapshot.rows) {
+    const labels = row.labels.length ? row.labels : [""];
+    for (const label of labels) {
+      let color = "";
+      let location = "";
+      for (const section of sections) {
+        if (norm(section.product) !== norm(row.finish)) continue;
+        for (const part of section.color.split(";")) {
+          const parsed = parseStoredColorMark(part.trim());
+          if (!parsed.label || norm(parsed.label) !== norm(label)) continue;
+          color = parsed.color;
+          location = parsed.location;
+          break;
+        }
+        if (color || location) break;
+      }
+      const key = [norm(label), norm(color), norm(row.finish), norm(row.manufacturer), norm(row.primer_name), row.self_priming ? "self" : ""].join("|");
+      let index = indexByKey.get(key);
+      if (index === undefined) {
+        index = drafts.length;
+        indexByKey.set(key, index);
+        drafts.push({
+          label,
+          color,
+          locations: [],
+          product: row.finish,
+          manufacturer: row.manufacturer,
+          sheens: [],
+          primerName: row.primer_name,
+          selfPriming: row.self_priming,
+          missing: !row.primer_name.trim() && !row.self_priming,
+        });
+      }
+      const mark = drafts[index]!;
+      if (location && !mark.locations.some((entry) => norm(entry) === norm(location))) mark.locations.push(location);
+      if (row.sheen.trim() && !mark.sheens.some((entry) => sheenMatchKey(entry) === sheenMatchKey(row.sheen))) {
+        mark.sheens.push(row.sheen.trim());
+      }
+    }
+  }
+  return finishScheduleMarks(drafts);
 }
 
 /** Rebuild a schedule page from rows saved on a history snapshot. */
@@ -471,6 +649,26 @@ export function paintScheduleFromSnapshot(
       selfPriming: row.self_priming,
       specSection: snapshot.spec_section,
     })),
+    marks: snapshot.marks.length
+      ? [...snapshot.marks]
+          .map((mark) => ({
+            label: mark.label,
+            color: mark.color,
+            location: mark.location,
+            product: mark.product,
+            manufacturer: mark.manufacturer,
+            sheen: mark.sheen,
+            primerName: mark.primer_name,
+            selfPriming: mark.self_priming,
+            missing: mark.missing,
+          }))
+          .sort(
+            (a, b) =>
+              compareScheduleLabels(a.label, b.label) ||
+              a.product.localeCompare(b.product) ||
+              a.color.localeCompare(b.color),
+          )
+      : marksFromLegacyRows(snapshot, sections),
     products: snapshot.products.map((product) => ({ ...product })),
     orderedSections,
   };

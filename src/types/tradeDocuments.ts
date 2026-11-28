@@ -571,6 +571,21 @@ export type PaintPackageScheduleProduct = {
   manufacturer: string;
 };
 
+/** One finish-schedule line: a paint label with its color, product, sheen, and primer. */
+export type PaintPackageScheduleMark = {
+  label: string;
+  color: string;
+  location: string;
+  product: string;
+  manufacturer: string;
+  /** Sheens for this label, joined in schedule order. */
+  sheen: string;
+  primer_name: string;
+  self_priming: boolean;
+  /** True when the finish should have a primer and does not. */
+  missing: boolean;
+};
+
 /** System Schedule rows saved with an sds_packet_history snapshot. */
 export type PaintPackageScheduleSnapshot = {
   spec_section: string;
@@ -578,6 +593,8 @@ export type PaintPackageScheduleSnapshot = {
   /** Package section ids in primer-then-finish product-data order. */
   section_order: string[];
   products: PaintPackageScheduleProduct[];
+  /** Finish-schedule lines. Empty on snapshots saved before labels were stored per row. */
+  marks: PaintPackageScheduleMark[];
 };
 
 function normalizeScheduleText(value: unknown): string {
@@ -628,13 +645,41 @@ export function normalizePaintPackageSchedule(raw: unknown): PaintPackageSchedul
       });
     }
   }
+  const marks: PaintPackageScheduleMark[] = [];
+  if (Array.isArray(record.marks)) {
+    for (const entry of record.marks) {
+      if (!entry || typeof entry !== "object") continue;
+      const mark = entry as Record<string, unknown>;
+      const product = normalizeScheduleText(mark.product);
+      const label = normalizeScheduleText(mark.label);
+      if (!product && !label) continue;
+      marks.push({
+        label,
+        color: normalizeScheduleText(mark.color),
+        location: normalizeScheduleText(mark.location),
+        product,
+        manufacturer: normalizeScheduleText(mark.manufacturer),
+        sheen: normalizeScheduleText(mark.sheen),
+        primer_name: normalizeScheduleText(mark.primer_name),
+        self_priming: mark.self_priming === true,
+        missing: mark.missing === true,
+      });
+    }
+  }
   return {
     spec_section: normalizeScheduleText(record.spec_section),
     rows,
     section_order,
     products,
+    marks,
   };
 }
+
+/** A color-schedule product the user linked to a package section when the names do not match. */
+export type PaintPackageProductLink = {
+  group_key: string;
+  section_id: string;
+};
 
 export type SdsSection = {
   id: string;
@@ -676,6 +721,8 @@ export type SdsPacketData = {
   /** Which contract identity appears on the package cover and PDF filename */
   contract: TransmittalContract;
   sections: SdsSection[];
+  /** Manual matches from a schedule product name to a package section. */
+  product_links?: PaintPackageProductLink[];
   /**
    * Resolved System Schedule frozen when this package was saved to history.
    * Absent on a live draft and on older snapshots; those still compute from current paint items.
@@ -711,7 +758,23 @@ export function defaultSdsPacket(): SdsPacketData {
     add_to_transmittal: true,
     contract: "paint",
     sections: [],
+    product_links: [],
   };
+}
+
+function normalizePaintPackageProductLinks(raw: unknown): PaintPackageProductLink[] {
+  if (!Array.isArray(raw)) return [];
+  const links: PaintPackageProductLink[] = [];
+  const seen = new Set<string>();
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const group_key = String((row as { group_key?: unknown }).group_key ?? "").trim();
+    const section_id = String((row as { section_id?: unknown }).section_id ?? "").trim();
+    if (!group_key || !section_id || seen.has(group_key)) continue;
+    seen.add(group_key);
+    links.push({ group_key, section_id });
+  }
+  return links;
 }
 
 export function normalizeSdsPacket(raw: Partial<SdsPacketData> | undefined): SdsPacketData {
@@ -749,6 +812,7 @@ export function normalizeSdsPacket(raw: Partial<SdsPacketData> | undefined): Sds
     add_to_transmittal: raw.add_to_transmittal ?? base.add_to_transmittal,
     contract: normalizeTransmittalContract(raw.contract),
     sections: sortSdsSectionsBySpec(sections),
+    product_links: normalizePaintPackageProductLinks(raw.product_links),
     paint_schedule: normalizePaintPackageSchedule(raw.paint_schedule),
   };
 }

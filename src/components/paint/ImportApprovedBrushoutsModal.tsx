@@ -14,6 +14,9 @@ type Props = {
   sources: BrushoutImportSource[];
   existingRows: ApprovedBrushoutDraft[];
   busy?: boolean;
+  title?: string;
+  intro?: string;
+  confirmLabel?: (count: number) => string;
   onConfirm: (items: PaintItem[]) => void;
   onClose: () => void;
 };
@@ -34,6 +37,9 @@ export function ImportApprovedBrushoutsModal({
   sources,
   existingRows,
   busy = false,
+  title = "Import from paint submittal",
+  intro = "Choose a saved submittal package, then pick which finishes to add. The primer stays on that finish line.",
+  confirmLabel = (count) => `Add ${count} to list`,
   onConfirm,
   onClose,
 }: Props) {
@@ -104,10 +110,8 @@ export function ImportApprovedBrushoutsModal({
         aria-labelledby="import-approved-brushouts-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id="import-approved-brushouts-title">Import from paint submittal</h3>
-        <p className="muted small">
-          Choose a saved submittal package, then pick which finishes to add. The primer stays on that finish line.
-        </p>
+        <h3 id="import-approved-brushouts-title">{title}</h3>
+        <p className="muted small">{intro}</p>
 
         {sources.length > 1 ? (
           <label className="stack gap-xs">
@@ -227,7 +231,7 @@ export function ImportApprovedBrushoutsModal({
                   )
                 }
               >
-                {busy ? "Adding…" : `Add ${selectedCount} to list`}
+                {busy ? "Adding…" : confirmLabel(selectedCount)}
               </button>
               <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>
                 Cancel

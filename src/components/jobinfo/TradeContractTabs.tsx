@@ -13,16 +13,17 @@ type Props = {
   value: TransmittalContract;
   onChange: (contract: TransmittalContract) => void;
   showJobLabel?: boolean;
+  dataHelp?: string;
 };
 
-export function TradeContractTabs({ project, value, onChange, showJobLabel = false }: Props) {
+export function TradeContractTabs({ project, value, onChange, showJobLabel = false, dataHelp }: Props) {
   if (!hasTransmittalContractSwitch(project)) return null;
 
   const contracts = availableTransmittalContracts(project);
   const job = transmittalPrintInfo(project, value);
 
   return (
-    <div className="transmittal-contract-row">
+    <div className="transmittal-contract-row" data-help={dataHelp}>
       <span className="muted small transmittal-contract-label">Contract</span>
       <SegmentedControl
         className="transmittal-contract-tabs"
