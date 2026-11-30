@@ -9,6 +9,7 @@ import { createRfiAssistMiddleware } from "./server/rfiAssistDev";
 import { createGoogleSheetsMiddleware } from "./server/googleSheetsDev";
 import { createSendVendorEmailMiddleware } from "./server/sendVendorEmailDev";
 import { createDriveFolderMiddleware } from "./server/driveFolderDev";
+import { createOfficeUserMiddleware } from "./server/createOfficeUserDev";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -29,6 +30,9 @@ export default defineConfig(({ mode }) => {
   }
   if (env.GOOGLE_DRIVE_API_KEY) {
     process.env.GOOGLE_DRIVE_API_KEY = env.GOOGLE_DRIVE_API_KEY;
+  }
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
   }
 
   return {
@@ -52,6 +56,7 @@ export default defineConfig(({ mode }) => {
           server.middlewares.use(createGoogleSheetsMiddleware());
           server.middlewares.use(createSendVendorEmailMiddleware());
           server.middlewares.use(createDriveFolderMiddleware());
+          server.middlewares.use(createOfficeUserMiddleware());
         },
       },
     ],

@@ -2,6 +2,7 @@ import type { Database } from "../types/database.js";
 import { logProjectActivityEvent } from "./projectActivity.js";
 import {
   corLogStatusLabel,
+  corSit,
   formatCorNumber,
   isCorOutcome,
   isCorStage,
@@ -42,6 +43,19 @@ function mapRow(record: CorRecord): CorRow {
     stopClearedAt: record.stop_cleared_at,
     updatedAt: record.updated_at,
   };
+}
+
+/** Pending COR log rows per job. Approved and rejected rows are not counted. */
+export async function listPendingCorCounts(): Promise<Map<string, number>> {
+  const { data, error } = await supabase.from("change_order_requests").select("project_id, outcome");
+  if (error) throw new Error(error.message);
+  const counts = new Map<string, number>();
+  for (const row of data ?? []) {
+    const outcome = row.outcome && isCorOutcome(row.outcome) ? row.outcome : null;
+    if (corSit({ outcome }) !== "pending") continue;
+    counts.set(row.project_id, (counts.get(row.project_id) ?? 0) + 1);
+  }
+  return counts;
 }
 
 export async function listCors(projectId: string): Promise<CorRow[]> {

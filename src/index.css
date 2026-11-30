@@ -587,6 +587,27 @@ label {
   color: #5fd38d;
 }
 
+.projects-cor-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.projects-cor-pill:hover {
+  background: color-mix(in srgb, var(--warn) 26%, transparent);
+}
+
 .project-mini-pipeline {
   display: flex;
   flex-direction: column;
@@ -19666,6 +19687,24 @@ input.readonly {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.gc-schedule-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0 0.35rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.gc-schedule-sort.is-active {
+  color: var(--text);
 }
 
 .gc-schedule-line--head > :nth-child(6) {

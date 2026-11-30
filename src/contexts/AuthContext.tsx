@@ -10,7 +10,6 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 import type { GrantableSettingsTabId } from "../config/settingsTabs";
 import { isAppAdmin, loadUserProfileAuth, type AppRole } from "../lib/appRole";
-import { authEmailRedirectTo } from "../lib/authRedirect";
 import { loadStartupChecklistDefaultEnabled, clearStartupChecklistDefaultsCache } from "../lib/startupChecklistDefaults";
 import { supabase } from "../lib/supabase";
 
@@ -27,7 +26,6 @@ interface AuthContextValue {
   settingsTabAccess: GrantableSettingsTabId[] | null;
   refreshProfile: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<string | null>;
-  signUp: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 }
 
@@ -96,24 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (data.user) {
       const profile = await loadUserProfileAuth(data.user.id);
       if (!profile.isApproved) {
-        return "Your account is awaiting admin approval.";
+        await supabase.auth.signOut();
+        setSession(null);
+        return "This account is not an office login. Ask an administrator to create one.";
       }
-    }
-    return null;
-  }, []);
-
-  const signUp = useCallback(async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        emailRedirectTo: authEmailRedirectTo(),
-      },
-    });
-    if (error) return error.message;
-    if (data.session) {
-      await supabase.auth.signOut();
-      setSession(null);
     }
     return null;
   }, []);
@@ -141,10 +125,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       settingsTabAccess,
       refreshProfile,
       signIn,
-      signUp,
       signOut,
     }),
-    [session, loading, appRole, roleLoading, isApproved, jobRole, settingsTabAccess, refreshProfile, signIn, signUp, signOut],
+    [session, loading, appRole, roleLoading, isApproved, jobRole, settingsTabAccess, refreshProfile, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

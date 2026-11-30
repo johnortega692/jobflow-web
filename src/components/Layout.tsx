@@ -5,7 +5,6 @@ import { useLetterhead } from "../contexts/LetterheadContext";
 import { countOpenOverdueNotes, listAllProjectNotes, subscribeProjectNotesChanged } from "../lib/projectNotes";
 import { ProjectsNavMenu } from "./ProjectsNavMenu";
 import { UserAccountMenu } from "./UserAccountMenu";
-import { PendingApprovalPage } from "../pages/PendingApprovalPage";
 
 function useOverdueNoteCount(): number {
   const [count, setCount] = useState(0);
@@ -90,7 +89,7 @@ export function ProtectedRoute() {
   }
 
   if (!isApproved) {
-    return <PendingApprovalPage />;
+    return <Navigate to="/login" replace />;
   }
 
   return <Layout />;

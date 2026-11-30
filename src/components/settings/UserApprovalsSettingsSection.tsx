@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   GRANTABLE_SETTINGS_TABS,
   SETTINGS_MENU_GROUP_META,
@@ -9,6 +9,7 @@ import {
 } from "../../config/settingsTabs";
 import {
   approveUser,
+  createOfficeUser,
   loadApprovedUsers,
   loadPendingUsers,
   rejectUser,
@@ -53,6 +54,10 @@ export function UserApprovalsSettingsSection() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newPasswordAgain, setNewPasswordAgain] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const reloadPending = useCallback(async () => {
     setLoading(true);
@@ -190,12 +195,87 @@ export function UserApprovalsSettingsSection() {
     await reloadApproved();
   }
 
+  async function onCreateAccount(event: FormEvent) {
+    event.preventDefault();
+    setMessage(null);
+    setError(null);
+    if (newPassword !== newPasswordAgain) {
+      setError("Those passwords do not match.");
+      return;
+    }
+    setCreating(true);
+    try {
+      const err = await createOfficeUser(newEmail.trim(), newPassword);
+      if (err) {
+        setError(err);
+        return;
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not create that account.");
+      return;
+    } finally {
+      setCreating(false);
+    }
+    setMessage(`${newEmail.trim()} can sign in with the password you set.`);
+    setNewEmail("");
+    setNewPassword("");
+    setNewPasswordAgain("");
+    await reloadApproved();
+  }
+
   return (
     <div className="stack">
       <section className="stack">
+        <h2>Create an office account</h2>
+        <p className="muted small">
+          Only an admin can add someone to JobFlow. They sign in with the email and password you set here.
+        </p>
+        <form className="stack" onSubmit={(event) => void onCreateAccount(event)}>
+          <label>
+            Email
+            <input
+              type="email"
+              value={newEmail}
+              onChange={(event) => setNewEmail(event.target.value)}
+              required
+              autoComplete="off"
+              disabled={creating}
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              disabled={creating}
+            />
+          </label>
+          <label>
+            Password again
+            <input
+              type="password"
+              value={newPasswordAgain}
+              onChange={(event) => setNewPasswordAgain(event.target.value)}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              disabled={creating}
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={creating} style={{ justifySelf: "start" }}>
+            {creating ? "Creating…" : "Create account"}
+          </button>
+        </form>
+      </section>
+
+      <section className="stack">
         <h2>User approvals</h2>
         <p className="muted small">
-          New sign-ups cannot access JobFlow office features until approved here.
+          These people signed up the old way and still cannot open JobFlow until you approve or reject them.
         </p>
         {error && <div className="banner banner-error">{error}</div>}
         {message && <div className="banner banner-ok">{message}</div>}

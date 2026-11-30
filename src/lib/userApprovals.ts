@@ -1,3 +1,4 @@
+import { authFetch } from "./apiAuth";
 import { supabase } from "./supabase";
 import {
   normalizeGrantableSettingsTabs,
@@ -88,6 +89,16 @@ export async function setUserSettingsTabs(
     p_settings_tabs: [...tabs],
   } as never);
   return error?.message ?? null;
+}
+
+export async function createOfficeUser(email: string, password: string): Promise<string | null> {
+  const res = await authFetch("/api/create-office-user", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) return body.error ?? "Could not create that account.";
+  return null;
 }
 
 export async function setUserAppRole(userId: string, isAdmin: boolean): Promise<string | null> {

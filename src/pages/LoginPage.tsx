@@ -1,18 +1,22 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { isSupabaseConfigured } from "../lib/supabase";
 
 export function LoginPage() {
-  const { signIn, signUp, user, loading, roleLoading, isApproved } = useAuth();
+  const { signIn, signOut, user, loading, roleLoading, isApproved } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (loading || roleLoading || !user || isApproved) return;
+    setError("This account is not an office login. Ask an administrator to create one.");
+    void signOut();
+  }, [loading, roleLoading, user, isApproved, signOut]);
 
   if (!loading && !roleLoading && user && isApproved) {
     return <Navigate to="/projects" replace />;
@@ -21,22 +25,11 @@ export function LoginPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    setMessage(null);
     setBusy(true);
-    const err =
-      mode === "signin"
-        ? await signIn(email.trim(), password)
-        : await signUp(email.trim(), password);
+    const err = await signIn(email.trim(), password);
     setBusy(false);
     if (err) {
       setError(err);
-      return;
-    }
-    if (mode === "signup") {
-      setMessage(
-        "Account created. An administrator must approve your access before you can sign in to JobFlow office.",
-      );
-      setMode("signin");
       return;
     }
     navigate("/projects", { replace: true });
@@ -74,7 +67,7 @@ export function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                autoComplete="current-password"
               />
               <button
                 type="button"
@@ -89,29 +82,10 @@ export function LoginPage() {
             </span>
           </label>
           {error && <div className="banner banner-error">{error}</div>}
-          {message && <div className="banner banner-ok">{message}</div>}
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+            {busy ? "Please wait…" : "Sign in"}
           </button>
         </form>
-
-        <p className="auth-switch">
-          {mode === "signin" ? (
-            <>
-              No account?{" "}
-              <button type="button" className="link-btn" onClick={() => setMode("signup")}>
-                Sign up
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{" "}
-              <button type="button" className="link-btn" onClick={() => setMode("signin")}>
-                Sign in
-              </button>
-            </>
-          )}
-        </p>
       </div>
     </div>
   );

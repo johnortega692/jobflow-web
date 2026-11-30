@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DateInput } from "../DateInput";
 import { FlagSwitch } from "../jobinfo/StageStepper";
 import { toIsoDateValue } from "../../lib/dateInputUtils";
@@ -84,6 +84,23 @@ function shortDate(iso: string): string {
   return `${Number(match[2])}/${Number(match[3])}/${match[1]}`;
 }
 
+function gcDateKey(item: GcScheduleSavedItem): string {
+  return (item.startIso || item.finishIso || "").slice(0, 10);
+}
+
+function compareGcDates(a: GcScheduleSavedItem, b: GcScheduleSavedItem, dir: "asc" | "desc"): number {
+  const aKey = gcDateKey(a);
+  const bKey = gcDateKey(b);
+  if (!aKey && !bKey) return a.name.localeCompare(b.name);
+  if (!aKey) return 1;
+  if (!bKey) return -1;
+  const byStart = aKey.localeCompare(bKey);
+  if (byStart !== 0) return dir === "asc" ? byStart : -byStart;
+  const byFinish = (a.finishIso || "").localeCompare(b.finishIso || "");
+  if (byFinish !== 0) return dir === "asc" ? byFinish : -byFinish;
+  return a.name.localeCompare(b.name);
+}
+
 function dateRange(startIso: string, finishIso: string): string {
   const start = shortDate(startIso);
   const finish = shortDate(finishIso);
@@ -151,6 +168,11 @@ export function GcSchedulePanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [spreadOff, setSpreadOff] = useState<Set<string>>(() => new Set());
+  const [dateSort, setDateSort] = useState<"asc" | "desc" | null>(null);
+  const sortedItems = useMemo(() => {
+    if (!dateSort) return items;
+    return [...items].sort((a, b) => compareGcDates(a, b, dateSort));
+  }, [items, dateSort]);
 
   useEffect(() => {
     setItems(billing.gcSchedule?.items ?? []);
@@ -414,14 +436,22 @@ export function GcSchedulePanel({
         <span>ID</span>
         <span>Activity</span>
         <span>Trade · code</span>
-        <span>GC dates</span>
+        <button
+          type="button"
+          className={`gc-schedule-sort${dateSort ? " is-active" : ""}`}
+          aria-sort={dateSort === "asc" ? "ascending" : dateSort === "desc" ? "descending" : "none"}
+          onClick={() => setDateSort((current) => (current === "asc" ? "desc" : "asc"))}
+        >
+          GC dates
+          {dateSort ? <span aria-hidden="true">{dateSort === "asc" ? "▲" : "▼"}</span> : null}
+        </button>
         <span>Hours</span>
         <span>Sent to</span>
       </div>
       {items.length === 0 ? (
         <p className="muted small gc-schedule-empty">No GC schedule is stored on this projection yet.</p>
       ) : (
-        items.map((item) => {
+        sortedItems.map((item) => {
           const tradePhases = phasesForTrade(phases, item.trade);
           const phase = tradePhases.find((row) => row.id === item.phaseId) ?? tradePhases[0];
           const code = phase ? formatCostCode(phase.costCode) : "";

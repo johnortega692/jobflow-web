@@ -54,6 +54,7 @@ import {
   jobInfoPatchFromProfilePm,
   shouldDefaultPmFromProfile,
 } from "../lib/icbiPmDefaults";
+import { listPendingCorCounts } from "../lib/corLogService";
 import { listOpenCorNoteCounts, listOpenProjectFollowUps, type OpenProjectFollowUp } from "../lib/projectNotes";
 import { supabase } from "../lib/supabase";
 import { recordProjectActivity, resolveActivityUser } from "../lib/projectActivity";
@@ -98,6 +99,25 @@ async function findDuplicateJobNumber(jobNumber: string): Promise<{
   };
 }
 
+function PendingCorPill({ count, onOpen }: { count: number; onOpen: () => void }) {
+  if (count <= 0) return null;
+  const label = count === 1 ? "1 pending COR" : `${count} pending CORs`;
+  return (
+    <button
+      type="button"
+      className="projects-cor-pill"
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen();
+      }}
+    >
+      {count}
+    </button>
+  );
+}
+
 export function ProjectsPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -107,6 +127,7 @@ export function ProjectsPage() {
   const [approvedBrushoutIds, setApprovedBrushoutIds] = useState<Set<string>>(new Set());
   const [openRfiCounts, setOpenRfiCounts] = useState<Map<string, number>>(new Map());
   const [openCorCounts, setOpenCorCounts] = useState<Map<string, number>>(new Map());
+  const [pendingCorCounts, setPendingCorCounts] = useState<Map<string, number>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -280,13 +301,14 @@ export function ProjectsPage() {
 
   async function loadProjects() {
     setLoading(true);
-    const [{ data, error: err }, doneRes, brushoutIds, , rfiRes, corCounts, followUpsRes, weatherRes] = await Promise.all([
+    const [{ data, error: err }, doneRes, brushoutIds, , rfiRes, corCounts, pendingCors, followUpsRes, weatherRes] = await Promise.all([
       supabase.from("projects").select("*").order("updated_at", { ascending: false }),
       listDoneProjectIds(),
       listProjectIdsWithApprovedBrushouts().catch(() => new Set<string>()),
       loadDefaultStartupItems(),
       supabase.from("rfis").select("project_id, status"),
       listOpenCorNoteCounts().catch(() => new Map<string, number>()),
+      listPendingCorCounts().catch(() => new Map<string, number>()),
       listOpenProjectFollowUps()
         .then((rows) => ({ rows, error: null as string | null }))
         .catch((err: unknown) => ({
@@ -316,6 +338,7 @@ export function ProjectsPage() {
     }
     setOpenRfiCounts(rfiCounts);
     setOpenCorCounts(corCounts);
+    setPendingCorCounts(pendingCors);
     setFollowUps(followUpsRes.rows);
     setFollowUpsError(followUpsRes.error);
     const weather = new Map<string, ProjectWeatherRow>();
@@ -712,6 +735,14 @@ export function ProjectsPage() {
                               </button>
                             </th>
                           );
+                          if (column === "brushouts") {
+                            return [
+                              header,
+                              <th key="cor">
+                                <span className="projects-followups-colhead">COR</span>
+                              </th>,
+                            ];
+                          }
                           if (column !== "attention") return [header];
                           return [
                             header,
@@ -725,7 +756,7 @@ export function ProjectsPage() {
                     <tbody>
                       {filteredProjects.length === 0 ? (
                         <tr>
-                          <td className="projects-table-empty" colSpan={7}>
+                          <td className="projects-table-empty" colSpan={8}>
                             No jobs match these filters.{" "}
                             <button
                               type="button"
@@ -775,6 +806,12 @@ export function ProjectsPage() {
                             </td>
                             <td>
                               <BrushoutsAddedPill added={approvedBrushoutIds.has(p.id)} />
+                            </td>
+                            <td>
+                              <PendingCorPill
+                                count={pendingCorCounts.get(p.id) ?? 0}
+                                onOpen={() => navigate(`/projects/${p.id}/cor-log`)}
+                              />
                             </td>
                             <td>
                               <div className="projects-table-attention">
