@@ -1,4 +1,4 @@
-import { downloadSharedDrivePdf, listSharedDrivePdfs } from "./driveFolderCore.js";
+import { downloadSharedDrivePdf, listSharedDrivePdfs } from "../server/driveFolderCore.js";
 
 type VercelRequest = {
   method?: string;
