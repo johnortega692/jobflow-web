@@ -676,6 +676,71 @@ export type Database = {
           },
         ];
       };
+      change_order_requests: {
+        Row: {
+          id: string;
+          project_id: string;
+          sequence: number;
+          cor_number: string;
+          description: string;
+          area: string;
+          amount_requested: number | null;
+          date_sent: string | null;
+          where_it_sits: string;
+          outcome: string | null;
+          co_number: string;
+          approved_amount: number | null;
+          approval_date: string | null;
+          stop_cleared_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          sequence: number;
+          cor_number: string;
+          description?: string;
+          area?: string;
+          amount_requested?: number | null;
+          date_sent?: string | null;
+          where_it_sits?: string;
+          outcome?: string | null;
+          co_number?: string;
+          approved_amount?: number | null;
+          approval_date?: string | null;
+          stop_cleared_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          sequence?: number;
+          cor_number?: string;
+          description?: string;
+          area?: string;
+          amount_requested?: number | null;
+          date_sent?: string | null;
+          where_it_sits?: string;
+          outcome?: string | null;
+          co_number?: string;
+          approved_amount?: number | null;
+          approval_date?: string | null;
+          stop_cleared_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "change_order_requests_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

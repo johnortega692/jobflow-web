@@ -1,0 +1,76 @@
+.cor-log-page .rfi-list-header {
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.cor-log-drop {
+  border: 1px dashed var(--border, #c5cdd4);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  text-align: center;
+  color: var(--muted, #5c6b76);
+  cursor: pointer;
+}
+
+.cor-log-drop.is-over {
+  border-color: var(--accent, #3b82f6);
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.cor-log-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.cor-log-table-wrap {
+  overflow-x: auto;
+}
+
+.cor-log-row {
+  cursor: pointer;
+}
+
+.cor-log-row.is-selected {
+  background: var(--bg-muted, rgba(0, 0, 0, 0.04));
+}
+
+.cor-log-desc {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cor-log-editor h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.cor-log-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.cor-log-form .span-2 {
+  grid-column: 1 / -1;
+}
+
+.cor-log-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cor-log-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.5rem !important;
+}
+
+.cor-log-editor-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}

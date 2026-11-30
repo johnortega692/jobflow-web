@@ -8,6 +8,7 @@ export type ProjectModuleId =
   | "budget"
   | "billing"
   | "work-orders"
+  | "cor-log"
   | "material-tracker"
   | "notes"
   | "aha"
@@ -46,6 +47,7 @@ export const PROJECT_NAV_SECTIONS: ProjectNavSection[] = [
       { id: "rfis", label: "RFIs", path: "rfis", ready: true },
       { id: "submittals", label: "Submittals", path: "submittals", ready: true },
       { id: "excel-paste", label: "Excel Templates", path: "excel-paste", ready: true },
+      { id: "cor-log", label: "COR log", path: "cor-log", ready: true },
     ],
   },
   {

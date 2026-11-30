@@ -21,6 +21,7 @@ import { ExcelPasteHelperPage } from "./pages/ExcelPasteHelperPage";
 import { BudgetPage } from "./pages/BudgetPage";
 import { BillingPage } from "./pages/BillingPage";
 import { ProjectWorkOrdersPage } from "./pages/ProjectWorkOrdersPage";
+import { ProjectCorLogPage } from "./pages/ProjectCorLogPage";
 import { MaterialTrackerPage } from "./pages/MaterialTrackerPage";
 import { AllNotesPage } from "./pages/AllNotesPage";
 import { MeetingEditorPage } from "./pages/MeetingEditorPage";
@@ -44,6 +45,7 @@ import { FieldManpowerPlanPage } from "./pages/field/FieldManpowerPlanPage";
 import { FieldWorkloadPage } from "./pages/field/FieldWorkloadPage";
 import { FieldPaintDashboardPage } from "./pages/field/FieldPaintDashboardPage";
 import { FieldWallcoveringDashboardPage } from "./pages/field/FieldWallcoveringDashboardPage";
+import { FieldChangesPage } from "./pages/field/FieldChangesPage";
 import { CompanyWorkloadPage } from "./pages/CompanyWorkloadPage";
 import { SubmittalsHubLayout } from "./components/submittals/SubmittalsHubLayout";
 
@@ -62,6 +64,7 @@ export default function App() {
             <Route path="calendar" element={<FieldCalendarDashboardPage />} />
             <Route path="manpower" element={<FieldManpowerPlanPage />} />
             <Route path="workload" element={<FieldWorkloadPage />} />
+            <Route path="changes" element={<FieldChangesPage />} />
           </Route>
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Navigate to="/projects" replace />} />
@@ -99,6 +102,7 @@ export default function App() {
               <Route path="budget" element={<BudgetPage />} />
               <Route path="billing" element={<BillingPage />} />
               <Route path="work-orders" element={<ProjectWorkOrdersPage />} />
+              <Route path="cor-log" element={<ProjectCorLogPage />} />
               <Route path="work-orders/:workOrderId" element={<WorkOrderEditorPage />} />
               <Route path="material-tracker" element={<MaterialTrackerPage />} />
               <Route path="notes" element={<NotesPage />} />

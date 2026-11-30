@@ -375,7 +375,9 @@ export function FieldDashboardLayout() {
         ? "Company Workload"
         : location.pathname.includes("/manpower")
           ? "Labor Projection"
-          : "Wallcovering Dashboard";
+          : location.pathname.includes("/changes")
+            ? "COs"
+            : "Wallcovering Dashboard";
 
   useEffect(() => {
     document.title = `${pageTitle} · Field View`;

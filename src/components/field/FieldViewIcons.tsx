@@ -29,6 +29,16 @@ export function FieldNavManpowerIcon() {
   );
 }
 
+export function FieldNavChangesIcon() {
+  return (
+    <svg {...svgProps} className="field-bottom-nav-icon">
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h4" />
+      <path d="M15.5 15.5l1.2 1.2 2.3-2.6" />
+    </svg>
+  );
+}
+
 export function FieldNavPaintIcon() {
   return (
     <svg {...svgProps} className="field-bottom-nav-icon">

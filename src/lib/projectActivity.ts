@@ -37,6 +37,9 @@ export type ProjectActivityAction =
   | "rfi_saved"
   | "rfi_deleted"
   | "rfi_status_updated"
+  | "cor_log_added"
+  | "cor_log_updated"
+  | "cor_log_deleted"
   | "work_order_created"
   | "work_order_saved"
   | "work_order_deleted"
@@ -309,6 +312,9 @@ export function activityActionLabel(action: ProjectActivityAction): string {
     rfi_saved: "RFI",
     rfi_deleted: "RFI",
     rfi_status_updated: "RFI status",
+    cor_log_added: "COR log",
+    cor_log_updated: "COR log",
+    cor_log_deleted: "COR log",
     work_order_created: "Work order",
     work_order_saved: "Work order",
     work_order_deleted: "Work order",

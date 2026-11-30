@@ -4,6 +4,7 @@ import {
   FieldNavManpowerIcon,
   FieldNavPaintIcon,
   FieldNavWallcoveringIcon,
+  FieldNavChangesIcon,
   FieldNavWorkloadIcon,
 } from "./FieldViewIcons";
 
@@ -44,6 +45,13 @@ export const FIELD_NAV_ITEMS: FieldNavItem[] = [
     shortLabel: "Labor",
     to: "/field/manpower",
     icon: <FieldNavManpowerIcon />,
+  },
+  {
+    id: "changes",
+    label: "COs",
+    shortLabel: "COs",
+    to: "/field/changes",
+    icon: <FieldNavChangesIcon />,
   },
   {
     id: "workload",

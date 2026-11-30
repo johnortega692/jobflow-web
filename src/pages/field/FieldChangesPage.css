@@ -1,0 +1,108 @@
+.field-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.field-changes-search {
+  max-width: 28rem;
+}
+
+.field-dashboard .field-changes .group-header.field-changes-job-header {
+  display: flex;
+  grid-template-columns: none;
+  grid-template-areas: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.field-dashboard .field-changes .field-changes-job-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.field-dashboard .field-changes .field-changes-job-count {
+  flex-shrink: 0;
+  min-width: 1.6rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fd-surface2, rgba(0, 0, 0, 0.06));
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.field-changes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem 0.75rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.field-change-kind {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.field-change--pending .field-change-kind {
+  color: #8a6116;
+}
+
+.field-change--approved .field-change-kind {
+  color: #1b7a3a;
+}
+
+.field-change--rejected .field-change-kind {
+  color: #b42318;
+}
+
+.field-dashboard--dark .field-change--pending .field-change-kind {
+  color: #f5d28a;
+}
+
+.field-dashboard--dark .field-change--approved .field-change-kind {
+  color: #8ee0a8;
+}
+
+.field-dashboard--dark .field-change--rejected .field-change-kind {
+  color: #ffb4ab;
+}
+
+.field-change-note {
+  color: var(--muted, #5c6b76);
+  font-size: 0.9rem;
+}
+
+.field-change-title {
+  font-weight: 600;
+}
+
+.field-change-desc {
+  white-space: pre-wrap;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.field-change-area {
+  color: var(--muted, #5c6b76);
+  font-size: 0.9rem;
+}
+
+.field-change-clear {
+  margin-top: 0.35rem;
+}
