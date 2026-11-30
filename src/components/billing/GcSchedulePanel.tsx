@@ -108,6 +108,42 @@ function dateRange(startIso: string, finishIso: string): string {
   return start || finish || "—";
 }
 
+function parseGcDay(iso: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  return date;
+}
+
+/** Days from the GC start through the finish. Weekends count only when the activity includes them. Holidays are skipped. */
+function gcDayCount(startIso: string, finishIso: string, includeWeekends: boolean, holidays: readonly string[]): number | null {
+  const start = parseGcDay(startIso);
+  const finish = parseGcDay(finishIso);
+  if (!start && !finish) return null;
+  const first = start && finish ? (start <= finish ? start : finish) : (start ?? finish)!;
+  const last = start && finish ? (start <= finish ? finish : start) : first;
+  const blocked = new Set(
+    holidays.flatMap((holiday) => {
+      const match = /^(\d{4}-\d{2}-\d{2})/.exec(holiday.trim());
+      return match?.[1] ? [match[1]] : [];
+    }),
+  );
+  let count = 0;
+  for (let cursor = new Date(first); cursor <= last; cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1)) {
+    const weekday = cursor.getDay();
+    if (!includeWeekends && (weekday === 0 || weekday === 6)) continue;
+    const month = String(cursor.getMonth() + 1).padStart(2, "0");
+    const day = String(cursor.getDate()).padStart(2, "0");
+    if (blocked.has(`${cursor.getFullYear()}-${month}-${day}`)) continue;
+    count += 1;
+  }
+  return count;
+}
+
 function tradeShort(trade: GcTrade): string {
   return trade === "wallcovering" ? "WC" : "Paint";
 }
@@ -445,6 +481,7 @@ export function GcSchedulePanel({
           GC dates
           {dateSort ? <span aria-hidden="true">{dateSort === "asc" ? "▲" : "▼"}</span> : null}
         </button>
+        <span>Days</span>
         <span>Hours</span>
         <span>Sent to</span>
       </div>
@@ -484,6 +521,16 @@ export function GcSchedulePanel({
                 <span className="gc-schedule-dates">
                   {dateRange(item.startIso, item.finishIso)}
                   {item.includeWeekends ? <span className="gc-schedule-weekend">Weekends</span> : null}
+                </span>
+                <span
+                  className="gc-schedule-day-count"
+                  title={
+                    item.includeWeekends
+                      ? "Days in the GC dates, including weekends. Holidays are not counted."
+                      : "Weekdays in the GC dates. Holidays are not counted."
+                  }
+                >
+                  {gcDayCount(item.startIso, item.finishIso, item.includeWeekends, billing.holidays) ?? "—"}
                 </span>
                 {canEdit ? (
                   <input

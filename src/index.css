@@ -19637,7 +19637,7 @@ input.readonly {
 
 .gc-schedule-board {
   display: grid;
-  grid-template-columns: 1.25rem 3.4rem minmax(0, 1.6fr) minmax(7.5rem, 0.8fr) minmax(10rem, 1fr) 4.6rem max-content;
+  grid-template-columns: 1.25rem 3.4rem minmax(0, 1.6fr) minmax(7.5rem, 0.8fr) minmax(10rem, 1fr) 3.4rem 4.6rem max-content;
   column-gap: 0.75rem;
   row-gap: 0.2rem;
   align-items: center;
@@ -19707,13 +19707,21 @@ input.readonly {
   color: var(--text);
 }
 
-.gc-schedule-line--head > :nth-child(6) {
+.gc-schedule-line--head > :nth-child(6),
+.gc-schedule-line--head > :nth-child(7) {
   text-align: center;
 }
 
-.gc-schedule-line--head > :nth-child(7),
+.gc-schedule-line--head > :nth-child(8),
 .gc-schedule-sent {
   justify-self: end;
+}
+
+.gc-schedule-day-count {
+  color: var(--text);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .gc-schedule-row.is-selected .gc-schedule-line > * {
