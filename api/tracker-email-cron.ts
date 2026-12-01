@@ -68,6 +68,8 @@ async function parseSlots(req: VercelRequest): Promise<TrackerEmailCronSlot[]> {
     sendHour: schedule.send_hour,
     notesDigestEnabled: schedule.notes_digest.enabled,
     notesDigestHour: schedule.notes_digest.send_hour,
+    rainWatchEnabled: schedule.rain_watch.enabled,
+    rainWatchHour: schedule.rain_watch.send_hour,
   });
 }
 

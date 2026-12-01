@@ -44,6 +44,14 @@
     {
       "path": "/api/tracker-email-cron",
       "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/tracker-email-cron",
+      "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/tracker-email-cron",
+      "schedule": "0 0 * * *"
     }
   ],
   "rewrites": [

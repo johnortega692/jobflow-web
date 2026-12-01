@@ -50,6 +50,29 @@ test("every-day paint digest and site-ready send Tuesday and Saturday", () => {
   );
 });
 
+test("4pm Pacific sends the rain mail in winter and summer, including Sunday", () => {
+  const options = {
+    timezone: "America/Los_Angeles",
+    sendHour: 7,
+    notesDigestHour: 7,
+    notesDigestEnabled: true,
+    rainWatchEnabled: true,
+    rainWatchHour: 16,
+  };
+  const winterMonday = new Date("2026-11-24T00:00:00.000Z");
+  const winterSunday = new Date("2026-11-23T00:00:00.000Z");
+  const summerAfternoon = new Date("2026-07-15T23:00:00.000Z");
+  const winterTooEarly = new Date("2026-11-23T23:00:00.000Z");
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterMonday, options), ["rain"]);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterSunday, options), ["rain"]);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(summerAfternoon, options), ["rain"]);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterTooEarly, options), []);
+  assert.deepEqual(
+    trackerCronSlotsDueOnUtcDate(winterMonday, { ...options, rainWatchEnabled: false }),
+    [],
+  );
+});
+
 test("Monday's mail includes the combined digest and leaves Friday's wallcovering digest out", () => {
   assert.deepEqual(
     trackerSlotsForWeekday(1, {

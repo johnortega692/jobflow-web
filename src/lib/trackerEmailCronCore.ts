@@ -20,6 +20,7 @@ import {
   weekdayLabel,
 } from "./trackerEmailSchedule.js";
 import { sendNotesDigest } from "./notesDigestEmail.js";
+import { sendRainTomorrowEmail } from "./rainTomorrowEmail.js";
 import { sendWeeklyTrackerDigest } from "./trackerWeeklyDigest.js";
 import { sendSiteReadyDigest, siteReadyDigestHasContent } from "./startupSiteReadyDigest.js";
 import {
@@ -129,7 +130,7 @@ export async function runTrackerEmailCron(slot: TrackerEmailCronSlot): Promise<C
         !schedule.daily.paint_followup &&
         !schedule.daily.wallcovering_followup &&
         !schedule.daily.installs;
-      if (!primaryEmail && !dailyBillingOnly) {
+      if (!primaryEmail && !dailyBillingOnly && slot !== "rain") {
         result.skipped.push(
           `${label}: missing profile email`,
         );
@@ -231,6 +232,33 @@ export async function runTrackerEmailCron(slot: TrackerEmailCronSlot): Promise<C
         }
       } else if (slot === "weekly" && !schedule.weekly.enabled) {
         result.skipped.push(`${label}: weekly schedule disabled`);
+      }
+
+      if (slot === "rain") {
+        const { hour } = zonedWeekdayAndHour(new Date(), schedule.timezone);
+        if (!schedule.rain_watch.enabled) {
+          result.skipped.push(`${label}: rain tomorrow disabled`);
+        } else if (hour !== schedule.rain_watch.send_hour) {
+          result.skipped.push(
+            `${label}: rain tomorrow skipped (not ${formatSendHourLabel(schedule.rain_watch.send_hour)})`,
+          );
+        } else {
+          const rain = await sendRainTomorrowEmail({ ...sendBase });
+          if (rain.sent) {
+            const missing = rain.jobsWithoutCrew
+              ? `, ${rain.jobsWithoutCrew} with no assigned crew`
+              : "";
+            result.sent.push(
+              `${label}: rain tomorrow (${rain.people} ${rain.people === 1 ? "person" : "people"}, ${rain.jobCount} job${rain.jobCount === 1 ? "" : "s"}${missing})`,
+            );
+          } else if (rain.jobsWithoutCrew) {
+            result.skipped.push(
+              `${label}: rain tomorrow (exterior rain, but no superintendent, PM, or foreman email)`,
+            );
+          } else {
+            result.skipped.push(`${label}: rain tomorrow (no exterior rain)`);
+          }
+        }
       }
 
       if (slot === "notes") {

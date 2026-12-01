@@ -28,6 +28,7 @@ import {
   type WeeklyDigestKind,
 } from "../../lib/trackerWeeklyDigest";
 import { sendNotesDigest } from "../../lib/notesDigestEmail";
+import { sendRainTomorrowEmail } from "../../lib/rainTomorrowEmail";
 import { sendSiteReadyDigest, siteReadyDigestHasContent } from "../../lib/startupSiteReadyDigest";
 import {
   BILLING_DUE_REMINDER_DAYS_BEFORE,
@@ -64,6 +65,7 @@ type SendKey =
   | "wc_digest"
   | "site_ready"
   | "notes_digest"
+  | "rain_watch"
   | "monday_mail";
 
 function timezoneShort(tz: string): string {
@@ -81,6 +83,7 @@ function timezoneShort(tz: string): string {
 function cronSentChips(sent: string[]): string[] {
   const rules: { test: RegExp; label: string }[] = [
     { test: /notes digest|follow-ups digest/i, label: "Follow-ups digest" },
+    { test: /rain tomorrow/i, label: "Rain tomorrow" },
     { test: /site-ready/i, label: "Monday site-ready digest" },
     { test: /combined/i, label: "Combined weekly digest" },
     { test: /wallcovering weekly|wallcovering digest/i, label: "Wallcovering weekly digest" },
@@ -263,6 +266,19 @@ export function TrackerSchedulesSettingsSection({
     setData((d) =>
       d
         ? { ...d, tracker_email_schedule: { ...d.tracker_email_schedule, daily: { ...d.tracker_email_schedule.daily, ...patch } } }
+        : d,
+    );
+  }
+  function patchRain(patch: Partial<TrackerEmailSchedule["rain_watch"]>) {
+    setData((d) =>
+      d
+        ? {
+            ...d,
+            tracker_email_schedule: {
+              ...d.tracker_email_schedule,
+              rain_watch: { ...d.tracker_email_schedule.rain_watch, ...patch },
+            },
+          }
         : d,
     );
   }
@@ -556,6 +572,21 @@ export function TrackerSchedulesSettingsSection({
       </section>
 
       <section className="sched-card">
+        <ScheduleRow
+          title="Rain tomorrow"
+          detail="Every evening, including Sunday · exterior jobs only · assigned superintendent, PM, and foreman"
+          checked={schedule.rain_watch.enabled}
+          disabled={readOnly}
+          busy={sending === "rain_watch"}
+          hour={schedule.rain_watch.send_hour}
+          sendLabel="Send now"
+          onHour={(send_hour) => patchRain({ send_hour })}
+          onToggle={(enabled) => patchRain({ enabled })}
+          onSend={() => void runTestSend("rain_watch", sendRainTest)}
+        />
+      </section>
+
+      <section className="sched-card">
         <div className="sched-card-head">
           <ScheduleToggle
             label="Send daily follow-up / install reminders"
@@ -833,6 +864,29 @@ async function sendBillingTest(ctx: ReturnType<typeof testSendContext>): Promise
     );
   }
   return `Billing due reminder sent to ${result.pmCount} ICBI PM${result.pmCount === 1 ? "" : "s"} (${result.count} job${result.count === 1 ? "" : "s"}).`;
+}
+
+async function sendRainTest(ctx: ReturnType<typeof testSendContext>): Promise<string> {
+  const { projects, error } = await loadProjectsForWeeklyDigest();
+  if (error) throw new Error(error);
+  const result = await sendRainTomorrowEmail({
+    projects,
+    companyName: ctx.companyName,
+    fromName: JOBFLOW_SCHEDULE_FROM_NAME,
+    gasUrl: ctx.gasUrl,
+    logoUrl: ctx.logoUrl,
+    gasPost: ctx.gasPost,
+    today: zonedCalendarDate(new Date(), ctx.timezone),
+  });
+  if (!result.sent) {
+    if (result.jobsWithoutCrew) {
+      throw new Error(
+        "Exterior jobs look wet tomorrow, but none have a superintendent, PM, or foreman email.",
+      );
+    }
+    throw new Error("No exterior jobs look wet tomorrow, so no email was sent.");
+  }
+  return `Rain tomorrow sent to ${result.people} ${result.people === 1 ? "person" : "people"} (${result.jobCount} job${result.jobCount === 1 ? "" : "s"}).`;
 }
 
 async function sendNotesTest(ctx: ReturnType<typeof testSendContext>): Promise<string> {

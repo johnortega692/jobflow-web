@@ -1,4 +1,4 @@
-export type TrackerEmailCronSlot = "daily" | "weekly" | "monday" | "notes";
+export type TrackerEmailCronSlot = "daily" | "weekly" | "monday" | "notes" | "rain";
 
 /** JS `Date.getUTCDay()` — Sunday = 0 … Saturday = 6. */
 export const WEEKDAY_LABELS = [
@@ -15,6 +15,8 @@ export const DEFAULT_DIGEST_WEEKDAY = 5;
 export const DEFAULT_SITE_READY_WEEKDAY = 1;
 /** Local hour (0–23) in `timezone`. Default 7:00 AM Pacific. */
 export const DEFAULT_SEND_HOUR = 7;
+/** Local hour for the evening exterior rain mail. 4:00 PM Pacific. */
+export const DEFAULT_RAIN_SEND_HOUR = 16;
 
 export type TrackerEmailSchedule = {
   /** Master switch for Vercel cron sends for this account. */
@@ -55,6 +57,12 @@ export type TrackerEmailSchedule = {
     /** Local hour (0–23) in `timezone`. */
     send_hour: number;
   };
+  /** Evening mail for tomorrow's rain on exterior jobs. Includes Sunday. */
+  rain_watch: {
+    enabled: boolean;
+    /** Local hour (0–23) in `timezone`. */
+    send_hour: number;
+  };
 };
 
 export const DEFAULT_TRACKER_EMAIL_SCHEDULE: TrackerEmailSchedule = {
@@ -82,6 +90,10 @@ export const DEFAULT_TRACKER_EMAIL_SCHEDULE: TrackerEmailSchedule = {
   notes_digest: {
     enabled: true,
     send_hour: DEFAULT_SEND_HOUR,
+  },
+  rain_watch: {
+    enabled: true,
+    send_hour: DEFAULT_RAIN_SEND_HOUR,
   },
 };
 
@@ -188,6 +200,7 @@ export function normalizeTrackerEmailSchedule(raw: unknown): TrackerEmailSchedul
     daily: { ...DEFAULT_TRACKER_EMAIL_SCHEDULE.daily },
     weekly: { ...DEFAULT_TRACKER_EMAIL_SCHEDULE.weekly },
     notes_digest: { ...DEFAULT_TRACKER_EMAIL_SCHEDULE.notes_digest },
+    rain_watch: { ...DEFAULT_TRACKER_EMAIL_SCHEDULE.rain_watch },
   };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
   const o = raw as Record<string, unknown>;
@@ -241,6 +254,12 @@ export function normalizeTrackerEmailSchedule(raw: unknown): TrackerEmailSchedul
     base.notes_digest.send_hour = normalizeHour(notes.send_hour, base.send_hour);
   }
 
+  if (o.rain_watch && typeof o.rain_watch === "object" && !Array.isArray(o.rain_watch)) {
+    const rain = o.rain_watch as Record<string, unknown>;
+    if (typeof rain.enabled === "boolean") base.rain_watch.enabled = rain.enabled;
+    base.rain_watch.send_hour = normalizeHour(rain.send_hour, DEFAULT_RAIN_SEND_HOUR);
+  }
+
   // Migrate prior weekly month-list flag onto daily 4-day reminder.
   if (legacyWeeklyBillingDue !== undefined) {
     const d = o.daily && typeof o.daily === "object" && !Array.isArray(o.daily)
@@ -275,7 +294,7 @@ export const TRACKER_CRON_UTC_SCHEDULE = {
   monday: trackerCronUtcHint("site_ready", DEFAULT_SITE_READY_WEEKDAY),
 } as const;
 
-const CRON_SLOTS: TrackerEmailCronSlot[] = ["daily", "weekly", "monday", "notes"];
+const CRON_SLOTS: TrackerEmailCronSlot[] = ["daily", "weekly", "monday", "notes", "rain"];
 
 function isCronSlot(value: string | undefined): value is TrackerEmailCronSlot {
   return Boolean(value && (CRON_SLOTS as string[]).includes(value));
@@ -322,17 +341,30 @@ export function trackerCronSlotsDueOnUtcDate(
     /** Follow-ups digest. Omitted means on, at `sendHour`, weekdays only. */
     notesDigestEnabled?: boolean;
     notesDigestHour?: number;
+    /** Evening exterior rain mail. Omitted means on at 4pm, including Sunday. */
+    rainWatchEnabled?: boolean;
+    rainWatchHour?: number;
   },
 ): TrackerEmailCronSlot[] {
   const timezone = weekdays?.timezone?.trim() || DEFAULT_TRACKER_EMAIL_SCHEDULE.timezone;
   const sendHour = normalizeHour(weekdays?.sendHour, DEFAULT_SEND_HOUR);
   const notesHour = normalizeHour(weekdays?.notesDigestHour, sendHour);
   const notesEnabled = weekdays?.notesDigestEnabled !== false;
+  const rainHour = normalizeHour(weekdays?.rainWatchHour, DEFAULT_RAIN_SEND_HOUR);
+  const rainEnabled = weekdays?.rainWatchEnabled !== false;
   const { weekday, hour } = zonedWeekdayAndHour(now, timezone);
   const notesDue = notesEnabled && !isWeekendWeekday(weekday) && hour === notesHour;
-  if (hour !== sendHour) return notesDue ? ["notes"] : [];
+  const rainDue = rainEnabled && hour === rainHour;
+  if (hour !== sendHour) {
+    const extra: TrackerEmailCronSlot[] = [];
+    if (notesDue) extra.push("notes");
+    if (rainDue) extra.push("rain");
+    return extra;
+  }
   const slots = trackerSlotsForWeekday(weekday, weekdays);
-  return notesDue ? slots : slots.filter((slot) => slot !== "notes");
+  const due = notesDue ? slots : slots.filter((slot) => slot !== "notes");
+  if (rainDue) due.push("rain");
+  return due;
 }
 
 /**
@@ -372,6 +404,8 @@ export function resolveTrackerCronSlots(input: {
   sendHour?: number;
   notesDigestEnabled?: boolean;
   notesDigestHour?: number;
+  rainWatchEnabled?: boolean;
+  rainWatchHour?: number;
 }): TrackerEmailCronSlot[] {
   const query = input.querySlot?.trim();
   if (isCronSlot(query)) return [query];
@@ -391,5 +425,7 @@ export function resolveTrackerCronSlots(input: {
     sendHour: input.sendHour,
     notesDigestEnabled: input.notesDigestEnabled,
     notesDigestHour: input.notesDigestHour,
+    rainWatchEnabled: input.rainWatchEnabled,
+    rainWatchHour: input.rainWatchHour,
   });
 }
