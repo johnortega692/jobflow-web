@@ -14,7 +14,6 @@ import { addUpcomingFromGcSchedule, updateUpcomingFromGcSchedule } from "../../l
 import type { SpreadActivityHours } from "../../lib/spreadBudgetHours";
 import { SpreadBudgetHours } from "./SpreadBudgetHours";
 import {
-  phaseDisplayLabel,
   type GcScheduleSavedItem,
   type ManpowerPhase,
   type ProjectBillingData,
@@ -76,6 +75,13 @@ function formatCostCode(code: string): string {
   const digits = code.replace(/\D/g, "");
   if (digits.length === 6) return `${digits.slice(0, 2)} ${digits.slice(2, 4)} ${digits.slice(4)}`;
   return code.trim();
+}
+
+function costCodeWithName(phase: ManpowerPhase): string {
+  const code = formatCostCode(phase.costCode);
+  const name = phase.name.trim();
+  if (code && name && name !== phase.costCode.trim() && name !== code) return `${code} · ${name}`;
+  return name || code || phase.id;
 }
 
 function shortDate(iso: string): string {
@@ -142,10 +148,6 @@ function gcDayCount(startIso: string, finishIso: string, includeWeekends: boolea
     count += 1;
   }
   return count;
-}
-
-function tradeShort(trade: GcTrade): string {
-  return trade === "wallcovering" ? "WC" : "Paint";
 }
 
 function FileIcon() {
@@ -469,9 +471,8 @@ export function GcSchedulePanel({
         ) : (
           <span />
         )}
-        <span>ID</span>
         <span>Activity</span>
-        <span>Trade · code</span>
+        <span>Code</span>
         <button
           type="button"
           className={`gc-schedule-sort${dateSort ? " is-active" : ""}`}
@@ -481,7 +482,6 @@ export function GcSchedulePanel({
           GC dates
           {dateSort ? <span aria-hidden="true">{dateSort === "asc" ? "▲" : "▼"}</span> : null}
         </button>
-        <span>Days</span>
         <span>Hours</span>
         <span>Sent to</span>
       </div>
@@ -492,7 +492,7 @@ export function GcSchedulePanel({
           const tradePhases = phasesForTrade(phases, item.trade);
           const phase = tradePhases.find((row) => row.id === item.phaseId) ?? tradePhases[0];
           const code = phase ? formatCostCode(phase.costCode) : "";
-          const tradeLabel = code ? `${tradeShort(item.trade)} · ${code}` : tradeShort(item.trade);
+          const days = gcDayCount(item.startIso, item.finishIso, item.includeWeekends, billing.holidays);
           const open = expandedId === item.id;
           return (
             <article key={item.id} className={`gc-schedule-row${open ? " is-open" : ""}`}>
@@ -508,7 +508,6 @@ export function GcSchedulePanel({
                 ) : (
                   <span />
                 )}
-                <span className="gc-schedule-id-col">{item.activityId || "—"}</span>
                 <button
                   type="button"
                   className="gc-schedule-activity"
@@ -517,20 +516,22 @@ export function GcSchedulePanel({
                 >
                   {item.name || "Untitled activity"}
                 </button>
-                <span className="gc-schedule-trade-code">{tradeLabel}</span>
-                <span className="gc-schedule-dates">
-                  {dateRange(item.startIso, item.finishIso)}
-                  {item.includeWeekends ? <span className="gc-schedule-weekend">Weekends</span> : null}
-                </span>
+                <span className="gc-schedule-trade-code">{code || "—"}</span>
                 <span
-                  className="gc-schedule-day-count"
+                  className="gc-schedule-dates"
                   title={
-                    item.includeWeekends
-                      ? "Days in the GC dates, including weekends. Holidays are not counted."
-                      : "Weekdays in the GC dates. Holidays are not counted."
+                    days == null
+                      ? undefined
+                      : item.includeWeekends
+                        ? "Days in the GC dates, including weekends. Holidays are not counted."
+                        : "Weekdays in the GC dates. Holidays are not counted."
                   }
                 >
-                  {gcDayCount(item.startIso, item.finishIso, item.includeWeekends, billing.holidays) ?? "—"}
+                  {dateRange(item.startIso, item.finishIso)}
+                  {item.includeWeekends ? <span className="gc-schedule-weekend">Weekends</span> : null}
+                  {days != null ? (
+                    <span className="gc-schedule-day-count">({days})</span>
+                  ) : null}
                 </span>
                 {canEdit ? (
                   <input
@@ -584,8 +585,14 @@ export function GcSchedulePanel({
               </div>
               {open ? (
                 <div className="gc-schedule-detail">
-                  <label>
-                    Activity name
+                  <label className="gc-schedule-name">
+                    <span className="gc-schedule-name-title">
+                      <span className="gc-schedule-id">
+                        ID
+                        <span>{item.activityId || "—"}</span>
+                      </span>
+                      Activity name
+                    </span>
                     {canEdit ? (
                       <input
                         value={item.name}
@@ -596,7 +603,7 @@ export function GcSchedulePanel({
                       <span>{item.name || "—"}</span>
                     )}
                   </label>
-                  <label>
+                  <label className="gc-schedule-start">
                     Start
                     {canEdit ? (
                       <DateInput
@@ -608,7 +615,7 @@ export function GcSchedulePanel({
                       <span>{item.startIso ? shortDate(item.startIso) : "—"}</span>
                     )}
                   </label>
-                  <label>
+                  <label className="gc-schedule-finish">
                     Finish
                     {canEdit ? (
                       <DateInput
@@ -634,7 +641,7 @@ export function GcSchedulePanel({
                       <span>{item.includeWeekends ? "Includes weekends" : "Weekdays"}</span>
                     )}
                   </div>
-                  <label>
+                  <label className="gc-schedule-tight gc-schedule-trade">
                     Trade
                     {canEdit ? (
                       <select
@@ -653,7 +660,7 @@ export function GcSchedulePanel({
                       <span>{item.trade === "wallcovering" ? "Wallcovering" : "Paint"}</span>
                     )}
                   </label>
-                  <label>
+                  <label className="gc-schedule-tight gc-schedule-code">
                     Cost code
                     {canEdit && tradePhases.length > 0 ? (
                       <select
@@ -664,12 +671,12 @@ export function GcSchedulePanel({
                       >
                         {tradePhases.map((row) => (
                           <option key={row.id} value={row.id}>
-                            {formatCostCode(row.costCode) || phaseDisplayLabel(row)}
+                            {costCodeWithName(row)}
                           </option>
                         ))}
                       </select>
                     ) : (
-                      <span>{code || "—"}</span>
+                      <span>{phase ? costCodeWithName(phase) : "—"}</span>
                     )}
                   </label>
                   {canEdit ? (

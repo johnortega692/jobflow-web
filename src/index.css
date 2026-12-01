@@ -1272,6 +1272,7 @@ label {
 }
 
 .projects-start-date {
+  font-size: 0.82rem;
   white-space: nowrap;
 }
 
@@ -19637,7 +19638,7 @@ input.readonly {
 
 .gc-schedule-board {
   display: grid;
-  grid-template-columns: 1.25rem 3.4rem minmax(0, 1.6fr) minmax(7.5rem, 0.8fr) minmax(10rem, 1fr) 3.4rem 4.6rem max-content;
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content max-content 60px max-content;
   column-gap: 0.75rem;
   row-gap: 0.2rem;
   align-items: center;
@@ -19683,23 +19684,32 @@ input.readonly {
 .gc-schedule-line--head > * {
   padding-bottom: 0.35rem;
   color: var(--muted);
+  font-family: inherit;
   font-size: 0.72rem;
   font-weight: 600;
+  font-style: normal;
+  line-height: 1;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.gc-schedule-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
+.gc-schedule-line--head > .gc-schedule-sort {
+  display: inline;
+  align-self: end;
+  appearance: none;
+  min-height: 0;
+  margin: 0;
   padding: 0 0 0.35rem;
   border: 0;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
@@ -19707,21 +19717,19 @@ input.readonly {
   color: var(--text);
 }
 
-.gc-schedule-line--head > :nth-child(6),
-.gc-schedule-line--head > :nth-child(7) {
+.gc-schedule-line--head > :nth-child(5) {
   text-align: center;
 }
 
-.gc-schedule-line--head > :nth-child(8),
+.gc-schedule-line--head > :nth-child(6),
 .gc-schedule-sent {
   justify-self: end;
 }
 
 .gc-schedule-day-count {
-  color: var(--text);
-  font-size: 0.84rem;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
+  margin-left: 0.45rem;
+  color: inherit;
+  font: inherit;
 }
 
 .gc-schedule-row.is-selected .gc-schedule-line > * {
@@ -19754,7 +19762,6 @@ input.readonly {
   margin: 0;
 }
 
-.gc-schedule-id-col,
 .gc-schedule-trade-code,
 .gc-schedule-dates {
   color: var(--text-secondary);
@@ -19774,7 +19781,7 @@ input.readonly {
   min-width: 0;
   height: 2rem;
   margin: 0;
-  padding: 0 0.4rem;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
@@ -19801,6 +19808,7 @@ input.readonly {
   background: none;
   color: var(--text);
   font: inherit;
+  font-size: 0.9rem;
   font-weight: 650;
   text-align: left;
   overflow: hidden;
@@ -19845,7 +19853,12 @@ input.readonly {
 
 .gc-schedule-detail {
   display: grid;
-  grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(8.5rem, 0.9fr) auto;
+  grid-template-columns: 11.5rem 11.5rem max-content max-content max-content;
+  grid-template-areas:
+    "name name name name name"
+    "start finish trade code ."
+    "remove days . . .";
+  justify-content: start;
   gap: 0.75rem 1rem;
   margin: 0;
   padding: 0.8rem 0.75rem 0.7rem;
@@ -19854,8 +19867,29 @@ input.readonly {
   background: transparent;
 }
 
-.gc-schedule-detail label:first-child {
-  grid-column: 1 / 3;
+.gc-schedule-detail .gc-schedule-name { grid-area: name; }
+
+.gc-schedule-name-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.gc-schedule-detail .gc-schedule-id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+.gc-schedule-detail .gc-schedule-start { grid-area: start; }
+.gc-schedule-detail .gc-schedule-finish { grid-area: finish; }
+.gc-schedule-detail .gc-schedule-days { grid-area: days; }
+.gc-schedule-detail .gc-schedule-trade { grid-area: trade; }
+.gc-schedule-detail .gc-schedule-code { grid-area: code; }
+.gc-schedule-detail .gc-schedule-remove { grid-area: remove; }
+
+.gc-schedule-detail .gc-schedule-id span {
+  color: var(--text);
+  font-size: 0.92rem;
 }
 
 .gc-schedule-detail label,
@@ -19881,10 +19915,21 @@ input.readonly {
   font-size: 0.92rem;
 }
 
+.gc-schedule-detail label.gc-schedule-tight {
+  width: max-content;
+  max-width: 100%;
+  justify-self: start;
+}
+
+.gc-schedule-detail label.gc-schedule-tight select {
+  width: auto;
+  max-width: 100%;
+}
+
 .gc-schedule-remove {
   display: inline-flex;
   align-items: center;
-  justify-self: end;
+  justify-self: start;
   align-self: end;
   gap: 0.35rem;
   margin-bottom: 0.15rem;
@@ -20147,6 +20192,11 @@ input.readonly {
 
 .billing-manpower-left--over {
   color: #e34948;
+  font-weight: 700;
+}
+
+.billing-manpower-left--done {
+  color: var(--ok);
   font-weight: 700;
 }
 
@@ -25992,11 +26042,15 @@ td.billing-manpower-week-col--beyond-contract,
   padding-right: 1.7rem;
 }
 
+.lp-scope-card--gc .billing-manpower-tab-name {
+  white-space: nowrap;
+}
+
 .lp-scope-gc {
   position: relative;
-  flex: 0 1 11rem;
+  flex: 0 0 auto;
   display: flex;
-  min-width: 0;
+  min-width: max-content;
 }
 
 .lp-scope-gc-caret {

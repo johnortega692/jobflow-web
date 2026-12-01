@@ -215,6 +215,11 @@ export function ProjectsPage() {
     }
     return grouped;
   }, [followUps]);
+  const followUpCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const [id, rows] of followUpsByProject) counts.set(id, rows.length);
+    return counts;
+  }, [followUpsByProject]);
   const filterContext = useMemo(
     () => ({
       search,
@@ -266,9 +271,11 @@ export function ProjectsPage() {
         listSortState.sort,
         listSortState.dir,
         approvedBrushoutIds,
+        pendingCorCounts,
+        followUpCounts,
       ),
     );
-  }, [projects, listFilters, filterContext, summaries, listSortState, approvedBrushoutIds]);
+  }, [projects, listFilters, filterContext, summaries, listSortState, approvedBrushoutIds, pendingCorCounts, followUpCounts]);
 
   function applyListSort(next: ProjectsListSortState) {
     setListSortState(next);
@@ -712,7 +719,9 @@ export function ProjectsPage() {
                             ["name", "Name"],
                             ["submittal", "Submittal"],
                             ["brushouts", "Brush-outs"],
+                            ["cor", "COR"],
                             ["attention", "Attention"],
+                            ["followups", "Follow-ups"],
                             ["start", "Job start"],
                           ] as const
                         ).flatMap(([column, label]) => {
@@ -735,21 +744,7 @@ export function ProjectsPage() {
                               </button>
                             </th>
                           );
-                          if (column === "brushouts") {
-                            return [
-                              header,
-                              <th key="cor">
-                                <span className="projects-followups-colhead">COR</span>
-                              </th>,
-                            ];
-                          }
-                          if (column !== "attention") return [header];
-                          return [
-                            header,
-                            <th key="follow-ups">
-                              <span className="projects-followups-colhead">Follow-ups</span>
-                            </th>,
-                          ];
+                          return [header];
                         })}
                       </tr>
                     </thead>

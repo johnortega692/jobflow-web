@@ -1165,10 +1165,17 @@ export function ManpowerPlanCard({
               {visiblePhases.map((phase) => {
                 const { planned, left, colors } = rowMeta(phase);
                 const over = left < 0;
+                const done = phase.budgetHours > 0 && left === 0;
                 const budgetLine =
                   phase.budgetHours > 0
-                    ? `${formatHoursPlain(planned)} of ${formatHoursPlain(phase.budgetHours)} · ${formatHoursPlain(left)} left`
+                    ? `${formatHoursPlain(planned)} of ${formatHoursPlain(phase.budgetHours)} · `
                     : `${formatHoursPlain(planned)} planned · no budget`;
+                const hoursLeft = !phase.budgetHours
+                  ? ""
+                  : done
+                    ? "done"
+                    : `${formatHoursPlain(over ? Math.abs(left) : left)} ${over ? "over" : "left"}`;
+                const hoursClass = over ? "billing-manpower-left--over" : done ? "billing-manpower-left--done" : undefined;
                 return (
                   <tr key={phase.id}>
                     <td
@@ -1181,8 +1188,9 @@ export function ManpowerPlanCard({
                       phase.name.trim() !== (phase.costCode || "").trim() ? (
                         <span className="billing-manpower-phase-desc">{phase.name.trim()}</span>
                       ) : null}
-                      <span className={`billing-manpower-phase-meta${over ? " billing-manpower-left--over" : ""}`}>
+                      <span className="billing-manpower-phase-meta">
                         {budgetLine}
+                        {hoursLeft ? <span className={hoursClass}>{hoursLeft}</span> : null}
                       </span>
                       {canEditCells ? (
                         <button

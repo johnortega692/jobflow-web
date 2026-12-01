@@ -64,6 +64,8 @@ export const PROJECTS_LIST_SORT_DEFAULT_DIR = {
   attention: "desc",
   submittal: "asc",
   brushouts: "asc",
+  cor: "desc",
+  followups: "desc",
   job: "desc",
   name: "asc",
   gc: "asc",
@@ -92,6 +94,8 @@ const SORT_OPTION_META: Record<ProjectsListSort, { label: string; hint: string }
   attention: { label: "Needs attention", hint: "most first" },
   submittal: { label: "Submittal stage", hint: "pipeline order" },
   brushouts: { label: "Brush-outs", hint: "not added first" },
+  cor: { label: "COR", hint: "most pending first" },
+  followups: { label: "Follow-ups", hint: "most first" },
   job: { label: "Job #", hint: "highest first" },
   name: { label: "Name", hint: "A–Z" },
   gc: { label: "GC", hint: "A–Z" },
@@ -99,7 +103,7 @@ const SORT_OPTION_META: Record<ProjectsListSort, { label: string; hint: string }
 
 const SORT_GROUP_ORDER: { label: string; ids: ProjectsListSort[] }[] = [
   { label: "Dates", ids: ["start", "starting_soon", "updated", "stale", "created"] },
-  { label: "Status", ids: ["attention", "submittal", "brushouts"] },
+  { label: "Status", ids: ["attention", "submittal", "brushouts", "cor", "followups"] },
   { label: "Job", ids: ["job", "name", "gc"] },
 ];
 
@@ -109,7 +113,15 @@ export const PROJECTS_LIST_SORT_GROUPS: ProjectsListSortGroup[] = SORT_GROUP_ORD
 }));
 
 /** Table column highlighted for a sort. Starting soon uses Job start; stale/updated/created/GC have no column. */
-export type ProjectsListSortColumn = "job" | "name" | "submittal" | "brushouts" | "attention" | "start";
+export type ProjectsListSortColumn =
+  | "job"
+  | "name"
+  | "submittal"
+  | "brushouts"
+  | "cor"
+  | "attention"
+  | "followups"
+  | "start";
 
 export function projectsListColumnForSort(sort: ProjectsListSort): ProjectsListSortColumn | null {
   switch (sort) {
@@ -120,7 +132,9 @@ export function projectsListColumnForSort(sort: ProjectsListSort): ProjectsListS
     case "name":
     case "submittal":
     case "brushouts":
+    case "cor":
     case "attention":
+    case "followups":
       return sort;
     default:
       return null;
@@ -359,6 +373,8 @@ export function compareProjectsForListSort(
   sort: ProjectsListSort,
   dir: ProjectsListSortDir = defaultSortDir(sort),
   brushoutsAdded?: ReadonlySet<string>,
+  corCounts?: ReadonlyMap<string, number>,
+  followUpCounts?: ReadonlyMap<string, number>,
 ): number {
   if (sort === "start") {
     return compareMissingLast(projectJobStartMs(a), projectJobStartMs(b), dir, a, b, (left, right) => left - right);
@@ -416,6 +432,14 @@ export function compareProjectsForListSort(
     const ba = brushoutsAdded?.has(a.id) ? 1 : 0;
     const bb = brushoutsAdded?.has(b.id) ? 1 : 0;
     return finishSort(ba - bb, dir, a, b);
+  }
+
+  if (sort === "cor") {
+    return finishSort((corCounts?.get(a.id) ?? 0) - (corCounts?.get(b.id) ?? 0), dir, a, b);
+  }
+
+  if (sort === "followups") {
+    return finishSort((followUpCounts?.get(a.id) ?? 0) - (followUpCounts?.get(b.id) ?? 0), dir, a, b);
   }
 
   const flagsA = summaries.get(a.id)?.attentionCount ?? 0;
