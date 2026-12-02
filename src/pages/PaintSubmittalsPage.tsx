@@ -38,11 +38,7 @@ import { syncApprovedBrushoutPrimers } from "../lib/approvedBrushouts";
 import { paintItemsFromExtractedRows, type ExtractedPaintRow } from "../lib/paintImageImport";
 import { icbiProjectManager, icbiSuperEmail, icbiSuperintendent, jobArchitectAddressOneLine, jobFullAddressOneLine, projectPrintInfo } from "../lib/jobInfo";
 import { downloadPaintSubmittal } from "../lib/paintSubmittalPrint";
-import {
-  paintPackageGaps,
-  paintSchedulePackageWarning,
-  productPackagePdfNote,
-} from "../lib/paintPackageLink";
+import { paintPackageGaps, paintSchedulePackageWarning } from "../lib/paintPackageLink";
 import { paintPackageGroupsFromSchedule } from "../lib/paintSystemSchedule";
 import { formatSubmittalNumberDisplay } from "../lib/printCore";
 import { paintSubmittalFilename } from "../lib/pdfFilenames";
@@ -737,7 +733,6 @@ export function PaintSubmittalsPage() {
         draft,
         branding,
         previouslyOrderedItems,
-        productPacket.sections.length ? productPackagePdfNote(productPacket.submittal_number) : undefined,
       );
       let nextHistory = history;
       if (draftLocked) {

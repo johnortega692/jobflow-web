@@ -15,7 +15,6 @@ import type { PaintItem, PaintSubmittalData } from "../types/tradeDocuments";
 import {
   paintItemSpecScope,
   paintSecondarySpecEnabled,
-  paintSecondarySpecLabel,
 } from "../types/tradeDocuments";
 import { downloadTradeSubmittalPdf, type SubmittalPdfFloorSection } from "./tradeSubmittalPdf";
 import { paintRevisionChangeLabel } from "./paintBrushouts";
@@ -233,6 +232,10 @@ function paintSectionColumns(
   };
 }
 
+function secondarySpecSection(data: PaintSubmittalData): string {
+  return data.spec_sections?.[1]?.trim() || data.spec_section_secondary?.trim() || "";
+}
+
 export function buildPaintSubmittalSections(
   data: PaintSubmittalData,
   previousItems: PaintItem[] = [],
@@ -261,8 +264,8 @@ export function buildPaintSubmittalSections(
   if (secondaryItems.length) {
     const secondaryCols = paintSectionColumns(isSub, markRevision, false);
     sections.push({
-      bannerSubject: paintSecondarySpecLabel(data),
-      bannerSpec: data.spec_section_secondary,
+      bannerSubject: data.subject,
+      bannerSpec: secondarySpecSection(data),
       ...secondaryCols,
       rows: paintItemRowsForPdf(secondaryItems, isSub, previousItems, false),
     });
@@ -329,7 +332,7 @@ export function buildPaintSubmittalHtml(
   const secondaryTables =
     secondaryItems.length === 0
       ? ""
-      : `${submittalSubjectSpecBannerHtml(paintSecondarySpecLabel(data), data.spec_section_secondary ?? "")}
+      : `${submittalSubjectSpecBannerHtml(data.subject, secondarySpecSection(data))}
       <table><thead>${paintTableHead(isSub, markRevision, false)}</thead><tbody>${paintTableRows(secondaryItems, isSub, previousItems, false)}</tbody></table>`;
 
   const bodyTables =
