@@ -3,6 +3,7 @@ import {
   findCatalogPaintProduct,
   type PaintProduct,
 } from "./paintCatalog";
+import { paintManufacturerFullName } from "./paintManufacturerName";
 import { paintItemIsPlaceholder } from "./paintItemLabels";
 import {
   catalogSheenNames,
@@ -405,7 +406,7 @@ export function paintPackageGroupsFromSchedule(
       const catalog = effect.primerId
         ? products.find((product) => product.id === effect.primerId && product.is_primer)
         : findCatalogPaintProduct(products, effect.primerName);
-      const manufacturer = catalog?.manufacturer?.trim() ?? "";
+      const manufacturer = paintManufacturerFullName(catalog?.manufacturer ?? "");
       const key = `primer|${norm(manufacturer)}|${norm(effect.primerName)}|${norm(group.specSection)}`;
       const finishName = group.product.trim();
       const existing = primerAt.get(key);

@@ -2,6 +2,7 @@ import { PDFDocument, PDFImage, PDFPage, RGB, StandardFonts, rgb, type PDFFont }
 import { wrapLines } from "./pdfDrawCore";
 import { setPdfOutlines, type PdfOutlineItem } from "./pdfOutlines";
 import { addExternalUrlLink, addInternalPageLink } from "./pdfPageLinks";
+import { paintManufacturerFullName } from "./paintManufacturerName";
 import { paintItemsForPackageSchedule } from "./paintPackageLink";
 import { loadProductImage, isProgressiveJpeg, pngBytesFromImage } from "./productImage";
 import {
@@ -634,7 +635,7 @@ function productSummaryColumns(sections: SdsSection[], schedule: PaintSystemSche
       header: "Mfg",
       weight: 0.1,
       optional: true,
-      cell: (section) => summaryCell(section.manufacturer),
+      cell: (section) => summaryCell(paintManufacturerFullName(section.manufacturer)),
     },
     {
       header: "Finish",
@@ -1067,7 +1068,7 @@ async function addSectionDivider(
   let y = drawRunningHeader(page, ctx, branding, packet, project);
 
   const title = sectionTitle(section);
-  const manufacturer = section.manufacturer.trim() || "—";
+  const manufacturer = paintManufacturerFullName(section.manufacturer) || "—";
   const product = section.product.trim() || "—";
   const finish = section.finish_type.trim() || "—";
   const systemMaterial = section.system_material.trim() || "—";

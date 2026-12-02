@@ -1,4 +1,5 @@
 import type { DragEvent } from "react";
+import { paintManufacturerFullName } from "../../lib/paintManufacturerName";
 import type { SdsPacketType } from "../../lib/sdsPacketPresets";
 import { sectionAttachmentBadges } from "../../lib/sdsPacketRequirements";
 import { intendedUseHasSelfPriming } from "../../lib/sdsSectionModel";
@@ -57,7 +58,7 @@ export function SdsSectionListRow({
 }: Props) {
   const badges = sectionAttachmentBadges(section, packetType);
   const title =
-    [section.manufacturer.trim(), section.product.trim()].filter(Boolean).join(" · ") ||
+    [paintManufacturerFullName(section.manufacturer), section.product.trim()].filter(Boolean).join(" · ") ||
     "Untitled section";
   const pieces = colorPieces(section.color);
   const locations = [...new Set(pieces.map((piece) => piece.location).filter(Boolean))];

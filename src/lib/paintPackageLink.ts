@@ -1,4 +1,5 @@
 import { parseSheenSelection, type PaintProduct } from "./paintCatalog.js";
+import { paintManufacturerFullName } from "./paintManufacturerName.js";
 import { formatRevisionTag, formatSubmittalNumberDisplay } from "./printCore.js";
 import { sectionHasAnyAttachment } from "./sdsSectionModel.js";
 import type { PaintItem, PaintPackageProductLink, SdsSection } from "../types/tradeDocuments";
@@ -41,7 +42,7 @@ export type PaintPackageGaps = {
 };
 
 export function paintPackageSectionChoiceLabel(section: SdsSection): string {
-  const title = [section.manufacturer.trim(), section.product.trim()].filter(Boolean).join(" · ");
+  const title = [paintManufacturerFullName(section.manufacturer), section.product.trim()].filter(Boolean).join(" · ");
   const finish = section.finish_type.trim();
   if (title && finish) return `${title} · ${finish}`;
   return title || finish || "Untitled section";
@@ -238,7 +239,7 @@ export function groupPaintItemsForPackage(
         indexByKey.set(key, index);
         groups.push({
           key,
-          manufacturer: vendor,
+          manufacturer: paintManufacturerFullName(vendor),
           product: item.product.trim(),
           sheen,
           specSection,
@@ -373,7 +374,7 @@ export function applyPaintPackageChoices(
     sections[index] = {
       ...current,
       product: row.product || current.product,
-      manufacturer: current.manufacturer.trim() || row.manufacturer,
+      manufacturer: paintManufacturerFullName(current.manufacturer.trim() || row.manufacturer),
       finish_type: row.finish_type || current.finish_type,
       color: row.color,
       intended_use: row.intended_use,

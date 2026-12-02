@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { paintManufacturerFullName } from "../../lib/paintManufacturerName";
 import type { SdsPacketType } from "../../lib/sdsPacketPresets";
 import { requiredAttachmentsForSection } from "../../lib/sdsPacketRequirements";
 import { parseSdsFilename, removeSdsPdf, uploadSdsPdf } from "../../lib/sdsFileStorage";
@@ -301,7 +302,7 @@ export function SdsSectionEditorModal({
             <label>
               Manufacturer
               <input
-                value={section.manufacturer}
+                value={paintManufacturerFullName(section.manufacturer)}
                 onChange={(e) => patch({ manufacturer: e.target.value })}
               />
             </label>
@@ -512,6 +513,7 @@ export function SdsSectionEditorModal({
               onClick={() =>
                 onSave({
                   ...section,
+                  manufacturer: paintManufacturerFullName(section.manufacturer),
                   finish_type: sanitizeFinishType(section.finish_type),
                 })
               }

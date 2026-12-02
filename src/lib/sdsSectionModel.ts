@@ -1,3 +1,4 @@
+import { paintManufacturerFullName } from "./paintManufacturerName.js";
 import type { SdsSection } from "../types/tradeDocuments.js";
 
 export type SdsSectionCategory =
@@ -442,7 +443,7 @@ export function sectionIncludedDocuments(section: SdsSection): IncludedSectionDo
 }
 
 export function tocSectionTitle(section: SdsSection): string {
-  const mfr = section.manufacturer.trim();
+  const mfr = paintManufacturerFullName(section.manufacturer);
   const product = section.product.trim();
   const finish = section.finish_type.trim();
   const name = [mfr, product].filter(Boolean).join(" ");
