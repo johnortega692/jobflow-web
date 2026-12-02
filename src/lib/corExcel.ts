@@ -9,6 +9,8 @@ export type ParsedCorExcel = {
   dateSent: string | null;
   /** Total Cost from the breakdown footer, rounded to cents. */
   amountRequested: number | null;
+  /** Total hours from cell H77. */
+  hours: number | null;
 };
 
 function cleanLine(value: string): string {
@@ -62,6 +64,22 @@ function moneyFromCell(value: unknown): number | null {
   return Math.round(amount * 100) / 100;
 }
 
+function hoursFromCell(value: unknown): number | null {
+  const hours =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number(value.replace(/,/g, ""))
+        : Number.NaN;
+  if (!Number.isFinite(hours) || hours < 0 || hours > 99_999.99) return null;
+  return Math.round(hours * 100) / 100;
+}
+
+/** Total hours sit in H77 on the COR sheet. */
+export function corExcelTotalHours(sheet: XLSX.WorkSheet): number | null {
+  return hoursFromCell(cellValue(sheet, "H77"));
+}
+
 /** The footer label "Total Cost" sits left of the number. The column header with the same words is ignored. */
 export function corExcelTotalCost(sheet: XLSX.WorkSheet): number | null {
   let found: { row: number; amount: number } | null = null;
@@ -111,5 +129,6 @@ export function parseCorExcel(bytes: ArrayBuffer): ParsedCorExcel {
     ]),
     dateSent: dateFromCell(cellValue(sheet, "B8")),
     amountRequested: corExcelTotalCost(sheet),
+    hours: corExcelTotalHours(sheet),
   };
 }

@@ -34,6 +34,7 @@ function mapRow(record: CorRecord): CorRow {
     description: record.description,
     area: record.area,
     amountRequested: money(record.amount_requested),
+    hours: money(record.hours),
     dateSent: record.date_sent,
     stage,
     outcome,
@@ -128,6 +129,7 @@ export async function importParsedCor(
         description: parsed.description,
         date_sent: parsed.dateSent ?? existing.dateSent,
         amount_requested: parsed.amountRequested ?? existing.amountRequested,
+        hours: parsed.hours ?? existing.hours,
       })
       .eq("id", existing.id)
       .eq("project_id", projectId)
@@ -152,6 +154,7 @@ export async function importParsedCor(
       description: parsed.description,
       date_sent: parsed.dateSent,
       amount_requested: parsed.amountRequested,
+      hours: parsed.hours,
     })
     .select("*")
     .single();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as XLSX from "xlsx";
-import { corExcelDescription, corExcelTotalCost, corNumberFromHeading, parseCorExcel } from "./corExcel.ts";
+import { corExcelDescription, corExcelTotalCost, corExcelTotalHours, corNumberFromHeading, parseCorExcel } from "./corExcel.ts";
 
 test("ICBI COR# 002 becomes COR002", () => {
   assert.deepEqual(corNumberFromHeading("ICBI COR# 002"), { sequence: 2, corNumber: "COR002" });
@@ -44,6 +44,13 @@ test("a COR sheet reads the heading, subject, scope, and date", () => {
   );
   assert.equal(parsed.dateSent, "2026-11-12");
   assert.equal(parsed.amountRequested, null);
+  assert.equal(parsed.hours, null);
+});
+
+test("total hours come from cell H77", () => {
+  const sheet = XLSX.utils.aoa_to_sheet([["ICBI COR# 002"]]);
+  sheet.H77 = { t: "n", v: 126.5 };
+  assert.equal(corExcelTotalHours(sheet), 126.5);
 });
 
 test("Total Cost is the footer number, not the column header", () => {

@@ -685,6 +685,7 @@ export type Database = {
           description: string;
           area: string;
           amount_requested: number | null;
+          hours: number | null;
           date_sent: string | null;
           where_it_sits: string;
           outcome: string | null;
@@ -703,6 +704,7 @@ export type Database = {
           description?: string;
           area?: string;
           amount_requested?: number | null;
+          hours?: number | null;
           date_sent?: string | null;
           where_it_sits?: string;
           outcome?: string | null;
@@ -721,6 +723,7 @@ export type Database = {
           description?: string;
           area?: string;
           amount_requested?: number | null;
+          hours?: number | null;
           date_sent?: string | null;
           where_it_sits?: string;
           outcome?: string | null;

@@ -15,6 +15,7 @@ const draft: CorDraft = {
   description: "Level 4 primer",
   area: "Level 4",
   amountRequested: "1200",
+  hours: "18.5",
   dateSent: "2026-11-01",
   sits: "pending",
   coNumber: "",
@@ -36,6 +37,7 @@ test("a pending row drops any decision and still shows as pending", () => {
   if (!saved.ok) return;
   assert.equal(saved.fields.outcome, null);
   assert.equal(saved.fields.co_number, "");
+  assert.equal(saved.fields.hours, 18.5);
   assert.equal(
     fieldChangeKind({
       outcome: saved.fields.outcome,

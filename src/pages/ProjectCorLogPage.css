@@ -35,6 +35,16 @@
   background: var(--bg-muted, rgba(0, 0, 0, 0.04));
 }
 
+.cor-log-table-wrap .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cor-log-total td {
+  font-weight: 700;
+  border-top: 1px solid var(--border, #c5cdd4);
+}
+
 .cor-log-desc {
   max-width: 28rem;
   overflow: hidden;

@@ -33,6 +33,7 @@ export type CorRow = {
   description: string;
   area: string;
   amountRequested: number | null;
+  hours: number | null;
   dateSent: string | null;
   stage: CorStage;
   outcome: CorOutcome | null;
@@ -47,6 +48,7 @@ export type CorDraft = {
   description: string;
   area: string;
   amountRequested: string;
+  hours: string;
   dateSent: string;
   sits: CorSit;
   coNumber: string;
@@ -59,6 +61,7 @@ export type CorSaveFields = {
   description: string;
   area: string;
   amount_requested: number | null;
+  hours: number | null;
   date_sent: string | null;
   where_it_sits: CorStage;
   outcome: CorOutcome | null;
@@ -94,6 +97,12 @@ export function corLogStatusLabel(row: Pick<CorRow, "outcome">): string {
   return corSitLabel(corSit(row));
 }
 
+export function corLogHours(value: number | null): string {
+  if (value == null) return "";
+  const rounded = Math.round(value * 100) / 100;
+  return String(rounded);
+}
+
 export function corLogMoney(value: number | null): string {
   if (value == null) return "";
   return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
@@ -121,6 +130,7 @@ export function draftFromRow(row: CorRow): CorDraft {
     description: row.description,
     area: row.area,
     amountRequested: row.amountRequested == null ? "" : row.amountRequested.toFixed(2),
+    hours: row.hours == null ? "" : corLogHours(row.hours),
     dateSent: row.dateSent ?? "",
     sits: corSit(row),
     coNumber: row.coNumber,
@@ -140,6 +150,16 @@ function parseMoneyField(value: string, label: string): number | null | { error:
   return Math.round(amount * 100) / 100;
 }
 
+function parseHoursField(value: string): number | null | { error: string } {
+  const trimmed = value.trim().replace(/,/g, "");
+  if (!trimmed) return null;
+  const hours = Number(trimmed);
+  if (!Number.isFinite(hours) || hours < 0 || hours > 99_999.99) {
+    return { error: "Hours must be a number." };
+  }
+  return Math.round(hours * 100) / 100;
+}
+
 function parseDateField(value: string, label: string): string | null | { error: string } {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -155,6 +175,8 @@ function isError(value: unknown): value is { error: string } {
 export function prepareCorSave(draft: CorDraft, existingStopClearedAt: string | null): { ok: true; fields: CorSaveFields } | { ok: false; error: string } {
   const requested = parseMoneyField(draft.amountRequested, "Amount");
   if (isError(requested)) return { ok: false, error: requested.error };
+  const hours = parseHoursField(draft.hours);
+  if (isError(hours)) return { ok: false, error: hours.error };
   const sent = parseDateField(draft.dateSent, "Date sent");
   if (isError(sent)) return { ok: false, error: sent.error };
 
@@ -162,6 +184,7 @@ export function prepareCorSave(draft: CorDraft, existingStopClearedAt: string | 
     description: draft.description.trim(),
     area: draft.area.trim(),
     amount_requested: requested,
+    hours,
     date_sent: sent,
   };
 

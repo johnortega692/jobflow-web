@@ -4,6 +4,7 @@ import { useLetterhead } from "../contexts/LetterheadContext";
 import { resolveDisplayCompanyName } from "../lib/displayCompanyName";
 import {
   COR_SITS,
+  corLogHours,
   corLogStatusLabel,
   draftFromRow,
   prepareCorSave,
@@ -23,6 +24,16 @@ type Ctx = { project: ProjectForm; projectId: string };
 
 function moneyCell(value: number | null): string {
   return value == null ? "—" : formatMoney(value);
+}
+
+function hoursCell(value: number | null): string {
+  return value == null ? "—" : corLogHours(value);
+}
+
+function totalOf(values: Array<number | null>): number | null {
+  const numbers = values.filter((value): value is number => value != null);
+  if (!numbers.length) return null;
+  return Math.round(numbers.reduce((sum, value) => sum + value, 0) * 100) / 100;
 }
 
 export function ProjectCorLogPage() {
@@ -231,7 +242,7 @@ export function ProjectCorLogPage() {
           void importFiles(event.dataTransfer.files);
         }}
       >
-        Drop a COR Excel file here, or click to choose one. The COR number, subject, description, and total cost are added to the log.
+        Drop a COR Excel file here, or click to choose one. The COR number, subject, description, total cost, and total hours are added to the log.
       </div>
 
       {notice && <p className="muted">{notice}</p>}
@@ -250,7 +261,8 @@ export function ProjectCorLogPage() {
                 <th>Subject</th>
                 <th>Where it sits</th>
                 <th>CO #</th>
-                <th>Amount</th>
+                <th className="num">Hours</th>
+                <th className="num">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -274,10 +286,18 @@ export function ProjectCorLogPage() {
                   </td>
                   <td>{corLogStatusLabel(row)}</td>
                   <td>{row.coNumber || "—"}</td>
-                  <td>{moneyCell(row.amountRequested)}</td>
+                  <td className="num">{hoursCell(row.hours)}</td>
+                  <td className="num">{moneyCell(row.amountRequested)}</td>
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="cor-log-total">
+                <td colSpan={4}>Total</td>
+                <td className="num">{hoursCell(totalOf(rows.map((row) => row.hours)))}</td>
+                <td className="num">{moneyCell(totalOf(rows.map((row) => row.amountRequested)))}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}
@@ -299,6 +319,10 @@ export function ProjectCorLogPage() {
             <label>
               <span className="label">Area</span>
               <input className="input" value={draft.area} onChange={(event) => setDraft({ ...draft, area: event.target.value })} />
+            </label>
+            <label>
+              <span className="label">Hours</span>
+              <input className="input" inputMode="decimal" value={draft.hours} onChange={(event) => setDraft({ ...draft, hours: event.target.value })} />
             </label>
             <label>
               <span className="label">Amount</span>
