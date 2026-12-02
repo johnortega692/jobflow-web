@@ -8,6 +8,8 @@ type Props = {
   holidays?: readonly string[];
   saving: boolean;
   canUndo: boolean;
+  refreshToken: number;
+  onRefresh: () => void;
   onPreview: (rows: { id: string; hours: number[] }[] | null) => void;
   onApply: (rows: { id: string; hours: number[]; dayHours: number[][] }[]) => void;
   onUndo: () => void;
@@ -20,6 +22,8 @@ export function SpreadBudgetHours({
   holidays = [],
   saving,
   canUndo,
+  refreshToken,
+  onRefresh,
   onPreview,
   onApply,
   onUndo,
@@ -48,6 +52,11 @@ export function SpreadBudgetHours({
   }, [onPreview, previewKey]);
 
   useEffect(() => () => onPreview(null), [onPreview]);
+
+  useEffect(() => {
+    if (refreshToken === 0) return;
+    setLockedSignature(null);
+  }, [refreshToken]);
 
   return (
     <section className="spread-budget">
@@ -86,13 +95,16 @@ export function SpreadBudgetHours({
       ) : null}
 
       <p className="spread-budget-help">
-        Each cost code shows its total hours on the grid. Give some of that total to the GC activities on that code, then Place on weeks. Those hours land on the weeks the activity covers, filling 8-hour days first. Leave Hours blank to use the whole total. Hidden cost codes are left out. Spread again puts the same spread back after the weeks are cleared.
+        Each cost code shows its total hours on the grid. Give some of that total to the GC activities on that code, then Place on weeks. Those hours land on the weeks the activity covers, filling 8-hour days first. Leave Hours blank to use the whole total. Hidden cost codes are left out. Refresh from budget links the checked activities to the cost codes that have hours now. Spread again puts the same spread back after the weeks are cleared.
       </p>
 
       <div className="spread-budget-footer">
         <span>
           {result.totalHours} hrs over {result.activeWeekCount} week{result.activeWeekCount === 1 ? "" : "s"}
         </span>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={onRefresh}>
+          Refresh from budget
+        </button>
         <button type="button" className="btn btn-secondary btn-sm" disabled={!canUndo || saving} onClick={onUndo}>
           Undo
         </button>

@@ -14,6 +14,7 @@ import {
   withCellHours,
 } from "./manpowerCalendar";
 import type { GcScheduleActivity, GcTrade } from "./gcScheduleImport";
+import { phaseMatchScore } from "./gcSchedulePhaseMatch";
 import {
   phaseDisplayLabel,
   type ManpowerCell,
@@ -44,18 +45,10 @@ export function phasesForTrade(phases: ManpowerPhase[], trade: GcTrade): Manpowe
 export function defaultPhaseId(phases: ManpowerPhase[], trade: GcTrade, activityName: string): string {
   const pool = phasesForTrade(phases, trade);
   if (!pool.length) return "";
-  const hay = activityName.toLowerCase();
   let best = pool[0]!;
   let bestScore = 0;
   for (const phase of pool) {
-    let score = 0;
-    const code = phase.costCode.trim().toLowerCase();
-    const label = phase.name.trim().toLowerCase();
-    if (code && hay.includes(code)) score += 3;
-    if (label && label.length > 3 && hay.includes(label)) score += 2;
-    for (const word of label.split(/\W+/)) {
-      if (word.length > 3 && hay.includes(word)) score += 1;
-    }
+    const score = phaseMatchScore(phase, activityName);
     if (score > bestScore) {
       best = phase;
       bestScore = score;

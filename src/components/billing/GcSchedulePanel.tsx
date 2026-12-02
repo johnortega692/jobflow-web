@@ -10,6 +10,7 @@ import {
   upcomingEventTitle,
   upcomingSpanEnd,
 } from "../../lib/gcSchedulePlacement";
+import { budgetPhaseIdForActivity } from "../../lib/gcSchedulePhaseMatch";
 import { addUpcomingFromGcSchedule, updateUpcomingFromGcSchedule } from "../../lib/gcScheduleUpcoming";
 import type { SpreadActivityHours } from "../../lib/spreadBudgetHours";
 import { SpreadBudgetHours } from "./SpreadBudgetHours";
@@ -206,6 +207,7 @@ export function GcSchedulePanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [spreadOff, setSpreadOff] = useState<Set<string>>(() => new Set());
+  const [spreadRefresh, setSpreadRefresh] = useState(0);
   const [dateSort, setDateSort] = useState<"asc" | "desc" | null>(null);
   const sortedItems = useMemo(() => {
     if (!dateSort) return items;
@@ -236,6 +238,60 @@ export function GcSchedulePanel({
   }
 
   const phaseById = new Map(phases.map((phase) => [phase.id, phase]));
+
+  async function refreshCheckedFromBudget() {
+    if (busy) return;
+    const checked = items.filter((item) => item.name.trim() && !spreadOff.has(item.id));
+    if (!checked.length) {
+      setMessage("Check the activities to include, then refresh from the budget.");
+      return;
+    }
+    const budgetReady = phases.some((phase) => !phase.hidden && phase.budgetHours > 0);
+    if (!budgetReady) {
+      setMessage("The budget has no hours on this projection yet.");
+      return;
+    }
+    let linked = 0;
+    let kept = 0;
+    let needsCode = 0;
+    const next = items.map((item) => {
+      if (!item.name.trim() || spreadOff.has(item.id)) return item;
+      const current = item.phaseId ? phaseById.get(item.phaseId) : undefined;
+      if (current && !current.hidden) {
+        kept += 1;
+        return item;
+      }
+      const phaseId = budgetPhaseIdForActivity(phases, item.trade, item.name);
+      if (!phaseId) {
+        needsCode += 1;
+        return item;
+      }
+      linked += 1;
+      return { ...item, phaseId };
+    });
+    setSpreadRefresh((token) => token + 1);
+    const linkedNote =
+      linked === 1
+        ? "Linked 1 checked activity to the budget."
+        : linked > 1
+          ? `Linked ${linked} checked activities to the budget.`
+          : "";
+    const needsNote =
+      needsCode === 1
+        ? "1 checked activity still needs a cost code."
+        : needsCode > 1
+          ? `${needsCode} checked activities still need a cost code.`
+          : "";
+    const placeNote = linked || kept ? "Place on weeks to put those hours on the grid." : "";
+    const note = [linkedNote, needsNote, placeNote].filter(Boolean).join(" ");
+    if (!linked) {
+      setMessage(note || "Checked activities already use the budget.");
+      return;
+    }
+    setItems(next);
+    await persist(scheduleBilling(billing, next.filter((row) => row.name.trim())), note);
+  }
+
   const spreadActivities: SpreadActivityHours[] = items.flatMap((item) => {
     const phase = item.phaseId ? phaseById.get(item.phaseId) : undefined;
     if (!item.name.trim() || !phase || phase.hidden || spreadOff.has(item.id)) return [];
@@ -490,7 +546,7 @@ export function GcSchedulePanel({
       ) : (
         sortedItems.map((item) => {
           const tradePhases = phasesForTrade(phases, item.trade);
-          const phase = tradePhases.find((row) => row.id === item.phaseId) ?? tradePhases[0];
+          const phase = tradePhases.find((row) => row.id === item.phaseId);
           const code = phase ? formatCostCode(phase.costCode) : "";
           const days = gcDayCount(item.startIso, item.finishIso, item.includeWeekends, billing.holidays);
           const open = expandedId === item.id;
@@ -669,6 +725,7 @@ export function GcSchedulePanel({
                         disabled={busy}
                         onChange={(event) => patch(item.id, { phaseId: event.target.value })}
                       >
+                        <option value="">Choose a cost code</option>
                         {tradePhases.map((row) => (
                           <option key={row.id} value={row.id}>
                             {costCodeWithName(row)}
@@ -712,8 +769,10 @@ export function GcSchedulePanel({
           gridStart={gridStart}
           weekCount={weekCount}
           holidays={billing.holidays}
-          saving={saving}
+          saving={busy}
           canUndo={spreadCanUndo}
+          refreshToken={spreadRefresh}
+          onRefresh={() => void refreshCheckedFromBudget()}
           onPreview={onSpreadPreview}
           onApply={(rows) => void placeOnWeeks(rows)}
           onUndo={onSpreadUndo}
