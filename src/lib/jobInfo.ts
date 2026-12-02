@@ -269,6 +269,21 @@ export function icbiSuperintendent(info: JobInfoData | undefined): string {
   return info?.field_request_super?.trim() ?? "";
 }
 
+export type GcAttnChoice = { role: string; name: string; phone: string };
+
+/** GC people on Job Info who can be the transmittal Attn. */
+export function gcAttnChoices(info: JobInfoData | undefined): GcAttnChoice[] {
+  if (!info) return [];
+  const superintendent = gcSuperintendentContact(info);
+  const rows: GcAttnChoice[] = [
+    { role: "PM", name: info.gc_pm.trim(), phone: info.gc_pm_phone.trim() },
+    { role: "Super", name: superintendent.name, phone: superintendent.phone },
+    { role: "Estimator", name: info.gc_estimator.trim(), phone: "" },
+    { role: "PE", name: info.gc_engineer.trim(), phone: "" },
+  ];
+  return rows.filter((row) => row.name);
+}
+
 /** GC superintendent from Job setup → GC Info (name + phone for field view). */
 export function gcSuperintendentContact(info: JobInfoData | undefined): { name: string; phone: string } {
   const raw = info?.gc_superintendent?.trim() ?? "";

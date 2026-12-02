@@ -12,6 +12,7 @@ import { useLetterhead } from "../contexts/LetterheadContext";
 import { useAuth } from "../contexts/AuthContext";
 import {
   applyJobInfoToTransmittal,
+  gcAttnChoices,
   coerceTransmittalContract,
   hasTransmittalContractSwitch,
   projectHasFrp,
@@ -90,6 +91,41 @@ const DELIVERY_SEGMENTS = [
   { label: "Hand", value: "Hand Delivered" },
   { label: "Other", value: "Other" },
 ] as const;
+
+function GcAttnSelect({
+  value,
+  choices,
+  onChange,
+}: {
+  value: string;
+  choices: { role: string; name: string }[];
+  onChange: (name: string) => void;
+}) {
+  const current = value.trim();
+  if (!choices.length) {
+    return <input value={value} onChange={(event) => onChange(event.target.value)} />;
+  }
+  const known = choices.find((choice) => choice.name === current);
+  const selected = known ? known.role : current ? "custom" : "";
+  return (
+    <select
+      value={selected}
+      onChange={(event) => {
+        const key = event.target.value;
+        if (key === "custom") return;
+        onChange(choices.find((choice) => choice.role === key)?.name ?? "");
+      }}
+    >
+      <option value="">Choose…</option>
+      {current && !known ? <option value="custom">{current}</option> : null}
+      {choices.map((choice) => (
+        <option key={choice.role} value={choice.role}>
+          {`${choice.name} · ${choice.role}`}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 export function TransmittalPage() {
   const { user } = useAuth();
@@ -644,7 +680,11 @@ export function TransmittalPage() {
               <div className="transmittal-recipient-row transmittal-recipient-row-1">
                 <label>
                   Attn
-                  <input value={draft.to_name} onChange={(e) => patch({ to_name: e.target.value })} />
+                  <GcAttnSelect
+                    value={draft.to_name}
+                    choices={gcAttnChoices(project.jobInfo)}
+                    onChange={(to_name) => patch({ to_name })}
+                  />
                 </label>
                 <label>
                   GC Company

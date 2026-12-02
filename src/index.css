@@ -18605,6 +18605,7 @@ a.job-tracker-tab {
 }
 
 .transmittal-recipient-fields input,
+.transmittal-recipient-fields select,
 .transmittal-recipient-fields input.date-input,
 .transmittal-recipient-fields input[type="date"].date-input,
 .transmittal-other-input {
