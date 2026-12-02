@@ -138,6 +138,40 @@ test("rain tomorrow goes only to the assigned crew on exterior jobs", () => {
   assert.match(html, /0\.03/);
 });
 
+test("a dry work window stays out even when the daily chance is high", () => {
+  const job = project({
+    id: "dry-window",
+    pm: ["Pat", "pat@example.com"],
+  });
+  const mail = buildRainTomorrowMail(
+    [job],
+    new Map([
+      [
+        "dry-window",
+        {
+          fetchedAt: new Date(NOW - 20 * 60 * 1000).toISOString(),
+          daily: [
+            { label: "Mon", precip_prob: 10, short_forecast: "Sunny" },
+            {
+              label: "Tue",
+              precip_prob: 65,
+              short_forecast: "Sunny",
+              hi: 65,
+              lo: 42,
+              qpf_in: 0,
+              hours: Array.from({ length: 13 }, (_, index) => ({ hour: index + 5, precip_prob: 0 })),
+            },
+          ],
+        },
+      ],
+    ]),
+    TODAY,
+    NOW,
+  );
+  assert.equal(mail.wetJobs, 0);
+  assert.equal(mail.recipients.length, 0);
+});
+
 test("a stale forecast does not send a rain mail", () => {
   const job = project({
     id: "stale",

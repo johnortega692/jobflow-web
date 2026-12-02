@@ -144,8 +144,17 @@ function tomorrowOutlook(daily: unknown, today: Date): DayOutlook | null {
       ? days[1]
       : null;
   const day = labeled ?? fallback ?? null;
-  if (!day || day.precipProb == null || day.precipProb < RAIN_TOMORROW_PERCENT) return null;
+  if (!day || !workWindowIsWet(day)) return null;
   return day;
+}
+
+/** The crew works 6 AM–3 PM. A wet overnight chance with a dry work window stays out. */
+function workWindowIsWet(day: DayOutlook): boolean {
+  if (day.hours?.length) {
+    if (day.verdict === "partial" || day.verdict === "nogo") return true;
+    return day.windowMax != null && day.windowMax >= RAIN_TOMORROW_PERCENT;
+  }
+  return day.precipProb != null && day.precipProb >= RAIN_TOMORROW_PERCENT;
 }
 
 function outlookHours(day: DayOutlook): RainTomorrowHour[] {
@@ -350,8 +359,8 @@ export function buildRainTomorrowHtml(
           <tr><td style="padding:18px 24px 8px;">
             <p style="margin:0;font-size:14px;color:#333;">Hi ${greeting},</p>
             <p style="margin:10px 0 0;font-size:14px;color:#555;">
-              ${count === 1 ? "This exterior job looks wet tomorrow." : `These ${count} exterior jobs look wet tomorrow.`}
-              The strip shows when the rain starts so you can move the crew before it.
+              ${count === 1 ? "Tomorrow's rain timing for this exterior job is below." : `Tomorrow's rain timing for these ${count} exterior jobs is below.`}
+              Each note says whether to send the crew or hold them.
             </p>
           </td></tr>
           <tr><td style="padding:8px 24px 16px;">
@@ -372,8 +381,8 @@ function plainText(name: string, alerts: RainTomorrowAlert[]): string {
     `Hi ${name.trim() || "there"},`,
     "",
     count === 1
-      ? "This exterior job looks wet tomorrow. The timing below shows when to move the crew."
-      : "These exterior jobs look wet tomorrow. The timing below shows when to move the crew.",
+      ? "Tomorrow's rain timing for this exterior job is below. The note says whether to send the crew or hold them."
+      : "Tomorrow's rain timing for these exterior jobs is below. Each note says whether to send the crew or hold them.",
     "",
   ];
   for (const alert of alerts) {
