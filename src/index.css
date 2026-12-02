@@ -26181,7 +26181,25 @@ td.billing-manpower-week-col--beyond-contract,
 }
 
 .billing-manpower-week-col--current {
-  background: color-mix(in srgb, var(--trade-color, var(--accent)) 10%, transparent);
+  background: color-mix(in srgb, var(--trade-color, var(--accent)) 16%, var(--surface));
+  box-shadow:
+    inset 2px 0 0 var(--trade-color, var(--accent)),
+    inset -2px 0 0 var(--trade-color, var(--accent));
+}
+
+.billing-manpower-table tbody tr:not(.lp-month-section):hover td.billing-manpower-week-col--current {
+  background: color-mix(in srgb, var(--trade-color, var(--accent)) 22%, var(--surface));
+}
+
+.billing-monthly-cost-band--total td.billing-manpower-week-col--current {
+  background: color-mix(in srgb, var(--trade-color, var(--accent)) 16%, var(--bg-elevated));
+}
+
+.billing-manpower-header-pill--current,
+.billing-manpower-header-pill--current:hover {
+  color: var(--text);
+  border-color: var(--trade-color, var(--accent));
+  background: color-mix(in srgb, var(--trade-color, var(--accent)) 22%, var(--surface));
 }
 
 .billing-manpower-phase-meta {

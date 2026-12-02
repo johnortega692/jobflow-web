@@ -176,8 +176,16 @@ export function ManpowerMonthlyBudgetCard({
       : "";
   }
 
+  function monthCurrent(m: DerivedMonthHours): string {
+    return m.key === thisMonth ? " billing-manpower-week-col--current" : "";
+  }
+
   function monthHeaderClass(m: DerivedMonthHours): string {
-    return `billing-manpower-month-col num billing-manpower-month-col--clickable${beyondMark(m)}`;
+    return `billing-manpower-month-col num billing-manpower-month-col--clickable${beyondMark(m)}${monthCurrent(m)}`;
+  }
+
+  function monthCellClass(m: DerivedMonthHours): string {
+    return `billing-manpower-month-col num${beyondMark(m)}${monthCurrent(m)}`;
   }
 
   const monthCount = displayMonths.length + 2;
@@ -281,7 +289,7 @@ export function ManpowerMonthlyBudgetCard({
                 Planned (hrs)
               </td>
               {displayMonths.map((m) => (
-                <td key={m.key} className={`billing-manpower-month-col num${beyondMark(m)}`}>
+                <td key={m.key} className={monthCellClass(m)}>
                   {formatHoursCompact(m.hours)}
                 </td>
               ))}
@@ -292,7 +300,7 @@ export function ManpowerMonthlyBudgetCard({
                 Man-weeks
               </td>
               {displayMonths.map((m) => (
-                <td key={m.key} className={`billing-manpower-month-col num${beyondMark(m)}`}>
+                <td key={m.key} className={monthCellClass(m)}>
                   {formatManWeeksCompact(m.hours)}
                 </td>
               ))}
@@ -303,7 +311,7 @@ export function ManpowerMonthlyBudgetCard({
                 Cumulative hrs
               </td>
               {monthRows.map((r) => (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   {formatHoursCompact(r.cumulativeHours)}
                 </td>
               ))}
@@ -314,7 +322,7 @@ export function ManpowerMonthlyBudgetCard({
                 % complete
               </td>
               {monthRows.map((r) => (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   {totalHours > 0 ? formatPct0(r.percentComplete) : "—"}
                 </td>
               ))}
@@ -328,7 +336,7 @@ export function ManpowerMonthlyBudgetCard({
                 Labor (calc)
               </td>
               {monthRows.map((r) => (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   <button
                     type="button"
                     className="billing-budget-value-button"
@@ -356,7 +364,7 @@ export function ManpowerMonthlyBudgetCard({
                   .filter(Boolean)
                   .join(" · ");
                 return (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   <button
                     type="button"
                     className="billing-budget-value-button"
@@ -385,7 +393,7 @@ export function ManpowerMonthlyBudgetCard({
                 Total cost
               </td>
               {monthRows.map((r) => (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   {formatMoney0(r.totals.cost)}
                 </td>
               ))}
@@ -397,7 +405,7 @@ export function ManpowerMonthlyBudgetCard({
                 Billable
               </td>
               {monthRows.map((r) => (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   <button
                     type="button"
                     className="billing-budget-value-button"
@@ -415,7 +423,7 @@ export function ManpowerMonthlyBudgetCard({
                 Billed
               </td>
               {monthRows.map((r) => (
-                <td key={r.month.key} className={`billing-manpower-month-col num${beyondMark(r.month)}`}>
+                <td key={r.month.key} className={monthCellClass(r.month)}>
                   <input
                     type="text"
                     inputMode="decimal"

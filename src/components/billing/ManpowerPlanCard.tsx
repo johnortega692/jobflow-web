@@ -1110,7 +1110,7 @@ export function ManpowerPlanCard({
                       <div className="billing-week-head">
                         <button
                           type="button"
-                          className="billing-manpower-header-pill"
+                          className={`billing-manpower-header-pill${w === currentWeek ? " billing-manpower-header-pill--current" : ""}`}
                           data-week-menu=""
                           aria-haspopup="menu"
                           aria-expanded={weekMenu?.week === w}
@@ -1145,7 +1145,7 @@ export function ManpowerPlanCard({
                         </button>
                       </div>
                     ) : (
-                      <span className="billing-manpower-header-pill billing-manpower-header-pill--readonly">
+                      <span className={`billing-manpower-header-pill billing-manpower-header-pill--readonly${w === currentWeek ? " billing-manpower-header-pill--current" : ""}`}>
                         {weekColumnLabel(w)}
                         {weekMarks.map((mark) => (
                           <span key={mark} className={`billing-week-block-mark is-${mark.toLowerCase()}`}>
