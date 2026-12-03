@@ -1,6 +1,8 @@
 export type DriveFolderFile = {
   id: string;
   name: string;
+  /** Drive modified time, when the folder listing includes it. */
+  modifiedTime?: string;
 };
 
 const FOLDER_IN_PATH = /\/folders\/([a-zA-Z0-9_-]+)/;
@@ -56,6 +58,30 @@ export function parseEmbeddedFolder(html: string): DriveFolderFile[] {
 
 export function folderNeedsAccess(html: string): boolean {
   return /you need access|request access|sign in to continue|access denied/i.test(html);
+}
+
+/** A date to show beside the file name. A YYMMDD piece of the name wins, then the Drive modified date. */
+export function driveFileDateLabel(file: Pick<DriveFolderFile, "name" | "modifiedTime">): string {
+  return dateInFileName(file.name) || labelFromIso(file.modifiedTime ?? "");
+}
+
+function dateInFileName(name: string): string {
+  for (const token of name.split(/[_\s.-]+/)) {
+    if (!/^\d{6}$/.test(token)) continue;
+    const year = 2000 + Number(token.slice(0, 2));
+    const month = Number(token.slice(2, 4));
+    const day = Number(token.slice(4, 6));
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) continue;
+    return `${String(month).padStart(2, "0")}/${String(day).padStart(2, "0")}/${year}`;
+  }
+  return "";
+}
+
+function labelFromIso(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return "";
+  return `${match[2]}/${match[3]}/${match[1]}`;
 }
 
 function decodeFolderName(value: string): string {

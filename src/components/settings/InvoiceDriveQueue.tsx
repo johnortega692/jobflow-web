@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { authFetch } from "../../lib/apiAuth";
-import type { DriveFolderFile } from "../../lib/driveFolder";
+import { driveFileDateLabel, type DriveFolderFile } from "../../lib/driveFolder";
 
 const DEFAULT_FOLDER = "https://drive.google.com/drive/folders/1F_Cg1YKcDGG6_P_CBzuvIActmXif6Snv?usp=sharing";
 const FOLDER_KEY = "jobflow.invoiceDrive.folder";
@@ -76,7 +76,7 @@ export function InvoiceDriveQueue({ disabled, activeFileId, onOpen, onFinished }
     const panel = menuPanelRef.current;
     if (!button || !panel) return;
     const rect = button.getBoundingClientRect();
-    const width = Math.min(352, window.innerWidth - 24);
+    const width = Math.min(640, window.innerWidth - 24);
     const left = Math.min(Math.max(12, rect.left), window.innerWidth - 12 - width);
     const top = rect.bottom + 6;
     panel.style.left = `${left}px`;
@@ -185,6 +185,7 @@ export function InvoiceDriveQueue({ disabled, activeFileId, onOpen, onFinished }
           <ul className="read-invoice-drive-list">
             {shown.map((file) => {
               const checked = done.includes(file.id);
+              const fileDate = driveFileDateLabel(file);
               return (
                 <li key={file.id} className={file.id === activeFileId ? "is-open" : undefined}>
                   <label className="read-invoice-drive-check">
@@ -202,7 +203,8 @@ export function InvoiceDriveQueue({ disabled, activeFileId, onOpen, onFinished }
                     disabled={disabled || openingId != null}
                     onClick={() => void openFile(file)}
                   >
-                    {openingId === file.id ? "Opening…" : file.name}
+                    <span className="read-invoice-drive-name">{openingId === file.id ? "Opening…" : file.name}</span>
+                    {fileDate ? <span className="read-invoice-drive-date">{fileDate}</span> : null}
                   </button>
                 </li>
               );

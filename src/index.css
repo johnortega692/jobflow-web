@@ -23749,18 +23749,32 @@ td.billing-manpower-week-col--beyond-contract,
 }
 
 .read-invoice-drive-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  padding: 0.35rem 0.5rem 0.35rem 0.35rem;
+  padding: 0.35rem 0.55rem 0.35rem 0.35rem;
   border: 0;
   background: transparent;
   color: var(--text);
   font-size: 0.82rem;
   text-align: left;
+  cursor: pointer;
+}
+
+.read-invoice-drive-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+}
+
+.read-invoice-drive-date {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .read-invoice-drive-list li.is-open button {

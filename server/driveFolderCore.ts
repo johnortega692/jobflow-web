@@ -55,13 +55,17 @@ export async function downloadSharedDrivePdf(fileId: string): Promise<Uint8Array
 
 async function listWithApiKey(id: string, key: string): Promise<DriveFolderFile[]> {
   const query = encodeURIComponent(`'${id}' in parents and trashed = false`);
-  const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType)&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(key)}`;
+  const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType,modifiedTime)&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(key)}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error("Could not open that Drive folder.");
-  const body = (await response.json()) as { files?: { id?: string; name?: string; mimeType?: string }[] };
+  const body = (await response.json()) as { files?: { id?: string; name?: string; mimeType?: string; modifiedTime?: string }[] };
   const files = (body.files ?? [])
     .filter((file) => file.id && file.name && (file.mimeType === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")))
-    .map((file) => ({ id: file.id as string, name: file.name as string }))
+    .map((file) => ({
+      id: file.id as string,
+      name: file.name as string,
+      ...(file.modifiedTime ? { modifiedTime: file.modifiedTime } : {}),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
   if (!files.length) throw new Error("No PDFs are waiting in that folder.");
   return files;

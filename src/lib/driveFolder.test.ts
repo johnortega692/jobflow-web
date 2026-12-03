@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { driveFolderId, folderNeedsAccess, parseDriveFolderPage, parseEmbeddedFolder } from "./driveFolder.ts";
+import { driveFileDateLabel, driveFolderId, folderNeedsAccess, parseDriveFolderPage, parseEmbeddedFolder } from "./driveFolder.ts";
 
 test("a shared folder link yields the folder id", () => {
   assert.equal(
@@ -32,6 +32,14 @@ test("the current Drive folder page pairs each pdf with its file id", () => {
   assert.deepEqual(parseDriveFolderPage(html), [
     { id: "1qJ_DxvlFtK-B7vEx5gWdUbWyXAOTrkrJ", name: "DE2006A22291.pdf" },
   ]);
+});
+
+test("an invoice file shows the date coded in its name", () => {
+  assert.equal(
+    driveFileDateLabel({ name: "0567374_0001893172730003_261105_0000046.pdf" }),
+    "11/05/2026",
+  );
+  assert.equal(driveFileDateLabel({ name: "Kelly 4412.pdf", modifiedTime: "2026-10-02T15:00:00.000Z" }), "10/02/2026");
 });
 
 test("a private folder page is recognized", () => {
