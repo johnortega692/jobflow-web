@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useAuth } from "../../contexts/AuthContext";
+import { loadCostCodeKeywords } from "../../lib/costCodeKeywordSettings";
 import type { GcScheduleActivity, GcScheduleParseResult, GcTrade } from "../../lib/gcScheduleImport";
 import {
   addGcHours,
@@ -70,6 +72,7 @@ export function GcScheduleImport({
   launch = 0,
   hideButton = false,
 }: Props) {
+  const { user } = useAuth();
   const titleId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -80,7 +83,6 @@ export function GcScheduleImport({
   const [error, setError] = useState<string | null>(null);
   const [parsed, setParsed] = useState<GcScheduleParseResult | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [placeActivities, setPlaceActivities] = useState(true);
   const [doneLines, setDoneLines] = useState<string[] | null>(null);
 
   const busy = reading || applying || saving;
@@ -113,18 +115,12 @@ export function GcScheduleImport({
 
   const usable = rows.filter((row) => row.draft && !row.placement.blocked);
   const chosen = usable.filter((row) => row.draft!.use);
-  const projectionCount = chosen.filter(
-    (row) => row.placement.destination === "projection" && parseHours(row.draft!.hours) > 0,
-  ).length;
+  const projectionCount = chosen.filter((row) => row.placement.destination === "projection").length;
   const upcomingCount = chosen.filter((row) => row.placement.destination === "upcoming").length;
-  const needsHours = chosen.filter(
-    (row) => row.placement.destination === "projection" && parseHours(row.draft!.hours) <= 0,
-  ).length;
 
   function resetFile() {
     setParsed(null);
     setDrafts({});
-    setPlaceActivities(true);
     setDoneLines(null);
     setError(null);
   }
@@ -150,17 +146,8 @@ export function GcScheduleImport({
     const next: Record<string, Draft> = {};
     for (const activity of result.activities) {
       const phaseId = defaultPhaseId(phases, activity.trade, activity.name);
-      const placement = placeGcActivity({
-        activity,
-        trade: activity.trade,
-        phaseId,
-        phases,
-        weekStarts,
-        projectStartIso,
-        projectEndIso,
-      });
       next[activity.key] = {
-        use: !placement.blocked,
+        use: false,
         hours: activity.suggestedHours > 0 ? String(activity.suggestedHours) : "",
         trade: activity.trade,
         phaseId,
@@ -169,11 +156,16 @@ export function GcScheduleImport({
     return next;
   }
 
+  useEffect(() => {
+    void loadCostCodeKeywords(user?.id);
+  }, [user?.id]);
+
   async function readFile(file: File) {
     setReading(true);
     setReadingLabel("Reading schedule…");
     setError(null);
     setDoneLines(null);
+    const keywordsReady = loadCostCodeKeywords(user?.id);
     const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
     try {
       const { parseGcScheduleFile } = await import("../../lib/gcScheduleImport");
@@ -183,6 +175,7 @@ export function GcScheduleImport({
         const { extractGcScheduleWithAi } = await import("../../lib/gcScheduleAi");
         result = await extractGcScheduleWithAi(file);
       }
+      await keywordsReady;
       setParsed(result);
       setDrafts(draftsFor(result));
     } catch (err) {
@@ -192,6 +185,7 @@ export function GcScheduleImport({
           setReadingLabel("This PDF has no selectable text. Reading it with AI…");
           const { extractGcScheduleWithAi } = await import("../../lib/gcScheduleAi");
           const result = await extractGcScheduleWithAi(file);
+          await keywordsReady;
           setParsed(result);
           setDrafts(draftsFor(result));
           setError(null);
@@ -264,6 +258,8 @@ export function GcScheduleImport({
         id: `gc:${index}:${row.activity.activityId || row.activity.key}`.slice(0, 180),
         activityId: row.activity.activityId,
         name: row.activity.name,
+        group: row.activity.group,
+        block: row.activity.block,
         trade: draft?.trade ?? row.activity.trade,
         startIso: row.activity.startIso ?? "",
         finishIso: row.activity.finishIso ?? "",
@@ -284,33 +280,6 @@ export function GcScheduleImport({
 
   async function apply() {
     if (!parsed || applying) return;
-    if (!placeActivities) {
-      if (chosen.length === 0) return;
-      setApplying(true);
-      setError(null);
-      try {
-        const next = {
-          ...billing,
-          gcSchedule: savedSchedule(false, new Set(), false, true),
-        };
-        onBillingChange(next);
-        const saved = await onPersistQuiet(next);
-        if (!saved) {
-          setError("Could not save the GC schedule.");
-          return;
-        }
-        onStored?.();
-        const count = chosen.length;
-        setDoneLines([
-          count === 1
-            ? "Saved 1 activity on the GC schedule tab. Hours and where it goes were left unset."
-            : `Saved ${count} activities on the GC schedule tab. Hours and where it goes were left unset.`,
-        ]);
-      } finally {
-        setApplying(false);
-      }
-      return;
-    }
     const projectionAdds = chosen.flatMap((row) => {
       if (row.placement.destination !== "projection" || !row.placement.phaseId) return [];
       return gcProjectionAdds({
@@ -332,7 +301,10 @@ export function GcScheduleImport({
         },
       ];
     });
-    if (!projectionAdds.length && !upcomingItems.length) return;
+    const placedOnProjection = chosen.some(
+      (row) => row.placement.destination === "projection" && row.placement.phaseId,
+    );
+    if (!projectionAdds.length && !upcomingItems.length && !placedOnProjection) return;
 
     setApplying(true);
     setError(null);
@@ -439,13 +411,6 @@ export function GcScheduleImport({
               </button>
             </div>
 
-            <p className="muted small">
-              Paint and wallcovering activities from the GC schedule. Check an activity to add it to this job.
-              Unchecked activities are left out. A date that falls on this projection adds hours to that week. If
-              the projection has no schedule dates, or the activity is not on the projection calendar, it is added
-              to Upcoming.
-            </p>
-
             {error ? <div className="banner banner-error">{error}</div> : null}
 
             {doneLines ? (
@@ -528,15 +493,6 @@ export function GcScheduleImport({
                     </button>
                   </span>
                 </div>
-                <label className="gc-schedule-place-option">
-                  <input
-                    type="checkbox"
-                    checked={placeActivities}
-                    disabled={applying}
-                    onChange={(event) => setPlaceActivities(event.target.checked)}
-                  />
-                  Set hours and where it goes
-                </label>
                 <div className="gc-schedule-scroll">
                   <table className="gc-schedule-table">
                     <thead>
@@ -545,7 +501,6 @@ export function GcScheduleImport({
                         <th>Activity</th>
                         <th>Trade</th>
                         <th>GC dates</th>
-                        <th>Hours</th>
                         <th>Where it goes</th>
                       </tr>
                     </thead>
@@ -594,43 +549,20 @@ export function GcScheduleImport({
                               ) : null}
                             </td>
                             <td>
-                              {placeActivities && placement.destination === "projection" ? (
-                                <input
-                                  className="gc-schedule-hours"
-                                  type="number"
-                                  min={0}
-                                  step={0.5}
-                                  aria-label={`Hours for ${activity.name}`}
-                                  value={draft.hours}
+                              {placement.destination === "projection" && tradePhases.length > 0 ? (
+                                <select
+                                  aria-label={`Cost code for ${activity.name}`}
+                                  value={draft.phaseId}
                                   disabled={applying}
-                                  onChange={(event) => setDraft(activity.key, { hours: event.target.value })}
-                                />
-                              ) : (
-                                <span className="muted small">—</span>
-                              )}
-                            </td>
-                            <td>
-                              {placeActivities ? (
-                                <>
-                                  <span className="gc-schedule-note">{placement.note}</span>
-                                  {placement.destination === "projection" && tradePhases.length > 1 ? (
-                                    <select
-                                      aria-label={`Cost code for ${activity.name}`}
-                                      value={draft.phaseId}
-                                      disabled={applying}
-                                      onChange={(event) => setDraft(activity.key, { phaseId: event.target.value })}
-                                    >
-                                      {tradePhases.map((phase) => (
-                                        <option key={phase.id} value={phase.id}>
-                                          {phaseDisplayLabel(phase)}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  ) : null}
-                                </>
-                              ) : (
-                                <span className="muted small">Not set</span>
-                              )}
+                                  onChange={(event) => setDraft(activity.key, { phaseId: event.target.value })}
+                                >
+                                  {tradePhases.map((phase) => (
+                                    <option key={phase.id} value={phase.id}>
+                                      {phaseDisplayLabel(phase)}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
                             </td>
                           </tr>
                         );
@@ -640,9 +572,7 @@ export function GcScheduleImport({
                 </div>
                 <div className="row-between wrap gap">
                   <p className="muted small">
-                    {placeActivities
-                      ? `${projectionCount} to the projection${needsHours ? ` · ${needsHours} need hours` : ""} · ${upcomingCount} to Upcoming`
-                      : "Checked activities are saved on the GC schedule tab. Hours and where it goes stay unset."}
+                    {`${projectionCount} to the projection · ${upcomingCount} to Upcoming`}
                   </p>
                   <button
                     type="button"
@@ -650,11 +580,11 @@ export function GcScheduleImport({
                     disabled={
                       busy ||
                       chosen.length === 0 ||
-                      (placeActivities && projectionCount === 0 && upcomingCount === 0)
+                      (projectionCount === 0 && upcomingCount === 0)
                     }
                     onClick={() => void apply()}
                   >
-                    {applying ? "Saving…" : placeActivities ? "Use selected" : "Save list"}
+                    {applying ? "Saving…" : "Use selected"}
                   </button>
                 </div>
               </div>

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useAuth } from "../../contexts/AuthContext";
+import { loadCostCodeKeywords } from "../../lib/costCodeKeywordSettings";
 import { DateInput } from "../DateInput";
 import { FlagSwitch } from "../jobinfo/StageStepper";
 import { toIsoDateValue } from "../../lib/dateInputUtils";
@@ -12,7 +15,7 @@ import {
 } from "../../lib/gcSchedulePlacement";
 import { budgetPhaseIdForActivity } from "../../lib/gcSchedulePhaseMatch";
 import { addUpcomingFromGcSchedule, updateUpcomingFromGcSchedule } from "../../lib/gcScheduleUpcoming";
-import type { SpreadActivityHours } from "../../lib/spreadBudgetHours";
+import { rangeIsWeekendOnly, type SpreadActivityHours } from "../../lib/spreadBudgetHours";
 import { SpreadBudgetHours } from "./SpreadBudgetHours";
 import {
   type GcScheduleSavedItem,
@@ -45,6 +48,8 @@ function activityFromItem(item: GcScheduleSavedItem): GcScheduleActivity {
     key: item.id,
     activityId: item.activityId,
     name: item.name.trim(),
+    group: item.group ?? "",
+    block: item.block ?? "",
     trade: item.trade,
     alsoPaint: false,
     startIso: item.startIso || null,
@@ -174,14 +179,6 @@ function UpcomingIcon() {
   );
 }
 
-function TrashIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M8 7h8M9 7V5.5h6V7M9 10v7M12 10v7M15 10v7M7.5 7l.7 12h7.6l.7-12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export function GcSchedulePanel({
   billing,
   phases,
@@ -201,9 +198,12 @@ export function GcSchedulePanel({
   onBillingChange,
   onPersistQuiet,
 }: Props) {
+  const { user } = useAuth();
   const storedKey = JSON.stringify(billing.gcSchedule?.items ?? []);
   const [items, setItems] = useState<GcScheduleSavedItem[]>(() => billing.gcSchedule?.items ?? []);
   const [message, setMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [spreadOff, setSpreadOff] = useState<Set<string>>(() => new Set());
@@ -219,6 +219,20 @@ export function GcSchedulePanel({
     // storedKey is the saved list; local edits stay until the projection is saved again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storedKey]);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+
+  function showToast(text: string) {
+    setMessage(null);
+    setToast(text);
+    if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }
 
   const saved = billing.gcSchedule;
   const busy = saving || busyId !== null;
@@ -239,6 +253,10 @@ export function GcSchedulePanel({
 
   const phaseById = new Map(phases.map((phase) => [phase.id, phase]));
 
+  useEffect(() => {
+    void loadCostCodeKeywords(user?.id);
+  }, [user?.id]);
+
   async function refreshCheckedFromBudget() {
     if (busy) return;
     const checked = items.filter((item) => item.name.trim() && !spreadOff.has(item.id));
@@ -251,6 +269,7 @@ export function GcSchedulePanel({
       setMessage("The budget has no hours on this projection yet.");
       return;
     }
+    await loadCostCodeKeywords(user?.id);
     let linked = 0;
     let kept = 0;
     let needsCode = 0;
@@ -327,10 +346,12 @@ export function GcSchedulePanel({
     );
   }
 
-  async function persist(next: ProjectBillingData, note: string) {
+  async function persist(next: ProjectBillingData, note: string, asToast = false) {
     onBillingChange(next);
     const ok = await onPersistQuiet(next);
-    setMessage(ok ? note : "Could not save the GC schedule.");
+    const text = ok ? note : "Could not save the GC schedule.";
+    if (asToast) showToast(text);
+    else setMessage(text);
     return ok;
   }
 
@@ -410,6 +431,8 @@ export function GcSchedulePanel({
         id,
         activityId: "",
         name: "",
+        group: "",
+        block: "",
         trade,
         startIso: "",
         finishIso: "",
@@ -428,12 +451,19 @@ export function GcSchedulePanel({
   async function removeRow(id: string) {
     const nextItems = items.filter((item) => item.id !== id);
     setItems(nextItems);
+    setExpandedId((current) => (current === id ? null : current));
+    setSpreadOff((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
     await persist(scheduleBilling(billing, nextItems.filter((item) => item.name.trim())), "Activity removed.");
   }
 
   async function addToUpcoming(seed: GcScheduleSavedItem) {
     if (!projectId) {
-      setMessage("This job has no id, so Upcoming was not updated.");
+      showToast("This job has no id, so Upcoming was not updated.");
       return;
     }
     const targets = [seed];
@@ -467,7 +497,7 @@ export function GcSchedulePanel({
       });
     }
     if (!ready.length) {
-      setMessage(problems[0] ?? "Nothing could be added to Upcoming.");
+      showToast(problems[0] ?? "Nothing could be added to Upcoming.");
       return;
     }
     setBusyId(seed.id);
@@ -478,13 +508,13 @@ export function GcSchedulePanel({
         ready.map((row) => ({ event_date: row.eventDate, end_date: row.endDate, title: row.title })),
       );
       if (result.error) {
-        setMessage(result.error);
+        showToast(result.error);
         return;
       }
       const failed = new Set(result.errors.map((row) => row.title));
       const sent = new Map(ready.filter((row) => !failed.has(row.title)).map((row) => [row.item.id, row]));
       if (!sent.size) {
-        setMessage(result.errors[0]?.message ?? problems[0] ?? "Upcoming was not updated.");
+        showToast(result.errors[0]?.message ?? problems[0] ?? "Upcoming was not updated.");
         return;
       }
       const nextItems = items.map((row) => {
@@ -502,7 +532,7 @@ export function GcSchedulePanel({
         result.errors[0]?.message ??
         problems[0] ??
         (sent.size === 1 ? "Added to Upcoming." : `Added ${sent.size} activities to Upcoming.`);
-      await persist(scheduleBilling(billing, nextItems.filter((row) => row.name.trim())), note);
+      await persist(scheduleBilling(billing, nextItems.filter((row) => row.name.trim())), note, true);
     } finally {
       setBusyId(null);
     }
@@ -515,6 +545,14 @@ export function GcSchedulePanel({
         <span>{saved?.fileName || "GC schedule"}</span>
       </div>
       {message ? <p className="gc-schedule-done">{message}</p> : null}
+      {toast
+        ? createPortal(
+            <div className="gc-schedule-toast" role="status">
+              {toast}
+            </div>,
+            document.body,
+          )
+        : null}
       <div className="gc-schedule-line gc-schedule-line--head">
         {canEdit ? (
           <input
@@ -538,7 +576,6 @@ export function GcSchedulePanel({
           GC dates
           {dateSort ? <span aria-hidden="true">{dateSort === "asc" ? "▲" : "▼"}</span> : null}
         </button>
-        <span>Hours</span>
         <span>Sent to</span>
       </div>
       {items.length === 0 ? (
@@ -549,6 +586,7 @@ export function GcSchedulePanel({
           const phase = tradePhases.find((row) => row.id === item.phaseId);
           const code = phase ? formatCostCode(phase.costCode) : "";
           const days = gcDayCount(item.startIso, item.finishIso, item.includeWeekends, billing.holidays);
+          const weekendWork = !item.includeWeekends && rangeIsWeekendOnly(item.startIso, item.finishIso || item.startIso);
           const open = expandedId === item.id;
           return (
             <article key={item.id} className={`gc-schedule-row${open ? " is-open" : ""}`}>
@@ -570,59 +608,40 @@ export function GcSchedulePanel({
                   aria-expanded={open}
                   onClick={() => toggleExpanded(item.id)}
                 >
-                  {item.name || "Untitled activity"}
+                  <span className="gc-schedule-activity-name">{item.name || "Untitled activity"}</span>
                 </button>
                 <span className="gc-schedule-trade-code">{code || "—"}</span>
                 <span
                   className="gc-schedule-dates"
                   title={
-                    days == null
-                      ? undefined
-                      : item.includeWeekends
-                        ? "Days in the GC dates, including weekends. Holidays are not counted."
-                        : "Weekdays in the GC dates. Holidays are not counted."
+                    weekendWork
+                      ? "These GC dates fall on a weekend. The spread skips them until Include weekends is on."
+                      : days == null
+                        ? undefined
+                        : item.includeWeekends
+                          ? "Days in the GC dates, including weekends. Holidays are not counted."
+                          : "Weekdays in the GC dates. Holidays are not counted."
                   }
                 >
                   {dateRange(item.startIso, item.finishIso)}
-                  {item.includeWeekends ? <span className="gc-schedule-weekend">Weekends</span> : null}
+                  {item.includeWeekends ? <span className="gc-schedule-weekend">W/E</span> : null}
+                  {weekendWork ? <span className="gc-schedule-weekend-hint">W/E</span> : null}
                   {days != null ? (
                     <span className="gc-schedule-day-count">({days})</span>
                   ) : null}
                 </span>
-                {canEdit ? (
-                  <input
-                    className="gc-schedule-hour-box"
-                    type="number"
-                    min={0}
-                    step={1}
-                    placeholder="0"
-                    aria-label={`Hours to spread for ${item.name || "activity"}`}
-                    value={item.hours || ""}
-                    disabled={busy}
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      const n = Number(raw);
-                      if (raw.trim() === "") patch(item.id, { hours: 0 });
-                      else if (Number.isFinite(n) && n >= 0) patch(item.id, { hours: Math.round(n) });
-                    }}
-                  />
-                ) : (
-                  <span className="gc-schedule-hour-box is-readonly">{item.hours || "—"}</span>
-                )}
                 <span className="gc-schedule-sent">
                   {canEdit ? (
-                    <>
-                      <button
-                        type="button"
-                        className={`gc-schedule-icon${item.status === "upcoming" ? " is-on" : ""}`}
-                        aria-label={`Add ${item.name || "activity"} to Upcoming`}
-                        title={item.status === "upcoming" ? "On Upcoming" : "Add to Upcoming"}
-                        disabled={busy}
-                        onClick={() => void addToUpcoming(item)}
-                      >
-                        <UpcomingIcon />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      className={`gc-schedule-icon${item.status === "upcoming" ? " is-on" : ""}`}
+                      aria-label={`Add ${item.name || "activity"} to Upcoming`}
+                      title={item.status === "upcoming" ? "On Upcoming" : "Add to Upcoming"}
+                      disabled={busy}
+                      onClick={() => void addToUpcoming(item)}
+                    >
+                      <UpcomingIcon />
+                    </button>
                   ) : (
                     <span className="muted small">{statusLabel(item)}</span>
                   )}
@@ -642,13 +661,7 @@ export function GcSchedulePanel({
               {open ? (
                 <div className="gc-schedule-detail">
                   <label className="gc-schedule-name">
-                    <span className="gc-schedule-name-title">
-                      <span className="gc-schedule-id">
-                        ID
-                        <span>{item.activityId || "—"}</span>
-                      </span>
-                      Activity name
-                    </span>
+                    <span className="gc-schedule-field-label">Activity name</span>
                     {canEdit ? (
                       <input
                         value={item.name}
@@ -659,32 +672,99 @@ export function GcSchedulePanel({
                       <span>{item.name || "—"}</span>
                     )}
                   </label>
-                  <label className="gc-schedule-start">
-                    Start
-                    {canEdit ? (
-                      <DateInput
-                        value={item.startIso}
-                        disabled={busy}
-                        onChange={(value) => patch(item.id, { startIso: toIsoDateValue(value) })}
-                      />
-                    ) : (
-                      <span>{item.startIso ? shortDate(item.startIso) : "—"}</span>
-                    )}
-                  </label>
-                  <label className="gc-schedule-finish">
-                    Finish
-                    {canEdit ? (
-                      <DateInput
-                        value={item.finishIso}
-                        disabled={busy}
-                        onChange={(value) => patch(item.id, { finishIso: toIsoDateValue(value) })}
-                      />
-                    ) : (
-                      <span>{item.finishIso ? shortDate(item.finishIso) : "—"}</span>
-                    )}
-                  </label>
-                  <div className="gc-schedule-days">
-                    <span>Days</span>
+                  <div className="gc-schedule-detail-fields">
+                    <label className="gc-schedule-start">
+                      <span className="gc-schedule-field-label">Start</span>
+                      {canEdit ? (
+                        <DateInput
+                          value={item.startIso}
+                          disabled={busy}
+                          onChange={(value) => patch(item.id, { startIso: toIsoDateValue(value) })}
+                        />
+                      ) : (
+                        <span>{item.startIso ? shortDate(item.startIso) : "—"}</span>
+                      )}
+                    </label>
+                    <label className="gc-schedule-finish">
+                      <span className="gc-schedule-field-label">Finish</span>
+                      {canEdit ? (
+                        <DateInput
+                          value={item.finishIso}
+                          disabled={busy}
+                          onChange={(value) => patch(item.id, { finishIso: toIsoDateValue(value) })}
+                        />
+                      ) : (
+                        <span>{item.finishIso ? shortDate(item.finishIso) : "—"}</span>
+                      )}
+                    </label>
+                    <label className="gc-schedule-trade">
+                      <span className="gc-schedule-field-label">Trade</span>
+                      {canEdit ? (
+                        <select
+                          aria-label={`Trade for ${item.name || "activity"}`}
+                          value={item.trade}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const trade = event.target.value as GcTrade;
+                            patch(item.id, { trade, phaseId: defaultPhaseId(phases, trade, item.name) });
+                          }}
+                        >
+                          <option value="paint">Paint</option>
+                          <option value="wallcovering">Wallcovering</option>
+                        </select>
+                      ) : (
+                        <span>{item.trade === "wallcovering" ? "Wallcovering" : "Paint"}</span>
+                      )}
+                    </label>
+                    <label className="gc-schedule-code">
+                      <span className="gc-schedule-field-label">Cost code</span>
+                      {canEdit && tradePhases.length > 0 ? (
+                        <select
+                          aria-label={`Cost code for ${item.name || "activity"}`}
+                          value={phase?.id ?? ""}
+                          disabled={busy}
+                          onChange={(event) => patch(item.id, { phaseId: event.target.value })}
+                        >
+                          <option value="">Choose a cost code</option>
+                          {tradePhases.map((row) => (
+                            <option key={row.id} value={row.id}>
+                              {costCodeWithName(row)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>{phase ? costCodeWithName(phase) : "—"}</span>
+                      )}
+                    </label>
+                    <label className="gc-schedule-hours">
+                      <span className="gc-schedule-field-label">Hours</span>
+                      {canEdit ? (
+                        <input
+                          className="gc-schedule-hour-box"
+                          type="number"
+                          min={0}
+                          step={1}
+                          placeholder="0"
+                          aria-label={`Hours to spread for ${item.name || "activity"}`}
+                          value={item.hours || ""}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const raw = event.target.value;
+                            const n = Number(raw);
+                            if (raw.trim() === "") patch(item.id, { hours: 0 });
+                            else if (Number.isFinite(n) && n >= 0) patch(item.id, { hours: Math.round(n) });
+                          }}
+                        />
+                      ) : (
+                        <span className="gc-schedule-hour-box is-readonly">{item.hours || "—"}</span>
+                      )}
+                    </label>
+                  </div>
+                  <div className="gc-schedule-detail-bar">
+                    {item.activityId ? <span className="gc-schedule-id-chip">{item.activityId}</span> : null}
+                    {days != null ? (
+                      <span className="gc-schedule-day-pill">{days === 1 ? "1 day" : `${days} days`}</span>
+                    ) : null}
                     {canEdit ? (
                       <FlagSwitch
                         label="Include weekends"
@@ -696,57 +776,17 @@ export function GcSchedulePanel({
                     ) : (
                       <span>{item.includeWeekends ? "Includes weekends" : "Weekdays"}</span>
                     )}
-                  </div>
-                  <label className="gc-schedule-tight gc-schedule-trade">
-                    Trade
                     {canEdit ? (
-                      <select
-                        aria-label={`Trade for ${item.name || "activity"}`}
-                        value={item.trade}
+                      <button
+                        type="button"
+                        className="gc-schedule-remove"
                         disabled={busy}
-                        onChange={(event) => {
-                          const trade = event.target.value as GcTrade;
-                          patch(item.id, { trade, phaseId: defaultPhaseId(phases, trade, item.name) });
-                        }}
+                        onClick={() => void removeRow(item.id)}
                       >
-                        <option value="paint">Paint</option>
-                        <option value="wallcovering">Wallcovering</option>
-                      </select>
-                    ) : (
-                      <span>{item.trade === "wallcovering" ? "Wallcovering" : "Paint"}</span>
-                    )}
-                  </label>
-                  <label className="gc-schedule-tight gc-schedule-code">
-                    Cost code
-                    {canEdit && tradePhases.length > 0 ? (
-                      <select
-                        aria-label={`Cost code for ${item.name || "activity"}`}
-                        value={phase?.id ?? ""}
-                        disabled={busy}
-                        onChange={(event) => patch(item.id, { phaseId: event.target.value })}
-                      >
-                        <option value="">Choose a cost code</option>
-                        {tradePhases.map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {costCodeWithName(row)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span>{phase ? costCodeWithName(phase) : "—"}</span>
-                    )}
-                  </label>
-                  {canEdit ? (
-                    <button
-                      type="button"
-                      className="gc-schedule-remove"
-                      disabled={busy}
-                      onClick={() => void removeRow(item.id)}
-                    >
-                      <TrashIcon />
-                      Remove
-                    </button>
-                  ) : null}
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
             </article>

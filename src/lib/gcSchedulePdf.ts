@@ -28,6 +28,10 @@ const DURATION_TOKEN = /\b\d+(?:\.\d+)?\s*(?:d|days?|h|hrs?|hours?)\b/i;
 const MSP_TASK =
   /^(\d+)\s+(.+?)\s+(\d+)\s*(d|days?)\??\s+((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\/\d{1,2}\/\d{2,4})\s+((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\/\d{1,2}\/\d{2,4})/i;
 
+/** MS Project bar with no task id: `L2 - RESTROOMS (CORE + GNR)  98d  Thu 2/4/27  Wed 6/23/27`. */
+const MSP_BAR =
+  /^(.+?)\s+(\d+)\s*d\s+((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\/\d{1,2}\/\d{2,4})\s+((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\/\d{1,2}\/\d{2,4})/i;
+
 /** P6 printouts: `B20-1-1050 Prime/Paint Wall Patches 2 2 10-10-26 10-12-26`. */
 const P6_TASK =
   /^([A-Za-z0-9][A-Za-z0-9.-]{2,})\s+(.+?)\s+(\d+)\s+\d+\s+(\d{1,2}-\d{1,2}-\d{2,4})\*?\s+(\d{1,2}-\d{1,2}-\d{2,4})\*?/;
@@ -108,26 +112,35 @@ function tableFromVisualRows(visualRows: Frag[][]): string[][] {
       continue;
     }
     if (!columns) continue;
+    const namePos = columns.findIndex((column) =>
+      /activity name|task name|^activity$|^task$|^name$|description/i.test(column.label.trim()),
+    );
     const cells = Array.from({ length: columns.length }, () => "");
     for (const frag of frags) {
       const idx = columnIndex(frag.x, columns);
-      cells[idx] = `${cells[idx]} ${frag.str}`.trim();
+      const lead = cells[idx]?.match(/^\t*/)?.[0] ?? "";
+      const body = (cells[idx] ?? "").replace(/^\t*/, "").trim();
+      let prefix = lead;
+      if (idx === namePos && !body) {
+        const origin = columns[idx]?.x ?? frag.x;
+        const level = Math.max(0, Math.round((frag.x - origin) / 14));
+        prefix = "\t".repeat(Math.min(level, 8));
+      }
+      cells[idx] = `${prefix}${body ? `${body} ` : ""}${frag.str}`;
     }
     if (cells.some(Boolean)) table.push(cells);
   }
   return table;
 }
 
-function activityNameFromLine(line: string): string {
+function scheduleLineName(line: string): string {
   const duration = line.match(DURATION_TOKEN);
   let name = line;
   for (const date of dateTokens(line)) name = name.replace(date, " ");
   if (duration) name = name.replace(duration[0], " ");
-  name = name.replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+  name = name.replace(/\bStandard\b/gi, " ").replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
   const stripped = name.replace(/^[A-Za-z]{0,4}-?\d{2,6}(?:\.\d+)*\s+/, "").trim();
-  if (stripped && classifyGcActivityName(stripped)) return stripped;
-  if (classifyGcActivityName(name)) return name;
-  return "";
+  return stripped || name;
 }
 
 function mergeWrappedLines(lines: string[]): string[] {
@@ -155,20 +168,27 @@ export function parseGcScheduleLines(lines: string[], sourceLabel: string): GcSc
     const msp = line.match(MSP_TASK);
     if (msp) {
       const name = msp[2]!.replace(/\s+/g, " ").trim();
-      if (!classifyGcActivityName(name)) continue;
-      rows.push([msp[1]!, name, msp[5]!, msp[6]!, `${msp[3]} ${msp[4]}`]);
+      if (name) rows.push([msp[1]!, name, msp[5]!, msp[6]!, `${msp[3]} ${msp[4]}`]);
       continue;
     }
     const p6 = line.match(P6_TASK);
     if (p6) {
       const name = p6[2]!.replace(/\s+/g, " ").trim();
-      if (!classifyGcActivityName(name)) continue;
-      const days = Number(p6[3]);
-      rows.push([p6[1]!, name, p6[4]!, p6[5]!, days === 1 ? "1 day" : `${p6[3]} days`]);
+      if (name) {
+        const days = Number(p6[3]);
+        rows.push([p6[1]!, name, p6[4]!, p6[5]!, days === 1 ? "1 day" : `${p6[3]} days`]);
+      }
       continue;
     }
-    const name = activityNameFromLine(line);
+    const bar = line.match(MSP_BAR);
+    if (bar) {
+      const name = bar[1]!.replace(/\s+/g, " ").trim();
+      if (name) rows.push(["", name, bar[3]!, bar[4]!, `${bar[2]}d`]);
+      continue;
+    }
+    const name = scheduleLineName(line);
     if (!name || /^(activity|task)\s+name$/i.test(name)) continue;
+    if (dateTokens(line).length === 0) continue;
     const dates = dateTokens(line);
     const duration = line.match(DURATION_TOKEN)?.[0] ?? "";
     const idMatch = line.match(/^([A-Za-z]{0,4}-?\d{2,6}(?:\.\d+)*)\s+/);

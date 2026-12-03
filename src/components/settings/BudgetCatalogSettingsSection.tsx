@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BudgetCostClassesPanel } from "../budget/BudgetCostClassesPanel";
 import { BudgetCostCodesPanel } from "../budget/BudgetCostCodesPanel";
 import { BudgetTemplatesPanel } from "../budget/BudgetTemplatesPanel";
@@ -12,15 +12,17 @@ import {
   type CostClassRecord,
   type CostCodeRecord,
 } from "../../types/budgetMaker";
-import type { SettingsSectionBindings } from "./settingsSectionTypes";
+import { CostCodeKeywordsSettingsSection } from "./CostCodeKeywordsSettingsSection";
+import type { SettingsSectionActions, SettingsSectionBindings } from "./settingsSectionTypes";
 import { SharedSettingsNotice } from "./SharedSettingsNotice";
 
-type CatalogTab = "codes" | "classes" | "templates";
+type CatalogTab = "codes" | "classes" | "templates" | "keywords";
 
 const TABS: { id: CatalogTab; label: string }[] = [
   { id: "codes", label: "Cost codes" },
   { id: "classes", label: "Cost classes" },
   { id: "templates", label: "Templates" },
+  { id: "keywords", label: "Cost code keywords" },
 ];
 
 type TrackData = {
@@ -55,7 +57,30 @@ export function BudgetCatalogSettingsSection({
     [codes, classes, library.bucket_templates, library.default_bucket_template],
   );
   const ready = !loading && Boolean(user?.id);
-  const { markSaved, getIsDirty } = useSettingsDirtyTracker(trackData, ready, onDirtyChange);
+  const catalogDirtyRef = useRef(false);
+  const keywordsDirtyRef = useRef(false);
+  const keywordsActionsRef = useRef<SettingsSectionActions | null>(null);
+  const publishDirty = useCallback(() => {
+    onDirtyChange?.(catalogDirtyRef.current || keywordsDirtyRef.current);
+  }, [onDirtyChange]);
+  const onCatalogDirty = useCallback(
+    (dirty: boolean) => {
+      catalogDirtyRef.current = dirty;
+      publishDirty();
+    },
+    [publishDirty],
+  );
+  const onKeywordsDirty = useCallback(
+    (dirty: boolean) => {
+      keywordsDirtyRef.current = dirty;
+      publishDirty();
+    },
+    [publishDirty],
+  );
+  const bindKeywords = useCallback((actions: SettingsSectionActions) => {
+    keywordsActionsRef.current = actions;
+  }, []);
+  const { markSaved, getIsDirty } = useSettingsDirtyTracker(trackData, ready, onCatalogDirty);
 
   const reload = useCallback(async () => {
     if (!user?.id) return;
@@ -101,13 +126,35 @@ export function BudgetCatalogSettingsSection({
     return true;
   }, [user?.id, readOnly, library, codes, classes, markSaved]);
 
+  const saveAll = useCallback(async (): Promise<boolean> => {
+    if (catalogDirtyRef.current || getIsDirty()) {
+      const ok = await persist();
+      if (!ok) return false;
+    }
+    if (keywordsDirtyRef.current || keywordsActionsRef.current?.getIsDirty()) {
+      const ok = await keywordsActionsRef.current?.save();
+      if (!ok) return false;
+    }
+    return true;
+  }, [getIsDirty, persist]);
+
+  const discardAll = useCallback(() => {
+    void reload();
+    void keywordsActionsRef.current?.discard();
+  }, [reload]);
+
+  const getAnyDirty = useCallback(
+    () => catalogDirtyRef.current || keywordsDirtyRef.current || getIsDirty() || (keywordsActionsRef.current?.getIsDirty() ?? false),
+    [getIsDirty],
+  );
+
   useEffect(() => {
     onBindActions?.({
-      save: persist,
-      discard: () => void reload(),
-      getIsDirty,
+      save: saveAll,
+      discard: discardAll,
+      getIsDirty: getAnyDirty,
     });
-  }, [onBindActions, persist, reload, getIsDirty]);
+  }, [onBindActions, saveAll, discardAll, getAnyDirty]);
 
   if (loading) return <p className="muted">Loading budget catalog…</p>;
 
@@ -115,7 +162,7 @@ export function BudgetCatalogSettingsSection({
     <div className="stack">
       {readOnly && <SharedSettingsNotice />}
       <p className="muted small">
-        Company cost codes, classes, and bucket templates used by Budget Maker on every job.
+        Company cost codes, classes, bucket templates, and the keywords that match a GC schedule activity to a cost code.
       </p>
 
       {(error || message) && (
@@ -169,9 +216,17 @@ export function BudgetCatalogSettingsSection({
             }}
           />
         )}
+        <div hidden={tab !== "keywords"}>
+          <CostCodeKeywordsSettingsSection
+            embedded
+            readOnly={readOnly}
+            onDirtyChange={readOnly ? undefined : onKeywordsDirty}
+            onBindActions={readOnly ? undefined : bindKeywords}
+          />
+        </div>
       </div>
 
-      {!readOnly && (
+      {!readOnly && tab !== "keywords" && (
         <div className="row-gap wrap">
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void persist()}>
             {saving ? "Saving…" : "Save budget catalog"}

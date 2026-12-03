@@ -39,6 +39,21 @@ function isWeekday(date: Date): boolean {
   return day >= 1 && day <= 5;
 }
 
+/** The GC dates are Saturday, Sunday, or both, so a weekday spread leaves them out. */
+export function rangeIsWeekendOnly(startIso: string, endIso: string): boolean {
+  const start = parseIso(startIso);
+  const end = parseIso(endIso || startIso);
+  if (!start || !end) return false;
+  const first = start <= end ? start : end;
+  const last = start <= end ? end : start;
+  let days = 0;
+  for (let cursor = first; cursor <= last; cursor = addDays(cursor, 1)) {
+    days += 1;
+    if (isWeekday(cursor)) return false;
+  }
+  return days > 0;
+}
+
 function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }

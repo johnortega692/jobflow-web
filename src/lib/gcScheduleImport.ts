@@ -3,6 +3,7 @@
  */
 
 import * as XLSX from "xlsx";
+import { activityNameWithBlock, assignScheduleBlocks } from "./gcScheduleBlocks.js";
 import { parseFlexibleDate } from "./dateInputUtils";
 
 export type GcTrade = "paint" | "wallcovering";
@@ -11,6 +12,10 @@ export type GcScheduleActivity = {
   key: string;
   activityId: string;
   name: string;
+  /** Header above the block, such as "PROCUREMENT" or "B20 (NIGHT SHIFT)". */
+  group: string;
+  /** Closest block header, such as "CROWN LIFT-UP DOORS" or "B20-2". */
+  block: string;
   trade: GcTrade;
   /** Name also mentions paint when the row is classified as wallcovering. */
   alsoPaint: boolean;
@@ -152,6 +157,7 @@ function finishScore(label: string): number {
 
 function hoursScore(label: string): number {
   if (!label || label.includes("float") || label.includes("duration") || label.includes("drtn")) return 0;
+  if (label.includes("calendar") || label === "cal hours" || label === "cal. hours" || label.startsWith("cal hour")) return 0;
   if (label === "labor hours" || label === "manhours" || label === "man hours" || label === "manpower hours") return 5;
   if (label === "budget hours" || label === "budgeted hours") return 4;
   if (label === "hours" || label === "remaining hours") return 3;
@@ -228,22 +234,43 @@ function suggestionFrom(hoursCell: unknown, durationCell: unknown, durationHeade
   if (!dur) return { suggestedHours: 0, durationLabel: "" };
   if (dur.unit === "hours") {
     const hours = Math.round(dur.amount * 10) / 10;
-    return { suggestedHours: hours, durationLabel: `${hours} schedule hours` };
+    return { suggestedHours: 0, durationLabel: `${hours} calendar hours` };
   }
   const days = Math.round(dur.amount * 10) / 10;
-  return { suggestedHours: Math.round(days * 8 * 10) / 10, durationLabel: `${days} days` };
+  return { suggestedHours: 0, durationLabel: `${days} days` };
 }
 
 type BuiltRow = {
   activityId: string;
   name: string;
+  indent: number;
   startIso: string | null;
   finishIso: string | null;
   suggestedHours: number;
   durationLabel: string;
 };
 
+function firstTextCell(row: unknown[], nameCol: number, idCol: number): string {
+  for (let c = 0; c < row.length; c++) {
+    if (c === nameCol || c === idCol) continue;
+    const text = textCell(row[c]);
+    if (!text || gcCellToIso(row[c])) continue;
+    if (/^\d+(?:\.\d+)?$/.test(text)) continue;
+    return text;
+  }
+  return "";
+}
+
+function nameIndent(value: unknown): number {
+  if (value == null || value instanceof Date) return 0;
+  const lead = String(value).match(/^[ \t]*/)?.[0] ?? "";
+  let width = 0;
+  for (const char of lead) width += char === "\t" ? 2 : 1;
+  return Math.floor(width / 2);
+}
+
 function toActivities(rows: BuiltRow[], sourceLabel: string, scanned: number): GcScheduleParseResult {
+  const blocks = assignScheduleBlocks(rows);
   const activities: GcScheduleActivity[] = [];
   const seen = new Set<string>();
   rows.forEach((row, index) => {
@@ -252,10 +279,13 @@ function toActivities(rows: BuiltRow[], sourceLabel: string, scanned: number): G
     const dedupe = `${classified.trade}|${row.name.toLowerCase()}|${row.startIso ?? ""}|${row.finishIso ?? ""}`;
     if (seen.has(dedupe)) return;
     seen.add(dedupe);
+    const label = blocks[index] ?? { group: "", block: "" };
     activities.push({
       key: `${index}:${row.activityId}:${row.name}`,
       activityId: row.activityId,
-      name: row.name,
+      name: activityNameWithBlock(row.name, label.block),
+      group: label.group,
+      block: label.block,
       trade: classified.trade,
       alsoPaint: classified.alsoPaint,
       startIso: row.startIso,
@@ -298,6 +328,8 @@ export function gcScheduleFromAiRows(rows: GcScheduleAiRow[], sourceLabel: strin
       key: `ai:${index}:${String(row.id ?? "")}:${name}`,
       activityId: String(row.id ?? "").trim(),
       name,
+      group: "",
+      block: "",
       trade,
       alsoPaint: classified?.alsoPaint ?? false,
       startIso,
@@ -325,7 +357,7 @@ export function parseGcScheduleTable(rows: unknown[][], sourceLabel: string): Gc
   return parseSheet(rows, sourceLabel);
 }
 
-function parseSheet(rows: unknown[][], sourceLabel: string): GcScheduleParseResult | null {
+function parseSheet(rows: unknown[][], sourceLabel: string, outline: number[] = []): GcScheduleParseResult | null {
   let headerIndex = -1;
   let header: string[] = [];
   const limit = Math.min(rows.length, 40);
@@ -353,7 +385,9 @@ function parseSheet(rows: unknown[][], sourceLabel: string): GcScheduleParseResu
   let scanned = 0;
   for (let r = headerIndex + 1; r < rows.length; r++) {
     const row = rows[r] ?? [];
-    const name = textCell(row[nameCol]);
+    const activityId = idCol >= 0 ? textCell(row[idCol]) : "";
+    const named = textCell(row[nameCol]);
+    const name = named || activityId || firstTextCell(row, nameCol, idCol);
     if (!name) continue;
     scanned += 1;
     const suggestion = suggestionFrom(
@@ -362,8 +396,9 @@ function parseSheet(rows: unknown[][], sourceLabel: string): GcScheduleParseResu
       durationHeader,
     );
     built.push({
-      activityId: idCol >= 0 ? textCell(row[idCol]) : "",
+      activityId,
       name,
+      indent: Math.max(nameIndent(row[nameCol]), outline[r] ?? 0),
       startIso: startCol >= 0 ? gcCellToIso(row[startCol]) : null,
       finishIso: finishCol >= 0 ? gcCellToIso(row[finishCol]) : null,
       suggestedHours: suggestion.suggestedHours,
@@ -380,7 +415,12 @@ function parseWorkbook(buffer: ArrayBuffer, fileName: string): GcScheduleParseRe
     const sheet = wb.Sheets[sheetName];
     if (!sheet) continue;
     const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" }) as unknown[][];
-    const parsed = parseSheet(rows, sheetName || fileName);
+    const outline = (sheet["!rows"] as Array<{ level?: number } | undefined> | undefined) ?? [];
+    const parsed = parseSheet(
+      rows,
+      sheetName || fileName,
+      outline.map((info) => info?.level ?? 0),
+    );
     if (!parsed) continue;
     if (!best || parsed.activities.length > best.activities.length) best = parsed;
   }
@@ -427,18 +467,14 @@ function parseXer(text: string, fileName: string): GcScheduleParseResult {
       xerField(headers, cells, "early_end_date") ||
       xerField(headers, cells, "target_end_date") ||
       xerField(headers, cells, "act_end_date");
-    const durationHours = Number(xerField(headers, cells, "target_drtn_hr_cnt"));
-    const suggestion =
-      Number.isFinite(durationHours) && durationHours > 0
-        ? suggestionFrom(null, durationHours, "hours")
-        : { suggestedHours: 0, durationLabel: "" };
     built.push({
       activityId: xerField(headers, cells, "task_code"),
       name,
+      indent: 0,
       startIso: gcCellToIso(start),
       finishIso: gcCellToIso(finish),
-      suggestedHours: suggestion.suggestedHours,
-      durationLabel: suggestion.durationLabel,
+      suggestedHours: 0,
+      durationLabel: "",
     });
   }
   if (!headers.length && scanned === 0 && built.length === 0) {

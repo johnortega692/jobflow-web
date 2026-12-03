@@ -24,3 +24,29 @@ test("no budget hours leaves the activity unmatched", () => {
   const phases = [phase("walls", "Interior walls", "099123", 0)];
   assert.equal(budgetPhaseIdForActivity(phases, "paint", "Brush outs"), "");
 });
+
+test("overhead exposed uses the keyword library and not the concealed code", () => {
+  const phases = [
+    phase("concealed", "Overhead > Concealed", "099110", 40),
+    phase("exposed", "Overhead > Exposed", "099111", 80),
+  ];
+  assert.equal(budgetPhaseIdForActivity(phases, "paint", "Paint exposed structure L2"), "exposed");
+  assert.equal(budgetPhaseIdForActivity(phases, "paint", "Paint above ceiling"), "concealed");
+});
+
+test("a shared title word does not guess between two cost codes", () => {
+  const phases = [
+    phase("concealed", "Overhead > Concealed", "099110", 40),
+    phase("exposed", "Overhead > Exposed", "099111", 80),
+  ];
+  assert.equal(budgetPhaseIdForActivity(phases, "paint", "Paint overhead"), "");
+});
+
+test("a saved keyword matches its cost code number", () => {
+  const phases = [
+    phase("walls", "Interior walls", "099123", 40),
+    phase("booth", "Special coatings", "099200", 20),
+  ];
+  const entries = [{ costCode: "099200", keywords: ["spray booth"] }];
+  assert.equal(budgetPhaseIdForActivity(phases, "paint", "Paint spray booth", entries), "booth");
+});

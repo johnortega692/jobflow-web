@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { spreadActivityHours, type SpreadActivityHours, type SpreadMode } from "../../lib/spreadBudgetHours";
+import { rangeIsWeekendOnly, spreadActivityHours, type SpreadActivityHours, type SpreadMode } from "../../lib/spreadBudgetHours";
 
 type Props = {
   activities: SpreadActivityHours[];
@@ -35,6 +35,9 @@ export function SpreadBudgetHours({
     () => spreadActivityHours(activities, gridStart, weekCount, mode, holidays),
     [activities, gridStart, holidays, mode, weekCount],
   );
+  const weekendCount = activities.filter(
+    (activity) => !activity.includeWeekends && rangeIsWeekendOnly(activity.startIso, activity.endIso),
+  ).length;
 
   const signature = `${mode}|${activities
     .map((activity) => `${activity.id}:${activity.phaseId}:${activity.hours}:${activity.budgetHours ?? 0}:${activity.startIso}:${activity.endIso}:${activity.includeWeekends ? "1" : "0"}`)
@@ -92,6 +95,13 @@ export function SpreadBudgetHours({
 
       {result.skippedBeforeGrid.length > 0 ? (
         <p className="spread-budget-skip">Workdays before the grid start on a checked activity were left out.</p>
+      ) : null}
+      {weekendCount > 0 ? (
+        <p className="spread-budget-weekend" role="status">
+          {weekendCount === 1
+            ? "1 checked activity looks like weekend work, so that date stays out of the spread. Open it and turn on Include weekends."
+            : `${weekendCount} checked activities look like weekend work, so those dates stay out of the spread. Open one and turn on Include weekends.`}
+        </p>
       ) : null}
 
       <p className="spread-budget-help">

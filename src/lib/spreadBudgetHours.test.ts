@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spreadActivityHours, spreadBudgetHours } from "./spreadBudgetHours.ts";
+import { rangeIsWeekendOnly, spreadActivityHours, spreadBudgetHours } from "./spreadBudgetHours.ts";
 
 const gridStart = "2026-10-26";
 
@@ -185,6 +185,12 @@ test("each checked activity spreads its own hours onto its cost code", () => {
   );
   assert.deepEqual(result.rows[0]?.hours, [10, 5, 0]);
   assert.equal(result.totalHours, 15);
+});
+
+test("a Saturday GC date is weekend work and a weekday span is not", () => {
+  assert.equal(rangeIsWeekendOnly("2026-09-26", "2026-09-26"), true);
+  assert.equal(rangeIsWeekendOnly("2026-10-10", "2026-10-11"), true);
+  assert.equal(rangeIsWeekendOnly("2026-10-07", "2026-10-09"), false);
 });
 
 test("workdays before the grid start are counted and left off the weeks", () => {

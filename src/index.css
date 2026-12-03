@@ -19585,7 +19585,8 @@ input.readonly {
 
 .gc-schedule-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.92rem;
 }
 
@@ -19598,6 +19599,10 @@ input.readonly {
 }
 
 .gc-schedule-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
   font-size: 0.75rem;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -19623,11 +19628,26 @@ input.readonly {
 
 .gc-schedule-table select {
   max-width: 14rem;
-  margin-top: 0.25rem;
 }
 
 .gc-schedule-done {
   margin: 0;
+}
+
+.gc-schedule-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 80;
+  max-width: 18rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 }
 
 .gc-schedule-place-option {
@@ -19639,7 +19659,7 @@ input.readonly {
 
 .gc-schedule-board {
   display: grid;
-  grid-template-columns: 1.25rem minmax(0, 1fr) max-content max-content 60px max-content;
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content max-content max-content;
   column-gap: 0.75rem;
   row-gap: 0.2rem;
   align-items: center;
@@ -19718,11 +19738,7 @@ input.readonly {
   color: var(--text);
 }
 
-.gc-schedule-line--head > :nth-child(5) {
-  text-align: center;
-}
-
-.gc-schedule-line--head > :nth-child(6),
+.gc-schedule-line--head > :nth-child(5),
 .gc-schedule-sent {
   justify-self: end;
 }
@@ -19770,11 +19786,19 @@ input.readonly {
   white-space: nowrap;
 }
 
-.gc-schedule-weekend {
+.gc-schedule-weekend,
+.gc-schedule-weekend-hint {
   margin-left: 0.4rem;
-  color: var(--accent);
   font-size: 0.72rem;
   font-weight: 600;
+}
+
+.gc-schedule-weekend {
+  color: var(--accent);
+}
+
+.gc-schedule-weekend-hint {
+  color: var(--warn);
 }
 
 .gc-schedule-hour-box {
@@ -19803,6 +19827,10 @@ input.readonly {
 }
 
 .gc-schedule-activity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -19812,10 +19840,24 @@ input.readonly {
   font-size: 0.9rem;
   font-weight: 650;
   text-align: left;
+  cursor: pointer;
+}
+
+.gc-schedule-activity-name {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+}
+
+.gc-schedule-activity-block {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gc-schedule-sent {
@@ -19853,98 +19895,98 @@ input.readonly {
 }
 
 .gc-schedule-detail {
-  display: grid;
-  grid-template-columns: 11.5rem 11.5rem max-content max-content max-content;
-  grid-template-areas:
-    "name name name name name"
-    "start finish trade code ."
-    "remove days . . .";
-  justify-content: start;
-  gap: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
   margin: 0;
-  padding: 0.8rem 0.75rem 0.7rem;
+  padding: 0.6rem 0.7rem 0.5rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 0 0 12px 12px;
   background: transparent;
 }
 
-.gc-schedule-detail .gc-schedule-name { grid-area: name; }
+.gc-schedule-detail-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.65fr) minmax(8rem, 11rem) minmax(7rem, 1fr);
+  align-items: end;
+  gap: 0.35rem 0.55rem;
+}
 
-.gc-schedule-name-title {
+.gc-schedule-field-label {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gc-schedule-detail-bar {
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.5rem;
 }
 
-.gc-schedule-detail .gc-schedule-id {
+.gc-schedule-detail-bar .flag-switch {
+  width: auto;
+}
+
+.gc-schedule-id-chip {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
-}
-.gc-schedule-detail .gc-schedule-start { grid-area: start; }
-.gc-schedule-detail .gc-schedule-finish { grid-area: finish; }
-.gc-schedule-detail .gc-schedule-days { grid-area: days; }
-.gc-schedule-detail .gc-schedule-trade { grid-area: trade; }
-.gc-schedule-detail .gc-schedule-code { grid-area: code; }
-.gc-schedule-detail .gc-schedule-remove { grid-area: remove; }
-
-.gc-schedule-detail .gc-schedule-id span {
-  color: var(--text);
-  font-size: 0.92rem;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
 }
 
-.gc-schedule-detail label,
-.gc-schedule-detail .gc-schedule-days {
+.gc-schedule-day-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.gc-schedule-detail label {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.18rem;
   min-width: 0;
   color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.gc-schedule-detail .gc-schedule-days .flag-switch {
-  width: auto;
-  align-self: flex-start;
+  font-size: 0.68rem;
+  font-weight: 600;
 }
 
 .gc-schedule-detail input,
-.gc-schedule-detail select {
+.gc-schedule-detail select,
+.gc-schedule-detail .date-input {
   width: 100%;
   min-width: 0;
+  height: 2.05rem;
+  min-height: 0;
+  margin-top: 0;
+  padding: 0.25rem 0.45rem;
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: 0.84rem;
 }
 
-.gc-schedule-detail label.gc-schedule-tight {
-  width: max-content;
-  max-width: 100%;
-  justify-self: start;
-}
-
-.gc-schedule-detail label.gc-schedule-tight select {
-  width: auto;
-  max-width: 100%;
+.gc-schedule-detail-fields .gc-schedule-trade select,
+.gc-schedule-detail .gc-schedule-hour-box {
+  width: 100%;
 }
 
 .gc-schedule-remove {
   display: inline-flex;
   align-items: center;
-  justify-self: start;
-  align-self: end;
-  gap: 0.35rem;
-  margin-bottom: 0.15rem;
-  padding: 0.35rem 0.2rem;
+  margin-left: auto;
+  padding: 0.35rem 0.15rem;
   border: 0;
   background: none;
   color: var(--danger);
   font: inherit;
+  font-size: 0.92rem;
   cursor: pointer;
-}
-
-.gc-schedule-remove svg {
-  width: 1rem;
-  height: 1rem;
 }
 
 .gc-schedule-empty {
@@ -21113,6 +21155,13 @@ td.billing-manpower-week-col--beyond-contract,
   margin: 0 0 0 1.4rem;
   color: var(--warn);
   font-size: 0.75rem;
+}
+
+.spread-budget-weekend {
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .spread-budget-help {

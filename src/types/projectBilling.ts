@@ -97,6 +97,10 @@ export type GcScheduleSavedItem = {
   id: string;
   activityId: string;
   name: string;
+  /** Header above the block. Empty when the activity has only a block. */
+  group: string;
+  /** Closest schedule block, such as "B20-2" or "CROWN LIFT-UP DOORS". */
+  block: string;
   trade: "paint" | "wallcovering";
   startIso: string;
   finishIso: string;
@@ -333,6 +337,8 @@ function normalizeGcScheduleItem(raw: unknown): GcScheduleSavedItem | null {
     id,
     activityId: str(o.activityId).trim(),
     name: name.slice(0, 180),
+    group: str(o.group).trim().slice(0, 120),
+    block: str(o.block).trim().slice(0, 120),
     trade,
     startIso: str(o.startIso).trim(),
     finishIso: str(o.finishIso).trim(),
