@@ -97,7 +97,7 @@ export function assignScheduleBlocks(rows: ScheduleBlockRow[]): ScheduleBlockLab
     return best;
   };
 
-  return rows.map((row, index) => {
+  return rows.map((_row, index) => {
     if (summary[index]) return { ...EMPTY };
     const earlier = pick(index, 0);
     const chosen = earlier >= 0 ? earlier : pick(index, 3);
