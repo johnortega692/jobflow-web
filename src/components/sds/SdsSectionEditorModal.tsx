@@ -1,8 +1,18 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { paintManufacturerFullName } from "../../lib/paintManufacturerName";
 import type { SdsPacketType } from "../../lib/sdsPacketPresets";
 import { requiredAttachmentsForSection } from "../../lib/sdsPacketRequirements";
-import { parseSdsFilename, removeSdsPdf, uploadSdsPdf } from "../../lib/sdsFileStorage";
+import { downloadSdsPdf, parseSdsFilename, removeSdsPdf, uploadSdsPdf } from "../../lib/sdsFileStorage";
+import {
+  findLibrarySheetByHash,
+  isLibrarySheetPath,
+  listProductSheetLibrary,
+  matchingLibrarySheets,
+  savePdfToLibrary,
+  sha256Hex,
+  type LibrarySheetKind,
+  type ProductSheetLibraryRow,
+} from "../../lib/productSheetLibrary";
 import { downloadProductSheet, searchProductSheets, type ProductSheetHit } from "../../lib/productSheetSearch";
 import {
   attachmentPathUsedElsewhere,
@@ -62,10 +72,39 @@ export function SdsSectionEditorModal({
   const [usingUrl, setUsingUrl] = useState<string | null>(null);
   const [attachedUrls, setAttachedUrls] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [libraryRows, setLibraryRows] = useState<ProductSheetLibraryRow[]>([]);
+  const [savingLibrary, setSavingLibrary] = useState<string | null>(null);
   const [tipOpen, setTipOpen] = useState(false);
   const tipId = useId();
   const requiredKinds = new Set(requiredAttachmentsForSection(section, packetType));
   const title = mode === "add" ? "Add section" : "Edit section";
+  const libraryMatches = matchingLibrarySheets(libraryRows, {
+    manufacturer: section.manufacturer,
+    product: section.product,
+    finish_type: section.finish_type,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void listProductSheetLibrary()
+      .then((rows) => {
+        if (!cancelled) setLibraryRows(rows);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the sheet library.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function storedOrUploaded(kind: SdsAttachmentKind, file: File, storagePath?: string) {
+    if (kind === "product_data" || kind === "sds") {
+      const existing = await findLibrarySheetByHash(await sha256Hex(new Uint8Array(await file.arrayBuffer())));
+      if (existing) return { path: existing.storage_path, filename: existing.filename || file.name };
+    }
+    return uploadSdsPdf(projectId, section.id, kind, file, storagePath);
+  }
 
   function patch(patch: Partial<SdsSection>) {
     setSection((s) => ({ ...s, ...patch }));
@@ -95,7 +134,7 @@ export function SdsSectionEditorModal({
         const file = pdfs[i]!;
         const storagePath =
           existing.length + i === 0 ? undefined : `${projectId}/${section.id}/${kind}-${crypto.randomUUID()}.pdf`;
-        uploaded.push(await uploadSdsPdf(projectId, section.id, kind, file, storagePath));
+        uploaded.push(await storedOrUploaded(kind, file, storagePath));
       }
       const fillNames =
         applyName &&
@@ -133,10 +172,11 @@ export function SdsSectionEditorModal({
     setUploading(`${kind}|${index}`);
     setError(null);
     try {
-      const storagePath = attachmentPathUsedElsewhere(packageSections, section.id, existing.path)
-        ? `${projectId}/${section.id}/${kind}-${crypto.randomUUID()}.pdf`
-        : existing.path;
-      const uploaded = await uploadSdsPdf(projectId, section.id, kind, file, storagePath);
+      const storagePath =
+        isLibrarySheetPath(existing.path) || attachmentPathUsedElsewhere(packageSections, section.id, existing.path)
+          ? `${projectId}/${section.id}/${kind}-${crypto.randomUUID()}.pdf`
+          : existing.path;
+      const uploaded = await storedOrUploaded(kind, file, storagePath);
       const nextFiles = [...files];
       nextFiles[index] = uploaded;
       setSection({
@@ -158,7 +198,7 @@ export function SdsSectionEditorModal({
     if (!target) return;
     const shared = attachmentPathUsedElsewhere(packageSections, section.id, target.path);
     try {
-      if (target.path && !shared) await removeSdsPdf(target.path);
+      if (target.path && !shared && !isLibrarySheetPath(target.path)) await removeSdsPdf(target.path);
     } catch {
       /* ignore */
     }
@@ -192,6 +232,71 @@ export function SdsSectionEditorModal({
   const sharedSdsPaths = new Set(
     sdsFiles.map((file) => file.path.trim()).filter((path) => attachmentPathUsedElsewhere(packageSections, section.id, path)),
   );
+
+  function useLibrarySheet(row: ProductSheetLibraryRow) {
+    const existing = sectionAttachmentFiles(section, row.kind);
+    if (existing.some((file) => file.path.trim() === row.storage_path)) return;
+    setSection({
+      ...section,
+      manufacturer: section.manufacturer.trim() || row.manufacturer,
+      product: section.product.trim() || row.product,
+      finish_type: section.finish_type.trim() || row.finish_type,
+      attachments: {
+        ...section.attachments,
+        [row.kind]: [...existing, { path: row.storage_path, filename: row.filename }],
+      },
+    });
+  }
+
+  async function saveAttachmentToLibrary(kind: LibrarySheetKind, index: number) {
+    const current = sectionAttachmentFiles(section, kind)[index];
+    if (!current || isLibrarySheetPath(current.path)) return;
+    if (!section.manufacturer.trim() && !section.product.trim()) {
+      setError("Enter a manufacturer or product before saving this sheet.");
+      return;
+    }
+    setSavingLibrary(`${kind}:${index}`);
+    setError(null);
+    try {
+      const row = await savePdfToLibrary({
+        bytes: await downloadSdsPdf(current.path),
+        filename: current.filename,
+        kind,
+        manufacturer: section.manufacturer,
+        product: section.product,
+        finish_type: section.finish_type,
+      });
+      setLibraryRows((rows) => (rows.some((item) => item.id === row.id) ? rows : [...rows, row]));
+      setSection((currentSection) => {
+        const files = sectionAttachmentFiles(currentSection, kind);
+        const next = files.map((file, fileIndex) =>
+          fileIndex === index ? { path: row.storage_path, filename: row.filename || file.filename } : file,
+        );
+        return { ...currentSection, attachments: { ...currentSection.attachments, [kind]: next } };
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save this sheet to the library.");
+    } finally {
+      setSavingLibrary(null);
+    }
+  }
+
+  function libraryFileExtra(kind: LibrarySheetKind, file: { path: string }, index: number) {
+    if (isLibrarySheetPath(file.path)) {
+      return <span className="sds-attach-shared">Library</span>;
+    }
+    const busy = savingLibrary === `${kind}:${index}`;
+    return (
+      <button
+        type="button"
+        className="btn btn-secondary btn-small"
+        disabled={busy || Boolean(uploading)}
+        onClick={() => void saveAttachmentToLibrary(kind, index)}
+      >
+        {busy ? "Saving…" : "Save to library"}
+      </button>
+    );
+  }
 
   function useSharedSds(sheet: SharedSdsSheet) {
     const existing = sectionAttachmentFiles(section, "sds");
@@ -404,6 +509,38 @@ export function SdsSectionEditorModal({
                 })}
               </ul>
             ) : null}
+            {libraryMatches.length > 0 ? (
+              <div className="sds-share-sheets">
+                <p className="sds-share-sheets-label">Saved sheets</p>
+                <ul>
+                  {libraryMatches.map((row) => {
+                    const attached = sectionAttachmentFiles(section, row.kind).some(
+                      (file) => file.path.trim() === row.storage_path,
+                    );
+                    const label = [row.manufacturer, row.product, row.finish_type].filter(Boolean).join(" · ");
+                    return (
+                      <li key={row.id} className="sds-share-sheet">
+                        <div className="sds-share-sheet-copy">
+                          <span className="sds-share-sheet-name" title={row.filename}>
+                            {row.kind === "sds" ? "SDS" : "Product Data"}
+                            {label ? ` · ${label}` : ""}
+                          </span>
+                          <span className="sds-share-sheet-product">{row.filename}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-small"
+                          disabled={attached}
+                          onClick={() => useLibrarySheet(row)}
+                        >
+                          {attached ? "Attached" : "Use this"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
             <div className="sds-attachment-stack">
               {PRIMARY_ATTACHMENTS.map(({ kind, label }) => (
                 <AttachmentGroup
@@ -414,6 +551,11 @@ export function SdsSectionEditorModal({
                   busy={kindBusy(kind)}
                   replacingIndex={kindReplacingIndex(kind)}
                   sharedPaths={kind === "sds" ? sharedSdsPaths : undefined}
+                  fileExtra={
+                    kind === "product_data" || kind === "sds"
+                      ? (file, index) => libraryFileExtra(kind, file, index)
+                      : undefined
+                  }
                   onAdd={(files) => void addFiles(kind, files, true)}
                   onReplace={(index, file) => void replaceFile(kind, index, file)}
                   onRemove={(index) => void removeFile(kind, index)}
@@ -510,13 +652,28 @@ export function SdsSectionEditorModal({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() =>
-                onSave({
+              onClick={() => {
+                const next = {
                   ...section,
                   manufacturer: paintManufacturerFullName(section.manufacturer),
                   finish_type: sanitizeFinishType(section.finish_type),
-                })
-              }
+                };
+                const kept = new Set(
+                  (["product_data", "sds"] as const).flatMap((kind) =>
+                    sectionAttachmentFiles(next, kind).map((file) => file.path.trim()),
+                  ),
+                );
+                void Promise.all(
+                  (["product_data", "sds"] as const).flatMap((kind) =>
+                    sectionAttachmentFiles(initial, kind).map(async (file) => {
+                      const path = file.path.trim();
+                      if (!path || kept.has(path) || isLibrarySheetPath(path)) return;
+                      if (attachmentPathUsedElsewhere(packageSections, section.id, path)) return;
+                      await removeSdsPdf(path).catch(() => undefined);
+                    }),
+                  ),
+                ).finally(() => onSave(next));
+              }}
             >
               Save section
             </button>

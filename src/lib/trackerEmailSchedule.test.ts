@@ -50,25 +50,26 @@ test("every-day paint digest and site-ready send Tuesday and Saturday", () => {
   );
 });
 
-test("4pm Pacific sends the rain mail in winter and summer, including Sunday", () => {
+test("2pm Pacific sends the rain mail on Sunday in winter and summer", () => {
   const options = {
     timezone: "America/Los_Angeles",
     sendHour: 7,
     notesDigestHour: 7,
     notesDigestEnabled: true,
     rainWatchEnabled: true,
-    rainWatchHour: 16,
+    rainWatchHour: 14,
+    rainWatchWeekday: 0,
   };
-  const winterMonday = new Date("2026-11-24T00:00:00.000Z");
-  const winterSunday = new Date("2026-11-23T00:00:00.000Z");
-  const summerAfternoon = new Date("2026-07-15T23:00:00.000Z");
-  const winterTooEarly = new Date("2026-11-23T23:00:00.000Z");
-  assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterMonday, options), ["rain"]);
+  const winterSunday = new Date("2026-11-22T22:00:00.000Z");
+  const summerSunday = new Date("2026-07-12T21:00:00.000Z");
+  const winterMonday = new Date("2026-11-23T22:00:00.000Z");
+  const sundayAtFour = new Date("2026-11-23T00:00:00.000Z");
   assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterSunday, options), ["rain"]);
-  assert.deepEqual(trackerCronSlotsDueOnUtcDate(summerAfternoon, options), ["rain"]);
-  assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterTooEarly, options), []);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(summerSunday, options), ["rain"]);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(winterMonday, options), []);
+  assert.deepEqual(trackerCronSlotsDueOnUtcDate(sundayAtFour, options), []);
   assert.deepEqual(
-    trackerCronSlotsDueOnUtcDate(winterMonday, { ...options, rainWatchEnabled: false }),
+    trackerCronSlotsDueOnUtcDate(winterSunday, { ...options, rainWatchEnabled: false }),
     [],
   );
 });

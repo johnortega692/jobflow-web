@@ -744,6 +744,45 @@ export type Database = {
           },
         ];
       };
+      product_sheet_library: {
+        Row: {
+          id: string;
+          kind: string;
+          manufacturer: string;
+          product: string;
+          finish_type: string;
+          filename: string;
+          storage_path: string;
+          content_hash: string;
+          created_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          kind: string;
+          manufacturer?: string;
+          product?: string;
+          finish_type?: string;
+          filename?: string;
+          storage_path: string;
+          content_hash: string;
+          created_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          kind?: string;
+          manufacturer?: string;
+          product?: string;
+          finish_type?: string;
+          filename?: string;
+          storage_path?: string;
+          content_hash?: string;
+          created_at?: string;
+          created_by?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

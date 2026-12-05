@@ -574,7 +574,7 @@ export function TrackerSchedulesSettingsSection({
       <section className="sched-card">
         <ScheduleRow
           title="Rain tomorrow"
-          detail="Every evening, including Sunday · exterior jobs only · assigned superintendent, PM, and foreman"
+          detail={`Sundays · ${formatSendHourLabel(schedule.rain_watch.send_hour)} ${tzShort} · exterior jobs only · assigned superintendent, PM, and foreman`}
           checked={schedule.rain_watch.enabled}
           disabled={readOnly}
           busy={sending === "rain_watch"}

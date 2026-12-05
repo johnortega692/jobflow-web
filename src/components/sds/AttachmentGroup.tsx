@@ -12,6 +12,7 @@ type Props = {
   replacingIndex?: number | null;
   /** Paths also attached to another product. Removing one of these leaves that copy in place. */
   sharedPaths?: ReadonlySet<string>;
+  fileExtra?: (file: SdsFileAttachment, index: number) => ReactNode;
   children?: ReactNode;
 };
 
@@ -30,6 +31,7 @@ export function AttachmentGroup({
   busy = false,
   replacingIndex = null,
   sharedPaths,
+  fileExtra,
   children,
 }: Props) {
   const [dragOver, setDragOver] = useState(false);
@@ -116,6 +118,7 @@ export function AttachmentGroup({
                   Shared
                 </span>
               ) : null}
+              {fileExtra?.(file, index)}
               <label className="btn btn-secondary btn-small">
                 {replacingIndex === index ? "Uploading…" : "Replace"}
                 <input

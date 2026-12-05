@@ -19262,6 +19262,297 @@ input.readonly {
   white-space: nowrap;
 }
 
+.paint-catalog-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 8.5rem;
+}
+
+.paint-catalog-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 16rem;
+}
+
+.paint-catalog-sheet-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paint-catalog-sheet .btn {
+  width: auto;
+}
+
+.paint-catalog-products {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.paint-catalog-products-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.paint-catalog-products-toolbar input[type="search"] {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.paint-catalog-vendor-filter {
+  flex: 0 1 9rem;
+  width: auto;
+  min-width: 7.5rem;
+  margin-top: 0;
+  padding: 0.45rem 0.6rem;
+}
+
+.paint-catalog-missing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.paint-catalog-missing-toggle input {
+  width: 15px;
+  min-width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.paint-catalog-products-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.paint-catalog-products-grid {
+  width: 100%;
+  min-width: 0;
+  max-height: min(420px, 55vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.paint-catalog-products-head,
+.paint-catalog-product-row,
+.paint-catalog-sheen-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1.6fr) 64px;
+  column-gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.paint-catalog-products-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.paint-catalog-product-block.is-hidden {
+  opacity: 0.55;
+}
+
+.paint-catalog-product-row {
+  min-height: 38px;
+  padding: 0.15rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  text-align: left;
+}
+
+.paint-catalog-product-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.paint-catalog-product-main {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.paint-catalog-chevron {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
+}
+
+.paint-catalog-chevron.is-open {
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  border-bottom: 0;
+}
+
+.paint-catalog-product-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.paint-catalog-mfr {
+  flex: none;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+}
+
+.paint-catalog-coverage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.paint-catalog-coverage.is-short {
+  color: var(--warn);
+}
+
+.paint-catalog-hide-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.paint-catalog-sheen-row {
+  height: 38px;
+  padding: 0 0.4rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  overflow: hidden;
+}
+
+.paint-catalog-sheen-label {
+  padding-left: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.paint-catalog-pdf-line {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  height: 38px;
+  white-space: nowrap;
+}
+
+.paint-catalog-pdf-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.paint-catalog-pdf-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paint-catalog-add-pdf {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 0.55rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.paint-catalog-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.paint-catalog-icon-btn:hover:not(:disabled):not(.is-disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.paint-catalog-add-pdf.is-disabled,
+.paint-catalog-icon-btn.is-disabled,
+.paint-catalog-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.paint-catalog-sheen-sheets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.paint-catalog-sheen-sheet {
+  display: grid;
+  grid-template-columns: 7.25rem minmax(8rem, 1fr);
+  gap: 0.45rem;
+  align-items: start;
+}
+
+.paint-catalog-sheen-name {
+  padding-top: 0.4rem;
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
+
+.paint-catalog-stale {
+  display: block;
+  margin-top: 0.25rem;
+}
+
 .paint-catalog-hide-toggle {
   display: inline-flex;
   align-items: center;

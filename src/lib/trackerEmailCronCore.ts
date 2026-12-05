@@ -235,9 +235,13 @@ export async function runTrackerEmailCron(slot: TrackerEmailCronSlot): Promise<C
       }
 
       if (slot === "rain") {
-        const { hour } = zonedWeekdayAndHour(new Date(), schedule.timezone);
+        const { weekday, hour } = zonedWeekdayAndHour(new Date(), schedule.timezone);
         if (!schedule.rain_watch.enabled) {
           result.skipped.push(`${label}: rain tomorrow disabled`);
+        } else if (weekday !== schedule.rain_watch.send_weekday) {
+          result.skipped.push(
+            `${label}: rain tomorrow skipped (not ${weekdayLabel(schedule.rain_watch.send_weekday)})`,
+          );
         } else if (hour !== schedule.rain_watch.send_hour) {
           result.skipped.push(
             `${label}: rain tomorrow skipped (not ${formatSendHourLabel(schedule.rain_watch.send_hour)})`,

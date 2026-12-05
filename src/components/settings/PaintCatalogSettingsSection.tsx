@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import {
   loadPaintCatalogSettingsDraft,
@@ -7,13 +7,98 @@ import {
   saveHiddenPaintProductNames,
   type PaintProduct,
 } from "../../lib/paintCatalog";
+import { paintManufacturerFullName } from "../../lib/paintManufacturerName";
+import {
+  librarySheetsForCatalogProduct,
+  listProductSheetLibrary,
+  removeLibrarySheet,
+  savePdfToLibrary,
+  type LibrarySheetKind,
+  type ProductSheetLibraryRow,
+} from "../../lib/productSheetLibrary";
 import { useSettingsDirtyTracker } from "../../lib/useSettingsDirtyTracker";
 import type { SettingsSectionBindings } from "./settingsSectionTypes";
 import { SharedSettingsNotice } from "./SharedSettingsNotice";
 
-function productSheensLabel(product: PaintProduct): string {
+function productSheenSlots(product: PaintProduct): string[] {
   const sheens = (product.sheens ?? []).map((s) => s.trim()).filter(Boolean);
-  return sheens.length ? sheens.join(", ") : "All sheens";
+  return sheens.length ? sheens : [""];
+}
+
+function sheenSlotLabel(sheen: string): string {
+  return sheen.trim() || "All sheens";
+}
+
+/** Named sheens get both sheets. A blank last row is the one SDS that covers every sheen. */
+function catalogSheetRows(product: PaintProduct): { sheen: string; productData: boolean }[] {
+  const named = productSheenSlots(product).filter(Boolean);
+  if (!named.length) return [{ sheen: "", productData: true }];
+  return [...named.map((sheen) => ({ sheen, productData: true })), { sheen: "", productData: false }];
+}
+
+function csvCell(value: string): string {
+  if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
+function sheetsForFinish(
+  rows: ProductSheetLibraryRow[],
+  product: PaintProduct,
+  kind: LibrarySheetKind,
+  finish: string,
+): ProductSheetLibraryRow[] {
+  const target = finish.trim().toLowerCase();
+  return librarySheetsForCatalogProduct(rows, product).filter(
+    (sheet) => sheet.kind === kind && sheet.finish_type.trim().toLowerCase() === target,
+  );
+}
+
+function sheetNames(
+  rows: ProductSheetLibraryRow[],
+  product: PaintProduct,
+  kind: LibrarySheetKind,
+  finish: string,
+): string {
+  return sheetsForFinish(rows, product, kind, finish)
+    .map((sheet) => sheet.filename.trim() || "PDF")
+    .join("; ");
+}
+
+function downloadPaintProductsCsv(
+  products: PaintProduct[],
+  hiddenProducts: string[],
+  libraryRows: ProductSheetLibraryRow[],
+): void {
+  const headers = [
+    "Product",
+    "Manufacturer",
+    "Sheen",
+    "Primer",
+    "VOC",
+    "Hidden",
+    "Product data",
+    "SDS",
+  ];
+  const body = products.flatMap((product) =>
+    catalogSheetRows(product).map((slot) => [
+      product.product.trim(),
+      product.manufacturer.trim(),
+      sheenSlotLabel(slot.sheen),
+      product.is_primer ? "Yes" : "",
+      product.voc?.trim() ?? "",
+      paintProductIsHidden(product.product, hiddenProducts) ? "Yes" : "",
+      slot.productData ? sheetNames(libraryRows, product, "product_data", slot.sheen) : "",
+      sheetNames(libraryRows, product, "sds", slot.sheen),
+    ]),
+  );
+  const csv = [headers, ...body].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "paint-products.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function toggleHiddenName(list: string[], productName: string, hidden: boolean): string[] {
@@ -21,6 +106,137 @@ function toggleHiddenName(list: string[], productName: string, hidden: boolean):
   const key = name.toLowerCase();
   const without = list.filter((item) => item.trim().toLowerCase() !== key);
   return hidden && name ? [...without, name] : without;
+}
+
+function sheetBusyKey(product: PaintProduct, kind: LibrarySheetKind, finish: string): string {
+  return `${product.manufacturer}\n${product.product}\n${kind}\n${finish.trim().toLowerCase()}`;
+}
+
+function productRowKey(product: PaintProduct, index: number): string {
+  return `${index}\n${product.manufacturer}\n${product.product}`;
+}
+
+function sheetCoverage(product: PaintProduct, rows: ProductSheetLibraryRow[]) {
+  const slots = catalogSheetRows(product);
+  const named = slots.filter((slot) => slot.sheen);
+  const dataSlots = slots.filter((slot) => slot.productData);
+  const sdsSlots = named.length ? named : slots;
+  const sharedSds = named.length > 0 && sheetsForFinish(rows, product, "sds", "").length > 0;
+  const has = (kind: LibrarySheetKind, finish: string) => sheetsForFinish(rows, product, kind, finish).length > 0;
+  return {
+    dataHave: dataSlots.filter((slot) => has("product_data", slot.sheen)).length,
+    dataTotal: dataSlots.length,
+    sdsHave: sdsSlots.filter((slot) => has("sds", slot.sheen) || (Boolean(slot.sheen) && sharedSds)).length,
+    sdsTotal: sdsSlots.length,
+  };
+}
+
+function productMissingPdf(product: PaintProduct, rows: ProductSheetLibraryRow[]): boolean {
+  const coverage = sheetCoverage(product, rows);
+  return coverage.dataHave < coverage.dataTotal || coverage.sdsHave < coverage.sdsTotal;
+}
+
+const VENDOR_ORDER = ["PPG", "SW", "BM", "DE", "BEHR", "Vista"];
+
+function vendorOptions(products: PaintProduct[]): string[] {
+  const seen = new Map<string, string>();
+  for (const product of products) {
+    const name = product.manufacturer.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (!seen.has(key)) seen.set(key, name);
+  }
+  const rank = (name: string) => {
+    const index = VENDOR_ORDER.findIndex((item) => item.toLowerCase() === name.toLowerCase());
+    return index === -1 ? VENDOR_ORDER.length : index;
+  };
+  return [...seen.values()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+function PdfFileIcon() {
+  return (
+    <svg className="paint-catalog-pdf-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M3.2 1.2h6.1L13 4.9V14a.8.8 0 0 1-.8.8H3.2a.8.8 0 0 1-.8-.8V2a.8.8 0 0 1 .8-.8zm5.6 1.1v3.1h3.1"
+      />
+    </svg>
+  );
+}
+
+function ReplaceIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.6" d="M13.2 8a5.2 5.2 0 1 1-1.5-3.6" />
+      <path fill="currentColor" d="M11.2 1.6v3.6H7.6" />
+    </svg>
+  );
+}
+
+function RemoveIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.6" d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+  );
+}
+
+function ProductSheetCell({
+  product,
+  kind,
+  finish,
+  sheets,
+  busy,
+  disabled,
+  onPick,
+  onRemove,
+}: {
+  product: PaintProduct;
+  kind: LibrarySheetKind;
+  finish: string;
+  sheets: ProductSheetLibraryRow[];
+  busy: boolean;
+  disabled: boolean;
+  onPick: (file: File) => void;
+  onRemove: (id: string) => void;
+}) {
+  const sheet = sheetsForFinish(sheets, product, kind, finish)[0];
+  const locked = busy || disabled;
+  function takeFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file?.name.toLowerCase().endsWith(".pdf")) onPick(file);
+  }
+  if (!sheet) {
+    return (
+      <label className={`paint-catalog-add-pdf${locked ? " is-disabled" : ""}`}>
+        {busy ? "Saving…" : "+ Add PDF"}
+        <input type="file" accept="application/pdf" className="sr-only" disabled={locked} onChange={takeFile} />
+      </label>
+    );
+  }
+  const filename = sheet.filename.trim() || "PDF";
+  return (
+    <div className="paint-catalog-pdf-line">
+      <PdfFileIcon />
+      <span className="paint-catalog-pdf-name" title={filename}>
+        {filename}
+      </span>
+      <label className={`paint-catalog-icon-btn${locked ? " is-disabled" : ""}`} aria-label="Replace PDF">
+        <ReplaceIcon />
+        <input type="file" accept="application/pdf" className="sr-only" disabled={locked} onChange={takeFile} />
+      </label>
+      <button
+        type="button"
+        className="paint-catalog-icon-btn"
+        aria-label="Remove PDF"
+        disabled={locked}
+        onClick={() => onRemove(sheet.id)}
+      >
+        <RemoveIcon />
+      </button>
+    </div>
+  );
 }
 
 type CatalogTab = "products" | "sheens";
@@ -50,6 +266,12 @@ export function PaintCatalogSettingsSection({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [libraryRows, setLibraryRows] = useState<ProductSheetLibraryRow[]>([]);
+  const [sheetBusy, setSheetBusy] = useState<string | null>(null);
+  const [productQuery, setProductQuery] = useState("");
+  const [vendorFilter, setVendorFilter] = useState("");
+  const [missingOnly, setMissingOnly] = useState(false);
+  const [openProductKeys, setOpenProductKeys] = useState<string[]>([]);
   const trackData = useMemo<TrackData>(() => ({ hiddenProducts }), [hiddenProducts]);
   const ready = !loading && Boolean(user?.id);
   const { markSaved, readBaseline, getIsDirty } = useSettingsDirtyTracker(
@@ -64,6 +286,7 @@ export function PaintCatalogSettingsSection({
     setSheens(draft.sheens);
     setHiddenProducts(draft.hiddenProducts);
     setSource(draft.source);
+    setLibraryRows(await listProductSheetLibrary());
   }, []);
 
   useEffect(() => {
@@ -107,6 +330,55 @@ export function PaintCatalogSettingsSection({
     await persist();
   }
 
+  async function addProductSheet(product: PaintProduct, kind: LibrarySheetKind, finish: string, file: File) {
+    const key = sheetBusyKey(product, kind, finish);
+    setSheetBusy(key);
+    setMessage(null);
+    setError(null);
+    try {
+      const saved = await savePdfToLibrary({
+        bytes: new Uint8Array(await file.arrayBuffer()),
+        filename: file.name,
+        kind,
+        manufacturer: paintManufacturerFullName(product.manufacturer),
+        product: product.product,
+        finish_type: finish,
+      });
+      const previous = sheetsForFinish(libraryRows, product, kind, finish).filter((sheet) => sheet.id !== saved.id);
+      for (const sheet of previous) await removeLibrarySheet(sheet.id);
+      setLibraryRows((rows) => [
+        saved,
+        ...rows.filter((row) => row.id !== saved.id && !previous.some((sheet) => sheet.id === row.id)),
+      ]);
+      const sheenNote = finish.trim()
+        ? ` (${finish.trim()})`
+        : kind === "sds" && productSheenSlots(product).some(Boolean)
+          ? " (all sheens)"
+          : "";
+      setMessage(
+        `Saved ${kind === "sds" ? "SDS" : "product data"} for ${paintProductSelectLabel(product)}${sheenNote}.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save that sheet.");
+    } finally {
+      setSheetBusy(null);
+    }
+  }
+
+  async function deleteProductSheet(id: string) {
+    setSheetBusy(id);
+    setMessage(null);
+    setError(null);
+    try {
+      await removeLibrarySheet(id);
+      setLibraryRows((rows) => rows.filter((row) => row.id !== id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove that sheet.");
+    } finally {
+      setSheetBusy(null);
+    }
+  }
+
   async function onRefresh() {
     if (!user?.id) return;
     setRefreshing(true);
@@ -126,6 +398,15 @@ export function PaintCatalogSettingsSection({
 
   const fromFieldTools = source === "field-tools";
   const hiddenCount = hiddenProducts.length;
+  const query = productQuery.trim().toLowerCase();
+  const vendor = vendorFilter.trim().toLowerCase();
+  const vendors = vendorOptions(products);
+  const shownProducts = products.flatMap((product, index) => {
+    if (vendor && product.manufacturer.trim().toLowerCase() !== vendor) return [];
+    if (query && !product.product.toLowerCase().includes(query)) return [];
+    if (missingOnly && !productMissingPdf(product, libraryRows)) return [];
+    return [{ product, index }];
+  });
 
   return (
     <form className="stack paint-catalog-settings" onSubmit={(e) => void onSave(e)}>
@@ -138,7 +419,9 @@ export function PaintCatalogSettingsSection({
         <p className="muted small">
           <strong>Managed in Field Tools.</strong> Paint submittals and brush-out requests use this
           catalog. Add or edit products and sheens in Field Tools admin → Catalog (Paint products and
-          Sheens), then refresh here.
+          Sheens), then refresh here. Each sheen gets its own product data and SDS. A product can also
+          keep one SDS that covers every sheen. Vista and Behr are not in use, and their sheen lists
+          are not current.
         </p>
         {!fromFieldTools && (
           <div className="banner banner-info">
@@ -189,55 +472,151 @@ export function PaintCatalogSettingsSection({
                 {fromFieldTools ? " Manufacturer codes match color lookup (PPG, SW, BM, etc.)." : ""}
                 {hiddenCount ? ` ${hiddenCount} hidden from submittals.` : ""}
               </p>
-              <div className="paint-settings-table-wrap settings-scroll-table-wrap">
-                <table className="paint-settings-table">
-                  <thead>
-                    <tr>
-                      <th>Product name</th>
-                      <th>Manufacturer</th>
-                      <th>Sheens</th>
-                      <th className="paint-catalog-hide-col">Hide</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {!products.length ? (
-                      <tr>
-                        <td colSpan={4} className="muted small">
-                          No Field Tools paint products yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      products.map((p, i) => {
-                        const hidden = paintProductIsHidden(p.product, hiddenProducts);
-                        return (
-                          <tr
-                            key={`${p.manufacturer}-${p.product}-${i}`}
-                            className={hidden ? "paint-catalog-row--hidden" : undefined}
+              <div className="paint-catalog-products">
+                <div className="paint-catalog-products-toolbar">
+                  <input
+                    type="search"
+                    value={productQuery}
+                    onChange={(e) => setProductQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
+                    placeholder="Search products"
+                    aria-label="Search products"
+                  />
+                  <select
+                    className="paint-catalog-vendor-filter"
+                    value={vendorFilter}
+                    onChange={(e) => setVendorFilter(e.target.value)}
+                    aria-label="Paint vendor"
+                  >
+                    <option value="">All vendors</option>
+                    {vendors.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="paint-catalog-missing-toggle">
+                    <input
+                      type="checkbox"
+                      checked={missingOnly}
+                      onChange={(e) => setMissingOnly(e.target.checked)}
+                    />
+                    Missing PDFs only
+                  </label>
+                  <span className="paint-catalog-products-count">
+                    {shownProducts.length} of {products.length} products shown
+                  </span>
+                </div>
+                {!products.length ? (
+                  <p className="muted small">No Field Tools paint products yet.</p>
+                ) : (
+                  <div className="paint-catalog-products-grid">
+                    <div className="paint-catalog-products-head" role="row">
+                      <span>Product</span>
+                      <span>Product data</span>
+                      <span>SDS</span>
+                      <span className="paint-catalog-hide-cell">Hide</span>
+                    </div>
+                    {shownProducts.map(({ product: p, index }) => {
+                      const rowKey = productRowKey(p, index);
+                      const open = openProductKeys.includes(rowKey);
+                      const hidden = paintProductIsHidden(p.product, hiddenProducts);
+                      const coverage = sheetCoverage(p, libraryRows);
+                      return (
+                        <div
+                          key={rowKey}
+                          className={`paint-catalog-product-block${hidden ? " is-hidden" : ""}`}
+                        >
+                          <div
+                            className="paint-catalog-product-row"
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={open}
+                            onClick={() =>
+                              setOpenProductKeys((keys) =>
+                                keys.includes(rowKey) ? keys.filter((key) => key !== rowKey) : [...keys, rowKey],
+                              )
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter" && e.key !== " ") return;
+                              e.preventDefault();
+                              setOpenProductKeys((keys) =>
+                                keys.includes(rowKey) ? keys.filter((key) => key !== rowKey) : [...keys, rowKey],
+                              );
+                            }}
                           >
-                            <td>{paintProductSelectLabel(p)}</td>
-                            <td>{p.manufacturer || "—"}</td>
-                            <td className="muted small">{productSheensLabel(p)}</td>
-                            <td className="paint-catalog-hide-col">
-                              <label className="paint-catalog-hide-toggle">
+                            <span className="paint-catalog-product-main">
+                              <span className={`paint-catalog-chevron${open ? " is-open" : ""}`} aria-hidden="true" />
+                              <span className="paint-catalog-product-title">{p.product}</span>
+                              {p.manufacturer ? <span className="paint-catalog-mfr">{p.manufacturer}</span> : null}
+                            </span>
+                            <span className={`paint-catalog-coverage${coverage.dataHave < coverage.dataTotal ? " is-short" : ""}`}>
+                              Data {coverage.dataHave}/{coverage.dataTotal}
+                            </span>
+                            <span className={`paint-catalog-coverage${coverage.sdsHave < coverage.sdsTotal ? " is-short" : ""}`}>
+                              SDS {coverage.sdsHave}/{coverage.sdsTotal}
+                            </span>
+                            <span className="paint-catalog-hide-cell">
+                              <label
+                                className="paint-catalog-hide-toggle"
+                                onClick={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => e.stopPropagation()}
+                              >
                                 <input
                                   type="checkbox"
                                   checked={hidden}
+                                  onClick={(e) => e.stopPropagation()}
                                   onChange={(e) =>
-                                    setHiddenProducts((list) =>
-                                      toggleHiddenName(list, p.product, e.target.checked),
-                                    )
+                                    setHiddenProducts((list) => toggleHiddenName(list, p.product, e.target.checked))
                                   }
                                   aria-label={`Hide ${p.product} from paint submittals`}
                                 />
-                                <span className="muted small">{hidden ? "Hidden" : "Show"}</span>
                               </label>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                            </span>
+                          </div>
+                          {open
+                            ? catalogSheetRows(p).map((slot) => (
+                                <div
+                                  key={`${rowKey}-${slot.sheen || "all"}`}
+                                  className="paint-catalog-sheen-row"
+                                >
+                                  <span className="paint-catalog-sheen-label">{sheenSlotLabel(slot.sheen)}</span>
+                                  {slot.productData ? (
+                                    <ProductSheetCell
+                                      product={p}
+                                      kind="product_data"
+                                      finish={slot.sheen}
+                                      sheets={libraryRows}
+                                      busy={sheetBusy === sheetBusyKey(p, "product_data", slot.sheen)}
+                                      disabled={readOnly || Boolean(sheetBusy)}
+                                      onPick={(file) => void addProductSheet(p, "product_data", slot.sheen, file)}
+                                      onRemove={(id) => void deleteProductSheet(id)}
+                                    />
+                                  ) : (
+                                    <span className="muted small">—</span>
+                                  )}
+                                  <ProductSheetCell
+                                    product={p}
+                                    kind="sds"
+                                    finish={slot.sheen}
+                                    sheets={libraryRows}
+                                    busy={sheetBusy === sheetBusyKey(p, "sds", slot.sheen)}
+                                    disabled={readOnly || Boolean(sheetBusy)}
+                                    onPick={(file) => void addProductSheet(p, "sds", slot.sheen, file)}
+                                    onRemove={(id) => void deleteProductSheet(id)}
+                                  />
+                                  <span className="paint-catalog-hide-cell" />
+                                </div>
+                              ))
+                            : null}
+                        </div>
+                      );
+                    })}
+                    {!shownProducts.length ? <p className="muted small">No products match.</p> : null}
+                  </div>
+                )}
               </div>
             </section>
           )}
@@ -279,6 +658,16 @@ export function PaintCatalogSettingsSection({
         {!readOnly && (
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? "Saving…" : "Save hidden products"}
+          </button>
+        )}
+        {tab === "products" && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={!products.length}
+            onClick={() => downloadPaintProductsCsv(products, hiddenProducts, libraryRows)}
+          >
+            Export CSV
           </button>
         )}
         <button type="button" className="btn btn-secondary" disabled={refreshing} onClick={() => void onRefresh()}>
