@@ -55,7 +55,11 @@
     },
     {
       "path": "/api/tracker-email-cron",
-      "schedule": "0 21,22 * * 0"
+      "schedule": "0 21 * * 0"
+    },
+    {
+      "path": "/api/tracker-email-cron",
+      "schedule": "0 22 * * 0"
     }
   ],
   "rewrites": [
