@@ -234,14 +234,20 @@ export function searchMaterialVendors(
   );
 }
 
+export function lookupArchitect(
+  architects: ArchitectEntry[],
+  company: string,
+): ArchitectEntry | null {
+  const q = company.trim().toLowerCase();
+  if (!q) return null;
+  return architects.find((a) => a.company.trim().toLowerCase() === q) ?? null;
+}
+
 export function lookupArchitectAddress(
   architects: ArchitectEntry[],
   company: string,
 ): string | null {
-  const q = company.trim().toLowerCase();
-  if (!q) return null;
-  const hit = architects.find((a) => a.company.trim().toLowerCase() === q);
-  return hit?.address.trim() || null;
+  return lookupArchitect(architects, company)?.address.trim() || null;
 }
 
 export function lookupGeneralContractor(

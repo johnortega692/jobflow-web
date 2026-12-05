@@ -626,6 +626,19 @@ export function wallcoveringItemMatchesTrackerLine(
   return findWcItemForTrackerLine(line, [item]) === item;
 }
 
+function firstFilled(primary: string, fallback: string | undefined): string {
+  const value = primary.trim();
+  return value || fallback?.trim() || "";
+}
+
+/** True when this text is the tracker title, not the product by itself. */
+function isCombinedWcName(value: string, wallcoveringName: string, item: WallcoveringItem | undefined): boolean {
+  const key = normalizeWcMatchKey(value);
+  if (!key) return false;
+  if (key === normalizeWcMatchKey(wallcoveringName)) return true;
+  return Boolean(item && key === normalizeWcMatchKey(wcNameFromItem(item)));
+}
+
 export function wcOrderDisplayFromTrackerLine(
   line: WcTrackerLineState,
   items: WallcoveringItem[],
@@ -639,12 +652,25 @@ export function wcOrderDisplayFromTrackerLine(
   order: boolean;
 } {
   const item = findWcItemForTrackerLine(line, items);
-  const manufacturer = line.manufacturer.trim() || item?.manufacturer.trim() || "";
-  const color = line.color.trim() || item?.color.trim() || "";
-  const product =
-    line.product.trim() ||
-    item?.product.trim() ||
-    (!manufacturer && !color ? line.wallcoveringName.trim() : "");
+  const name = line.wallcoveringName.trim();
+  let manufacturer = firstFilled(line.manufacturer, item?.manufacturer);
+  let product = firstFilled(line.product, item?.product);
+  let color = firstFilled(line.color, item?.color);
+
+  // The tracker keeps one title: manufacturer + product + color/pattern.
+  // Material orders has a column for each, so that title must not stay in Product.
+  if (item && isCombinedWcName(product, name, item)) {
+    const itemManufacturer = item.manufacturer.trim();
+    const itemProduct = item.product.trim();
+    const itemColor = item.color.trim();
+    if (itemManufacturer || itemProduct || itemColor) {
+      manufacturer = itemManufacturer || manufacturer;
+      product = itemProduct;
+      color = itemColor || color;
+    }
+  }
+  if (!manufacturer && !product && !color) product = name;
+
   return {
     manufacturer,
     product,

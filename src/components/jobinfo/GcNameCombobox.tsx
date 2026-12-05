@@ -36,6 +36,28 @@ import { createPortal } from "react-dom";
 import { gcCompanyName } from "../../lib/gcCompanyName";
 import type { GcEntry } from "../../types/contactDirectory";
 
+type SavedEntry = { name: string; meta: string };
+
+type ComboboxProps = {
+  id: string;
+  value: string;
+  entries: SavedEntry[];
+  className?: string;
+  flash?: boolean;
+  filledNotice: boolean;
+  listLabel: string;
+  emptyText: string;
+  toggleLabel: string;
+  filledText: string;
+  aliasName?: (name: string) => string;
+  onValueChange: (name: string) => void;
+  onPick: (name: string) => void;
+  onUndo: () => void;
+  onSaveNew?: () => void;
+  saveLabel?: string;
+  savingNew?: boolean;
+};
+
 type Props = {
   id: string;
   value: string;
@@ -49,13 +71,13 @@ type Props = {
 };
 
 function streetSegment(address: string): string {
-  const line = address.split(/\r?\n/, 1)[0] ?? "";
+  const line = (address ?? "").split(/\r?\n/, 1)[0] ?? "";
   return line.split(",")[0]?.trim() ?? "";
 }
 
 function optionMeta(entry: GcEntry): string {
-  const phone = entry.office_phone.trim();
-  const street = streetSegment(entry.address);
+  const phone = entry.office_phone?.trim() ?? "";
+  const street = streetSegment(entry.address ?? "");
   return [phone, street].filter(Boolean).join(" · ");
 }
 
@@ -73,17 +95,25 @@ function highlightName(name: string, query: string) {
   );
 }
 
-export function GcNameCombobox({
+export function SavedNameCombobox({
   id,
   value,
-  directory,
+  entries,
   className,
   flash = false,
   filledNotice,
+  listLabel,
+  emptyText,
+  toggleLabel,
+  filledText,
+  aliasName,
   onValueChange,
   onPick,
   onUndo,
-}: Props) {
+  onSaveNew,
+  saveLabel,
+  savingNew = false,
+}: ComboboxProps) {
   const listId = useId();
   const noticeId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -95,8 +125,8 @@ export function GcNameCombobox({
   const [box, setBox] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
 
   const saved = useMemo(
-    () => directory.filter((entry) => entry.name.trim()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
-    [directory],
+    () => entries.filter((entry) => entry.name.trim()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
+    [entries],
   );
   const query = value.trim().toLowerCase();
   const options = useMemo(
@@ -106,7 +136,7 @@ export function GcNameCombobox({
   const exact = saved.some((entry) => {
     if (!query) return false;
     const full = entry.name.trim().toLowerCase();
-    return full === query || gcCompanyName(entry.name).toLowerCase() === query;
+    return full === query || (aliasName ? aliasName(entry.name).toLowerCase() === query : false);
   });
 
   useEffect(() => {
@@ -162,7 +192,7 @@ export function GcNameCombobox({
     setOpen(true);
   }
 
-  function choose(entry: GcEntry) {
+  function choose(entry: SavedEntry) {
     onPick(entry.name);
     setOpen(false);
   }
@@ -206,15 +236,15 @@ export function GcNameCombobox({
             ref={listRef}
             id={listId}
             role="listbox"
-            aria-label="Saved GCs"
+            aria-label={listLabel}
             className="job-info-gc-list"
             style={{ top: box.top, left: box.left, width: box.width, maxHeight: box.maxHeight }}
           >
             {options.length === 0 ? (
-              <p className="job-info-gc-empty">No saved GC matches.</p>
+              <p className="job-info-gc-empty">{emptyText}</p>
             ) : (
               options.map((entry, index) => {
-                const meta = optionMeta(entry);
+                const meta = entry.meta;
                 return (
                   <div
                     key={`${entry.name}-${index}`}
@@ -233,6 +263,20 @@ export function GcNameCombobox({
                 );
               })
             )}
+            {onSaveNew && value.trim() && !exact ? (
+              <button
+                type="button"
+                className="job-info-gc-option job-info-gc-save"
+                disabled={savingNew}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onSaveNew();
+                  setOpen(false);
+                }}
+              >
+                {savingNew ? "Saving…" : saveLabel || "Save as new"}
+              </button>
+            ) : null}
           </div>,
           document.body,
         )
@@ -275,7 +319,7 @@ export function GcNameCombobox({
           type="button"
           className="job-info-gc-toggle"
           tabIndex={-1}
-          aria-label="Show saved GCs"
+          aria-label={toggleLabel}
           onMouseDown={(event) => {
             event.preventDefault();
             const input = inputRef.current;
@@ -293,7 +337,7 @@ export function GcNameCombobox({
       </div>
       {filledNotice ? (
         <p id={noticeId} className="job-info-gc-filled" aria-live="polite">
-          <span>Filled company fields from saved GC.</span>
+          <span>{filledText}</span>
           <button type="button" className="job-info-text-link" onClick={onUndo}>
             Undo
           </button>
@@ -301,5 +345,26 @@ export function GcNameCombobox({
       ) : null}
       {list}
     </>
+  );
+}
+
+export function GcNameCombobox({ directory, ...props }: Props) {
+  const entries = useMemo(
+    () =>
+      directory
+        .filter((entry) => entry.name.trim())
+        .map((entry) => ({ name: entry.name, meta: optionMeta(entry) })),
+    [directory],
+  );
+  return (
+    <SavedNameCombobox
+      {...props}
+      entries={entries}
+      listLabel="Saved GCs"
+      emptyText="No saved GC matches."
+      toggleLabel="Show saved GCs"
+      filledText="Filled company fields from saved GC."
+      aliasName={gcCompanyName}
+    />
   );
 }

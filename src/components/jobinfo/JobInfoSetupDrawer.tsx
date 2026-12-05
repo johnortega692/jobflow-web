@@ -5,13 +5,15 @@ import {
   exteriorWindowOrderError,
   normalizeExteriorDate,
 } from "../../lib/exteriorWorkWindow";
+import { ArchitectNameCombobox } from "./ArchitectNameCombobox";
 import { GcNameCombobox } from "./GcNameCombobox";
 import { EmailAddressWarning } from "../EmailAddressWarning";
 import { useAuth } from "../../contexts/AuthContext";
-import { loadContactDirectory, lookupGeneralContractor } from "../../lib/contactDirectory";
+import { loadContactDirectory, lookupArchitect, lookupGeneralContractor, saveContactDirectory } from "../../lib/contactDirectory";
+import { splitArchitectDirectoryAddress } from "../../lib/jobAddressUtils";
 import { gcCompanyName } from "../../lib/gcCompanyName";
 import { supabase } from "../../lib/supabase";
-import { jobCityZipCountyLine, normalizeJobInfo, parseProjectDataBlob, seedJobInfoTeamFromTracker, syncLegacyFieldOrderFields } from "../../lib/jobInfo";
+import { jobArchitectAddressOneLine, jobCityZipCountyLine, normalizeJobInfo, parseProjectDataBlob, seedJobInfoTeamFromTracker, syncLegacyFieldOrderFields } from "../../lib/jobInfo";
 import { applyProposalImportPatch, importJobInfoFromProposalPdf } from "../../lib/proposalPdfImport";
 import { commitProjectUpdate, recordProjectActivity } from "../../lib/projectActivity";
 import {
@@ -37,7 +39,7 @@ import { ReassignJobNumbersModal } from "./ReassignJobNumbersModal";
 import { StartupChecklistConfigSection } from "./StartupChecklistConfigSection";
 import { TradeAppsSyncSection } from "./TradeAppsSyncSection";
 import type { Json, ProjectForm } from "../../types/database";
-import type { GcEntry } from "../../types/contactDirectory";
+import type { ArchitectEntry, GcEntry } from "../../types/contactDirectory";
 import { JOB_COST_TYPES, JOB_TYPES, type JobInfoData } from "../../types/jobInfo";
 
 type JobSetupTab = "info" | "startup" | "activity";
@@ -163,6 +165,7 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
   const [startupItems, setStartupItems] = useState<StartupItemsState>(() => defaultStartupItems());
   const [reassignOpen, setReassignOpen] = useState(false);
   const [gcDirectory, setGcDirectory] = useState<GcEntry[]>([]);
+  const [architectDirectory, setArchitectDirectory] = useState<ArchitectEntry[]>([]);
   const [sectionCounts, setSectionCounts] = useState<Record<string, SectionProgress>>({});
   const [activeSection, setActiveSection] = useState<(typeof JOB_INFO_SECTIONS)[number]["id"]>(
     JOB_INFO_SECTIONS[0].id,
@@ -175,6 +178,15 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
   } | null>(null);
   const [gcFlash, setGcFlash] = useState({ name: false, address: false, phone: false });
   const gcFlashTimer = useRef<number | null>(null);
+  const [architectFillUndo, setArchitectFillUndo] = useState<{
+    architect: string;
+    architect_address: string | null;
+    architect_city_state_zip: string | null;
+  } | null>(null);
+  const [architectFlash, setArchitectFlash] = useState({ name: false, address: false, city: false });
+  const architectFlashTimer = useRef<number | null>(null);
+  const [architectSaving, setArchitectSaving] = useState(false);
+  const [architectSaveError, setArchitectSaveError] = useState<string | null>(null);
   const proposalInputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLFormElement>(null);
   const infoPanelRef = useRef<HTMLDivElement>(null);
@@ -191,6 +203,8 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
       });
       setActiveTab(initialTab);
       setReassignOpen(false);
+      setArchitectSaveError(null);
+      setArchitectSaving(false);
     }
   }, [open, initial, projectId, initialTab]);
 
@@ -208,21 +222,27 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
   useEffect(() => {
     return () => {
       if (gcFlashTimer.current != null) window.clearTimeout(gcFlashTimer.current);
+      if (architectFlashTimer.current != null) window.clearTimeout(architectFlashTimer.current);
     };
   }, []);
 
   useEffect(() => {
     if (!open || !user?.id) {
       setGcDirectory([]);
+      setArchitectDirectory([]);
       return;
     }
     let cancelled = false;
     void loadContactDirectory(user.id)
       .then((dir) => {
-        if (!cancelled) setGcDirectory(dir.general_contractors);
+        if (cancelled) return;
+        setGcDirectory(dir.general_contractors);
+        setArchitectDirectory(dir.architects);
       })
       .catch(() => {
-        if (!cancelled) setGcDirectory([]);
+        if (cancelled) return;
+        setGcDirectory([]);
+        setArchitectDirectory([]);
       });
     return () => {
       cancelled = true;
@@ -243,7 +263,7 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
     const observer = new MutationObserver(measure);
     observer.observe(panel, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [open, project, activeTab, gcDirectory]);
+  }, [open, project, activeTab, gcDirectory, architectDirectory]);
 
   useEffect(() => {
     const scroller = bodyRef.current;
@@ -351,6 +371,83 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
     triggerGcFlash(Boolean(hit), Boolean(hit?.office_phone.trim()));
   }
 
+  function clearArchitectFillUndo() {
+    setArchitectFillUndo(null);
+  }
+
+  function triggerArchitectFlash(address: boolean, city: boolean) {
+    setArchitectFlash({ name: false, address: false, city: false });
+    window.requestAnimationFrame(() => {
+      setArchitectFlash({ name: true, address, city });
+      if (architectFlashTimer.current != null) window.clearTimeout(architectFlashTimer.current);
+      architectFlashTimer.current = window.setTimeout(() => {
+        setArchitectFlash({ name: false, address: false, city: false });
+      }, 600);
+    });
+  }
+
+  function pickSavedArchitect(company: string) {
+    const hit = lookupArchitect(architectDirectory, company);
+    const split = hit ? splitArchitectDirectoryAddress(hit.address) : null;
+    const fillStreet = Boolean(split?.street);
+    const fillCity = Boolean(split?.cityStateZip);
+    setArchitectFillUndo({
+      architect: project.architect,
+      architect_address: fillStreet ? project.jobInfo.architect_address : null,
+      architect_city_state_zip: fillCity ? project.jobInfo.architect_city_state_zip : null,
+    });
+    setProject((p) => ({
+      ...p,
+      architect: hit?.company || company,
+      jobInfo: patchJobInfo(p.jobInfo, {
+        ...(fillStreet ? { architect_address: split!.street } : {}),
+        ...(fillCity ? { architect_city_state_zip: split!.cityStateZip } : {}),
+      }),
+    }));
+    triggerArchitectFlash(fillStreet, fillCity);
+  }
+
+  async function saveNewArchitect() {
+    const company = project.architect.trim();
+    if (!company || !user?.id || architectSaving) return;
+    setArchitectSaving(true);
+    setArchitectSaveError(null);
+    try {
+      const dir = await loadContactDirectory(user.id);
+      if (lookupArchitect(dir.architects, company)) {
+        setArchitectDirectory(dir.architects);
+        setGcDirectory(dir.general_contractors);
+        return;
+      }
+      const architects = [...dir.architects, { company, address: jobArchitectAddressOneLine(project.jobInfo) }];
+      const err = await saveContactDirectory(user.id, { ...dir, architects });
+      if (err) {
+        setArchitectSaveError(err);
+        return;
+      }
+      setArchitectDirectory(architects);
+      setGcDirectory(dir.general_contractors);
+    } catch (e) {
+      setArchitectSaveError(e instanceof Error ? e.message : "Could not save architect");
+    } finally {
+      setArchitectSaving(false);
+    }
+  }
+
+  function undoArchitectFill() {
+    const snap = architectFillUndo;
+    if (!snap) return;
+    setProject((p) => ({
+      ...p,
+      architect: snap.architect,
+      jobInfo: patchJobInfo(p.jobInfo, {
+        ...(snap.architect_address !== null ? { architect_address: snap.architect_address } : {}),
+        ...(snap.architect_city_state_zip !== null ? { architect_city_state_zip: snap.architect_city_state_zip } : {}),
+      }),
+    }));
+    setArchitectFillUndo(null);
+  }
+
   function undoGcFill() {
     const snap = gcFillUndo;
     if (!snap) return;
@@ -398,11 +495,13 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
         job_name: project.job_name,
       });
       const layout =
-        result.source === "ironwood"
-          ? "Ironwood paint bid proposal"
-          : result.source === "po"
-            ? "Ironwood purchase order"
-            : "Project / Address / Scope markers";
+        result.source === "roger"
+          ? "Roger paint bid proposal"
+          : result.source === "ironwood"
+            ? "Ironwood paint bid proposal"
+            : result.source === "po"
+              ? "Ironwood purchase order"
+              : "Project / Address / Scope markers";
       setImportSuccess(`Imported from ${file.name} (${layout}). Save when ready.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Proposal import failed");
@@ -1192,14 +1291,27 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
 
           <JobSection id="job-info-sec-architect" title="Architect" progress={sectionCounts["job-info-sec-architect"]}>
             <div className="job-info-grid">
-              <label className={fieldClass(!isBlank(project.architect), "job-info-span-4")}>
-                Architect
-                <input
-                  className={inputClass(project.architect)}
+              <div className={fieldClass(!isBlank(project.architect), "job-info-span-4")}>
+                <label htmlFor="job-info-architect-name">Architect</label>
+                <ArchitectNameCombobox
+                  id="job-info-architect-name"
                   value={project.architect}
-                  onChange={(e) => setProject({ ...project, architect: e.target.value })}
+                  directory={architectDirectory}
+                  className={inputClass(project.architect)}
+                  flash={architectFlash.name}
+                  filledNotice={architectFillUndo != null}
+                  saving={architectSaving}
+                  saveError={architectSaveError}
+                  onValueChange={(name) => {
+                    clearArchitectFillUndo();
+                    setArchitectSaveError(null);
+                    setProject((p) => ({ ...p, architect: name }));
+                  }}
+                  onPick={pickSavedArchitect}
+                  onUndo={undoArchitectFill}
+                  onSave={() => void saveNewArchitect()}
                 />
-              </label>
+              </div>
               <label className={fieldClass(!isBlank(j.drawings), "job-info-span-2")}>
                 Drawings
                 <input className={inputClass(j.drawings)} value={j.drawings} onChange={(e) => setJobInfo({ drawings: e.target.value })} />
@@ -1207,17 +1319,23 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
               <label className={fieldClass(!isBlank(j.architect_address), "job-info-span-6")}>
                 Address
                 <input
-                  className={inputClass(j.architect_address)}
+                  className={[inputClass(j.architect_address), architectFlash.address ? "job-info-gc-flash" : ""].filter(Boolean).join(" ") || undefined}
                   value={j.architect_address}
-                  onChange={(e) => setJobInfo({ architect_address: e.target.value })}
+                  onChange={(e) => {
+                    clearArchitectFillUndo();
+                    setJobInfo({ architect_address: e.target.value });
+                  }}
                 />
               </label>
               <label className={fieldClass(!isBlank(j.architect_city_state_zip), "job-info-span-6")}>
                 City, state, zip
                 <input
-                  className={inputClass(j.architect_city_state_zip)}
+                  className={[inputClass(j.architect_city_state_zip), architectFlash.city ? "job-info-gc-flash" : ""].filter(Boolean).join(" ") || undefined}
                   value={j.architect_city_state_zip}
-                  onChange={(e) => setJobInfo({ architect_city_state_zip: e.target.value })}
+                  onChange={(e) => {
+                    clearArchitectFillUndo();
+                    setJobInfo({ architect_city_state_zip: e.target.value });
+                  }}
                 />
               </label>
               <label className={fieldClass(!isBlank(j.architect_contact), "job-info-span-3")}>

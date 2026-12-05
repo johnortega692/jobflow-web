@@ -1,5 +1,5 @@
-import { parseCityStateZipLine } from "./jobAddressUtils";
-import { extractPdfPlainText } from "./pdfTextExtract";
+import { parseCityStateZipLine } from "./jobAddressUtils.js";
+import { extractPdfPlainText } from "./pdfTextExtract.js";
 import type { JobInfoData } from "../types/jobInfo";
 
 export type ProposalImportPatch = {
@@ -13,7 +13,7 @@ export type ProposalImportPatch = {
 
 export type ProposalImportResult = {
   patch: ProposalImportPatch;
-  source: "ironwood" | "markers" | "po";
+  source: "roger" | "ironwood" | "markers" | "po";
   filename: string;
 };
 
@@ -199,7 +199,7 @@ function ironwoodLooksLikeStreetLine(line: string): boolean {
 function ironwoodLooksLikeCityZipLine(line: string): boolean {
   const s = (line ?? "").trim();
   if (!s) return false;
-  return /,\s*[A-Za-z]{2}\s*\d{5}(?:-\d{4})?\b/.test(s) || /\b[A-Za-z]{2}\s+\d{5}(?:-\d{4})?\b/.test(s);
+  return /,\s*[A-Za-z]{2}\.?\s*\d{5}(?:-\d{4})?\b/.test(s) || /\b[A-Za-z]{2}\.?\s+\d{5}(?:-\d{4})?\b/.test(s);
 }
 
 /**
@@ -757,6 +757,166 @@ function tryImportIronwoodPo(fullText: string, filename: string): ProposalImport
   return patch;
 }
 
+/**
+ * Side-by-side paint bid: Proposal To on the left, Project on the right.
+ * pdf.js joins each row, so the job city lands on the GC street line.
+ */
+function rogerSplitGcStreetAndJobCity(line: string): { gcStreet: string; jobCityLine: string } | null {
+  const s = (line ?? "").trim();
+  const match = /\s+([A-Za-z][A-Za-z.'’ -]*[A-Za-z],\s*[A-Za-z]{2}\.?\s+\d{5}(?:-\d{4})?)\s*$/.exec(s);
+  if (!match) return null;
+  const gcStreet = s.slice(0, match.index).trim().replace(/,\s*$/, "");
+  const jobCityLine = match[1]!.trim();
+  if (!/^\d/.test(gcStreet) || !ironwoodLooksLikeCityZipLine(jobCityLine)) return null;
+  if (/described below|bid documents|hereby propose/i.test(jobCityLine)) return null;
+  return { gcStreet, jobCityLine };
+}
+
+function joinClauses(parts: string[]): string {
+  const items = parts.map((part) => part.trim()).filter(Boolean);
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+/** Numbered lines under "Specific Items Included In Our Bid", before the exclusions. */
+function rogerIncludedItems(fullText: string): string[] {
+  const start = fullText.search(/Specific Items Included In Our Bid/i);
+  if (start < 0) return [];
+  let chunk = fullText.slice(start).replace(/Specific Items Included In Our Bid:?/i, "");
+  chunk = chunk.replace(/\(To Aid In Clarifying Scope of Work\)/i, "");
+  const excludedAt = chunk.search(/Specific Items Which Are Specifically Excluded/i);
+  if (excludedAt > 0) chunk = chunk.slice(0, excludedAt);
+
+  const items: string[] = [];
+  for (const line of chunk.split(/\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || /^CA License\b/i.test(trimmed) || /^\d+ of \d+$/i.test(trimmed)) continue;
+    const numbered = /^(\d+)\.\s*(.*)$/.exec(trimmed);
+    if (numbered) {
+      items.push(numbered[2]!.trim());
+      continue;
+    }
+    if (items.length) items[items.length - 1] = `${items[items.length - 1]} ${trimmed}`.trim();
+  }
+  return items.filter(Boolean);
+}
+
+function addShortScopeLabel(item: string, labels: string[]) {
+  const text = item.replace(/\s+/g, " ").trim();
+  if (!text || /pricing listed is good for|high reach lift|^includes\b/i.test(text)) return;
+  if (/^apply\b/i.test(text) && /\bprimer\b/i.test(text)) return;
+  const add = (label: string) => {
+    if (!labels.includes(label)) labels.push(label);
+  };
+  if (/gyp wall|accent color/i.test(text)) add("gyp walls");
+  if (/ceiling|soffit/i.test(text)) add("ceilings");
+  if (/exposed steel|steel column|steel component/i.test(text)) add("exposed steel");
+  else if (/column/i.test(text)) add("columns");
+  if (/door|frame/i.test(text)) add("doors and frames");
+  if (/wood base/i.test(text)) add("wood base");
+}
+
+function shortPrimerPhrase(items: string[]): string {
+  const blob = items.filter((item) => /^apply\b/i.test(item) && /\bprimer\b/i.test(item)).join(" ");
+  if (!blob) return "";
+  const places: string[] = [];
+  if (/wall covering/i.test(blob)) places.push("wallcovering");
+  if (/\bfwp\b/i.test(blob)) places.push("FWP");
+  if (/\bwood\b/i.test(blob)) places.push("wood");
+  return places.length ? `primer at ${joinClauses(places)}` : "primer";
+}
+
+/** Short scope line from the included-items list. Skips levels, products, equipment, and pricing. */
+export function rogerScopeSentence(fullText: string): string {
+  const items = rogerIncludedItems(fullText);
+  const labels: string[] = [];
+  for (const item of items) addShortScopeLabel(item, labels);
+  const primer = shortPrimerPhrase(items);
+  const parts: string[] = [];
+  if (labels.length) parts.push(`Paint ${joinClauses(labels)}`);
+  if (primer) parts.push(primer);
+  if (!parts.length) return "";
+  const sentence = parts.join(", with ");
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
+}
+
+function withIncludedScope(patch: ProposalImportPatch, fullText: string): ProposalImportPatch {
+  const scope = rogerScopeSentence(fullText);
+  if (!scope) return patch;
+  return { ...patch, jobInfo: { ...patch.jobInfo, scope_of_out_work: scope } };
+}
+
+function tryImportRogerPaintBid(fullText: string): ProposalImportPatch | null {
+  if (!/Painting Bid Proposal/i.test(fullText) || !/Proposal To:/i.test(fullText) || !/Project:/i.test(fullText)) {
+    return null;
+  }
+
+  let chunk = fullText.split(/Proposal To:/i)[1] ?? "";
+  for (const stop of ["We hereby propose", "Plan Date:", "Spec Section Names", "Base Bid Total", "1 of "]) {
+    const at = chunk.toLowerCase().indexOf(stop.toLowerCase());
+    if (at !== -1) chunk = chunk.slice(0, at);
+  }
+
+  let lines = ironwoodFilterLines(chunk.split(/\r?\n/));
+  lines = lines.filter(
+    (line) =>
+      !ironwoodIsNoiseLine(line) &&
+      !/described below|hereby propose|bid documents and clarifications/i.test(line),
+  );
+  if (lines.length && /^Proposal To:\s*/i.test(lines[0]!)) {
+    lines[0] = lines[0]!.replace(/^Proposal To:\s*/i, "").trim();
+    if (!lines[0]) lines.shift();
+  }
+
+  let gc_pm = "";
+  let job_name = "";
+  const content: string[] = [];
+  for (const line of lines) {
+    const project = /^Project:\s*(.*)$/i.exec(line);
+    if (project) {
+      job_name = project[1]!.trim();
+      continue;
+    }
+    content.push(line);
+  }
+  if (!job_name || content.length < 2) return null;
+
+  gc_pm = content.shift()!.trim();
+  const companyLine = content.shift() ?? "";
+  const splitCompany = ironwoodSplitNameAndStreet(companyLine);
+  const gc_name = splitCompany.name.trim();
+  const job_street = splitCompany.street.trim();
+  const addressLine = content.find((line) => rogerSplitGcStreetAndJobCity(line)) ?? "";
+  const splitAddress = rogerSplitGcStreetAndJobCity(addressLine);
+  if (!gc_pm || !gc_name || !job_street || !splitAddress) return null;
+
+  const dateLine = fullText.match(
+    /(?:^|\n)\s*Date:\s*((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4})/i,
+  );
+  const planLine = fullText.match(/Plan Date:\s*([^\n]+)/i);
+  const phoneLine = fullText.match(/Phone:\s*(\d{3}[-.\s]\d{3}[-.\s]\d{4})/);
+
+  return withIncludedScope(
+    patchFromIronwood(
+      {
+        gc_pm,
+        gc_name,
+        gc_street: splitAddress.gcStreet,
+        gc_city_line: "",
+        job_name,
+        job_street,
+        job_city_line: splitAddress.jobCityLine,
+        job_date: dateLine?.[1]?.trim() ?? "",
+        plan_date: planLine?.[1]?.trim().split(/\s{2,}|Addendum:/i)[0]?.trim() ?? "",
+        gc_phone: phoneLine?.[1]?.trim() ?? "",
+      },
+      fullText,
+    ),
+    fullText,
+  );
+}
+
 function tryImportIronwoodPaintBidPdf(fullText: string): ProposalImportPatch | null {
   if (!fullText.includes("Painting Bid Proposal")) return null;
   const parsed = ironwoodParseBlocks(fullText);
@@ -764,13 +924,20 @@ function tryImportIronwoodPaintBidPdf(fullText: string): ProposalImportPatch | n
   if (![parsed.gc_pm, parsed.gc_name, parsed.job_name, parsed.job_street].some((v) => v.trim())) {
     return null;
   }
-  return patchFromIronwood(parsed, fullText);
+  return withIncludedScope(patchFromIronwood(parsed, fullText), fullText);
 }
 
 export function importJobInfoFromProposalText(fullText: string, filename: string): ProposalImportResult {
   const text = normalizeProposalPdfText((fullText ?? "").trim());
   if (!text) {
     throw new Error("No text could be extracted from the PDF. Use a searchable (text-based) PDF, not a scan.");
+  }
+
+  const roger = tryImportRogerPaintBid(text);
+  if (roger) {
+    const poNum = jobNumberFromProposalFilename(filename);
+    if (poNum) roger.job_number = poNum;
+    return { patch: roger, source: "roger", filename };
   }
 
   const ironwood = tryImportIronwoodPaintBidPdf(text);

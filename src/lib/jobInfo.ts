@@ -235,6 +235,17 @@ export function jobArchitectAddressOneLine(info: Pick<JobInfoData, "architect_ad
   return [info.architect_address.trim(), info.architect_city_state_zip.trim()].filter(Boolean).join(", ");
 }
 
+/** Specifier line for material order PDFs: name, then the Job Setup address. */
+export function specifierNameWithAddress(
+  name: string,
+  info: Pick<JobInfoData, "architect_address" | "architect_city_state_zip">,
+): string {
+  const architect = name.trim();
+  const address = jobArchitectAddressOneLine(info);
+  if (architect && address) return `${architect} - ${address}`;
+  return architect || address;
+}
+
 export type ProjectPrintInfo = {
   job_number: string;
   job_name: string;

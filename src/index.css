@@ -17113,6 +17113,18 @@ a.job-tracker-tab {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+button.job-info-gc-save {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+button.job-info-gc-save:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .job-info-gc-option-name {
   font-size: 13px;
   line-height: 1.35;

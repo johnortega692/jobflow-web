@@ -93,3 +93,19 @@ export function parseCityStateZipLine(text: string): [city: string, zip: string,
 
   return [before, zip, ""];
 }
+
+/** Split a saved architect address into the Job Info street and city/state/zip fields. */
+export function splitArchitectDirectoryAddress(address: string): { street: string; cityStateZip: string } {
+  const raw = address.replace(/\r\n/g, "\n").trim();
+  if (!raw) return { street: "", cityStateZip: "" };
+  const lines = raw.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length >= 2) {
+    return { street: lines[0]!, cityStateZip: lines.slice(1).join(", ") };
+  }
+  const line = lines[0]!;
+  const cityTail = /^(.*?),\s*([^,]+,\s*[A-Za-z]{2}\.?\s+\d{5}(?:-\d{4})?)\s*$/.exec(line);
+  if (cityTail?.[1]?.trim()) {
+    return { street: cityTail[1]!.trim(), cityStateZip: cityTail[2]!.replace(/\s+/g, " ").trim() };
+  }
+  return { street: line, cityStateZip: "" };
+}
