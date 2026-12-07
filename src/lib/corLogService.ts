@@ -42,6 +42,7 @@ function mapRow(record: CorRecord): CorRow {
     approvedAmount: money(record.approved_amount),
     approvalDate: record.approval_date,
     stopClearedAt: record.stop_cleared_at,
+    isTag: record.is_tag,
     updatedAt: record.updated_at,
   };
 }

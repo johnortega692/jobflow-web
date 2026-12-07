@@ -73,6 +73,19 @@
   gap: 0.3rem;
 }
 
+.cor-log-tag {
+  width: 3.5rem;
+  text-align: center;
+}
+
+.cor-log-tag input {
+  width: 15px;
+  min-width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .cor-log-check {
   flex-direction: row !important;
   align-items: center;

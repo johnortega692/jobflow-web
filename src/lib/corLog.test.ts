@@ -22,6 +22,7 @@ const draft: CorDraft = {
   approvedAmount: "",
   approvalDate: "",
   hideStop: false,
+  isTag: false,
 };
 
 test("COR numbers are COR001, COR002, and do not refill a gap", () => {
@@ -38,6 +39,7 @@ test("a pending row drops any decision and still shows as pending", () => {
   assert.equal(saved.fields.outcome, null);
   assert.equal(saved.fields.co_number, "");
   assert.equal(saved.fields.hours, 18.5);
+  assert.equal(saved.fields.is_tag, false);
   assert.equal(
     fieldChangeKind({
       outcome: saved.fields.outcome,
@@ -94,6 +96,7 @@ test("the log PDF status and amount follow the printed log", () => {
   assert.equal(corLogStatusLabel({ outcome: "void" }), "Rejected");
   assert.equal(corLogStatusLabel({ outcome: "approved" }), "Approved");
   assert.equal(corLogStatusLabel({ outcome: "approved_as_noted" }), "Approved");
+  assert.equal(corLogStatusLabel({ outcome: null, isTag: true }), "Pending · Tag");
   assert.equal(corLogMoney(10692), "10,692.00");
   assert.equal(corLogMoney(null), "");
   assert.equal(corLogShortDate("2026-08-03"), "08/03/26");

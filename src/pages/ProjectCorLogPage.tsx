@@ -5,7 +5,8 @@ import { resolveDisplayCompanyName } from "../lib/displayCompanyName";
 import {
   COR_SITS,
   corLogHours,
-  corLogStatusLabel,
+  corSit,
+  corSitLabel,
   draftFromRow,
   prepareCorSave,
   type CorDraft,
@@ -117,6 +118,28 @@ export function ProjectCorLogPage() {
       closeEditor();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not save the COR.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onToggleTag(row: CorRow, isTag: boolean) {
+    if (selectedId === row.id && draft) {
+      setDraft({ ...draft, isTag });
+      return;
+    }
+    const prepared = prepareCorSave({ ...draftFromRow(row), isTag }, row.stopClearedAt);
+    if (!prepared.ok) {
+      setError(prepared.error);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await saveCor(projectId, row.id, row.corNumber, prepared.fields);
+      setRows((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not update the tag.");
     } finally {
       setBusy(false);
     }
@@ -260,6 +283,7 @@ export function ProjectCorLogPage() {
                 <th>COR #</th>
                 <th>Subject</th>
                 <th>Where it sits</th>
+                <th className="cor-log-tag">Tag</th>
                 <th>CO #</th>
                 <th className="num">Hours</th>
                 <th className="num">Amount</th>
@@ -284,7 +308,16 @@ export function ProjectCorLogPage() {
                   <td className="cor-log-desc" title={row.description}>
                     {row.description.split("\n")[0] || "—"}
                   </td>
-                  <td>{corLogStatusLabel(row)}</td>
+                  <td>{corSitLabel(corSit(row))}</td>
+                  <td className="cor-log-tag" onClick={(event) => event.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedId === row.id && draft ? draft.isTag : row.isTag}
+                      disabled={busy}
+                      aria-label={`Tag ${row.corNumber}. Work is done and payment is pending.`}
+                      onChange={(event) => void onToggleTag(row, event.target.checked)}
+                    />
+                  </td>
                   <td>{row.coNumber || "—"}</td>
                   <td className="num">{hoursCell(row.hours)}</td>
                   <td className="num">{moneyCell(row.amountRequested)}</td>
@@ -293,7 +326,7 @@ export function ProjectCorLogPage() {
             </tbody>
             <tfoot>
               <tr className="cor-log-total">
-                <td colSpan={4}>Total</td>
+                <td colSpan={5}>Total</td>
                 <td className="num">{hoursCell(totalOf(rows.map((row) => row.hours)))}</td>
                 <td className="num">{moneyCell(totalOf(rows.map((row) => row.amountRequested)))}</td>
               </tr>
@@ -331,6 +364,14 @@ export function ProjectCorLogPage() {
             <label>
               <span className="label">Date sent</span>
               <input className="input" type="date" value={draft.dateSent} onChange={(event) => setDraft({ ...draft, dateSent: event.target.value })} />
+            </label>
+            <label className="cor-log-check span-2">
+              <input
+                type="checkbox"
+                checked={draft.isTag}
+                onChange={(event) => setDraft({ ...draft, isTag: event.target.checked })}
+              />
+              <span>Tag. The work is done and payment is pending.</span>
             </label>
             <label>
               <span className="label">Where it sits</span>

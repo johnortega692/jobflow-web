@@ -693,6 +693,7 @@ export type Database = {
           approved_amount: number | null;
           approval_date: string | null;
           stop_cleared_at: string | null;
+          is_tag: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -712,6 +713,7 @@ export type Database = {
           approved_amount?: number | null;
           approval_date?: string | null;
           stop_cleared_at?: string | null;
+          is_tag?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -731,6 +733,7 @@ export type Database = {
           approved_amount?: number | null;
           approval_date?: string | null;
           stop_cleared_at?: string | null;
+          is_tag?: boolean;
           created_at?: string;
           updated_at?: string;
         };

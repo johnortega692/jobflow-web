@@ -41,6 +41,8 @@ export type CorRow = {
   approvedAmount: number | null;
   approvalDate: string | null;
   stopClearedAt: string | null;
+  /** Work is already done and payment is still pending. */
+  isTag: boolean;
   updatedAt: string;
 };
 
@@ -55,6 +57,7 @@ export type CorDraft = {
   approvedAmount: string;
   approvalDate: string;
   hideStop: boolean;
+  isTag: boolean;
 };
 
 export type CorSaveFields = {
@@ -69,6 +72,7 @@ export type CorSaveFields = {
   approved_amount: number | null;
   approval_date: string | null;
   stop_cleared_at: string | null;
+  is_tag: boolean;
 };
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -93,8 +97,9 @@ export function corSitLabel(sit: CorSit): string {
 }
 
 /** Status word used on the COR log PDF and the office table. */
-export function corLogStatusLabel(row: Pick<CorRow, "outcome">): string {
-  return corSitLabel(corSit(row));
+export function corLogStatusLabel(row: Pick<CorRow, "outcome"> & { isTag?: boolean }): string {
+  const label = corSitLabel(corSit(row));
+  return row.isTag ? `${label} · Tag` : label;
 }
 
 export function corLogHours(value: number | null): string {
@@ -137,6 +142,7 @@ export function draftFromRow(row: CorRow): CorDraft {
     approvedAmount: row.approvedAmount == null ? "" : row.approvedAmount.toFixed(2),
     approvalDate: row.approvalDate ?? "",
     hideStop: Boolean(row.stopClearedAt),
+    isTag: row.isTag,
   };
 }
 
@@ -186,6 +192,7 @@ export function prepareCorSave(draft: CorDraft, existingStopClearedAt: string | 
     amount_requested: requested,
     hours,
     date_sent: sent,
+    is_tag: draft.isTag,
   };
 
   if (draft.sits === "pending") {
