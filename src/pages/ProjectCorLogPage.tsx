@@ -5,8 +5,7 @@ import { resolveDisplayCompanyName } from "../lib/displayCompanyName";
 import {
   COR_SITS,
   corLogHours,
-  corSit,
-  corSitLabel,
+  corLogStatusLabel,
   draftFromRow,
   prepareCorSave,
   type CorDraft,
@@ -308,13 +307,13 @@ export function ProjectCorLogPage() {
                   <td className="cor-log-desc" title={row.description}>
                     {row.description.split("\n")[0] || "—"}
                   </td>
-                  <td>{corSitLabel(corSit(row))}</td>
+                  <td className="cor-log-sit">{corLogStatusLabel(row)}</td>
                   <td className="cor-log-tag" onClick={(event) => event.stopPropagation()}>
                     <input
                       type="checkbox"
                       checked={selectedId === row.id && draft ? draft.isTag : row.isTag}
                       disabled={busy}
-                      aria-label={`Tag ${row.corNumber}. Work is done and payment is pending.`}
+                      aria-label={`Tag ${row.corNumber}. Work is complete. Waiting on payment.`}
                       onChange={(event) => void onToggleTag(row, event.target.checked)}
                     />
                   </td>
@@ -371,7 +370,7 @@ export function ProjectCorLogPage() {
                 checked={draft.isTag}
                 onChange={(event) => setDraft({ ...draft, isTag: event.target.checked })}
               />
-              <span>Tag. The work is done and payment is pending.</span>
+              <span>Tag. Work is complete. Waiting on payment.</span>
             </label>
             <label>
               <span className="label">Where it sits</span>

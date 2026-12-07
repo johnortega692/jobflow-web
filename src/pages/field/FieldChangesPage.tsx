@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { COR_TAG_STATUS } from "../../lib/corLog";
 import { fieldViewRpcAuthArgs, loadFieldViewSession, noteFieldViewSessionFailure } from "../../lib/fieldViewAuth";
 import { supabase } from "../../lib/supabase";
 import { FieldEmptyPanel, FieldLoadingPanel, useFieldDashboard } from "./FieldDashboardLayout";
@@ -14,6 +15,7 @@ type FieldChange = {
   area: string;
   coNumber: string;
   kind: "pending" | "approved" | "rejected";
+  isTag: boolean;
 };
 
 type JobGroup = {
@@ -51,6 +53,7 @@ function mapChange(value: unknown): FieldChange | null {
     area: String(record.area ?? "").trim(),
     coNumber: String(record.co_number ?? "").trim(),
     kind,
+    isTag: record.is_tag === true,
   };
 }
 
@@ -213,8 +216,14 @@ export function FieldChangesPage() {
               <ul className="field-changes-list">
                 {group.changes.map((change) => (
                   <li key={change.id} className={`field-change field-change--${change.kind}`}>
-                    <div className="field-change-kind">
-                      {change.kind === "pending" ? "Pending" : change.kind === "approved" ? "Approved" : "Rejected"}
+                    <div className={`field-change-kind${change.isTag && change.kind === "pending" ? " field-change-kind--tag" : ""}`}>
+                      {change.isTag && change.kind === "pending"
+                        ? COR_TAG_STATUS
+                        : change.kind === "pending"
+                          ? "Pending"
+                          : change.kind === "approved"
+                            ? "Approved"
+                            : "Rejected"}
                     </div>
                     <div className="field-change-title">
                       {change.kind === "approved" && change.coNumber ? change.coNumber : change.corNumber}
@@ -223,7 +232,9 @@ export function FieldChangesPage() {
                     {change.description.includes("\n") ? (
                       <div className="field-change-desc">{change.description.split("\n").slice(1).join("\n").trim()}</div>
                     ) : null}
-                    {change.kind === "pending" ? <div className="field-change-note">Do not start this work.</div> : null}
+                    {change.kind === "pending" && !change.isTag ? (
+                      <div className="field-change-note">Do not start this work.</div>
+                    ) : null}
                     {change.kind === "approved" && !change.coNumber ? (
                       <div className="field-change-note">CO number is not in yet.</div>
                     ) : null}

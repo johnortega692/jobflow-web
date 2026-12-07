@@ -23,11 +23,11 @@ type Col = {
 /** Same columns as the printed CO log. Respond By, Linked CO, Cost, and Profit are omitted. */
 const COLUMNS: Col[] = [
   { label: ["RFC #"], width: 79.4, align: "left" },
-  { label: ["Description"], width: 326.6, align: "left" },
+  { label: ["Description"], width: 256.6, align: "left" },
   { label: ["To Contact"], width: 91.5, align: "center" },
   { label: ["From Contact"], width: 91.4, align: "center" },
   { label: ["RFC", "Date"], width: 46, align: "center" },
-  { label: ["Status"], width: 52, align: "center" },
+  { label: ["Status"], width: 122, align: "center" },
   { label: ["CO Amount"], width: 57, align: "right" },
 ];
 

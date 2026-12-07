@@ -59,6 +59,13 @@
   text-transform: uppercase;
 }
 
+.field-change-kind--tag {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 0.9rem;
+  white-space: pre-line;
+}
+
 .field-change--pending .field-change-kind {
   color: #8a6116;
 }

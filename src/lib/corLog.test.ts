@@ -96,7 +96,8 @@ test("the log PDF status and amount follow the printed log", () => {
   assert.equal(corLogStatusLabel({ outcome: "void" }), "Rejected");
   assert.equal(corLogStatusLabel({ outcome: "approved" }), "Approved");
   assert.equal(corLogStatusLabel({ outcome: "approved_as_noted" }), "Approved");
-  assert.equal(corLogStatusLabel({ outcome: null, isTag: true }), "Pending · Tag");
+  assert.equal(corLogStatusLabel({ outcome: null, isTag: true }), "Work complete.\nWaiting on payment.");
+  assert.equal(corLogStatusLabel({ outcome: "approved", isTag: true }), "Approved");
   assert.equal(corLogMoney(10692), "10,692.00");
   assert.equal(corLogMoney(null), "");
   assert.equal(corLogShortDate("2026-08-03"), "08/03/26");

@@ -73,6 +73,10 @@
   gap: 0.3rem;
 }
 
+.cor-log-sit {
+  white-space: pre-line;
+}
+
 .cor-log-tag {
   width: 3.5rem;
   text-align: center;

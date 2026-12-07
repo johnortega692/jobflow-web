@@ -96,10 +96,14 @@ export function corSitLabel(sit: CorSit): string {
   return COR_SITS.find((item) => item.id === sit)?.label ?? sit;
 }
 
+/** Shown wherever a tagged COR is still waiting on payment. */
+export const COR_TAG_STATUS = "Work complete.\nWaiting on payment.";
+
 /** Status word used on the COR log PDF and the office table. */
 export function corLogStatusLabel(row: Pick<CorRow, "outcome"> & { isTag?: boolean }): string {
-  const label = corSitLabel(corSit(row));
-  return row.isTag ? `${label} · Tag` : label;
+  const sit = corSit(row);
+  if (row.isTag && sit === "pending") return COR_TAG_STATUS;
+  return corSitLabel(sit);
 }
 
 export function corLogHours(value: number | null): string {
