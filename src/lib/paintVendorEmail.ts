@@ -696,6 +696,21 @@ export function buildGmailComposeUrl(
 }
 
 /**
+ * Open one tab. Passing `noopener` in the feature string makes Chrome return null
+ * even when the tab opened, which used to fire the mail fallback and a second mail link.
+ */
+function openBrowserTab(url: string): boolean {
+  const popup = window.open(url, "_blank");
+  if (!popup) return false;
+  try {
+    popup.opener = null;
+  } catch {
+    /* The new tab can refuse the assignment once it leaves this page. */
+  }
+  return true;
+}
+
+/**
  * Open Gmail compose in a new tab (reliable in Chrome on work PCs).
  * Falls back to mailto if the pop-up is blocked.
  */
@@ -719,8 +734,7 @@ export function openEmailCompose(
     warning = "Message body was shortened to fit Gmail.";
   }
 
-  const popup = window.open(gmailUrl, "_blank", "noopener,noreferrer");
-  if (popup) {
+  if (openBrowserTab(gmailUrl)) {
     return { ok: true, warning };
   }
 
@@ -796,8 +810,7 @@ export function openMailtoUrl(mailtoUrl: string): OpenMailtoResult {
       "This message is long — Gmail may open with a shorter body. If compose looks empty, use Copy HTML.";
   }
 
-  const popup = window.open(mailtoUrl, "_blank", "noopener,noreferrer");
-  if (popup) {
+  if (openBrowserTab(mailtoUrl)) {
     return { ok: true, warning };
   }
 
