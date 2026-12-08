@@ -25513,6 +25513,20 @@ td.billing-manpower-week-col--beyond-contract,
   border-bottom: 1px solid var(--border);
 }
 
+.material-prices-invoice-table tbody tr:not(.material-prices-invoice-break) {
+  cursor: pointer;
+}
+
+.material-prices-invoice-table tbody tr:not(.material-prices-invoice-break):hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.material-prices-invoice-table tbody tr.is-picked,
+.material-prices-invoice-table tbody tr.is-picked:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .material-prices-invoice-table th {
   position: static;
 }

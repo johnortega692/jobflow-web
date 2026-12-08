@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   addMaterialPriceItem,
@@ -130,6 +130,13 @@ function InvoiceVendorOptions({ choices }: { choices: InvoiceReaderChoice[] }) {
   );
 }
 
+function pickInvoiceLineClick(current: string | null, key: string, event: ReactMouseEvent<HTMLTableRowElement>): string | null {
+  const target = event.target;
+  const onControl = target instanceof Element && Boolean(target.closest("button, a, input, select, textarea, label"));
+  if (current === key && !onControl) return null;
+  return key;
+}
+
 function InvoiceCopyButton({ label, title, onCopy }: { label: string; title: string; onCopy: () => void }) {
   return (
     <button type="button" className="material-prices-copy" aria-label={label} title={title} onClick={onCopy}>
@@ -143,10 +150,14 @@ function InvoiceCopyButton({ label, title, onCopy }: { label: string; title: str
 
 function OtherInvoiceBill({
   file,
+  pickedKey,
+  onPick,
   onCopy,
   onCopyFoundation,
 }: {
   file: ParsedInvoiceFile;
+  pickedKey: string | null;
+  onPick: (key: string | null) => void;
   onCopy: (text: string, label: string) => void;
   onCopyFoundation: (entry: ParsedInvoice) => void;
 }) {
@@ -208,8 +219,14 @@ function OtherInvoiceBill({
                   const code = line.productId.trim();
                   const qty = invoiceQtyText(line.qty);
                   const price = line.netPrice.toFixed(2);
+                  const key = `${entry.invoiceNo}-${entry.firstPage}-${index}`;
                   return (
-                    <tr key={`${entry.invoiceNo}-${index}`}>
+                    <tr
+                      key={key}
+                      className={pickedKey === key ? "is-picked" : undefined}
+                      aria-selected={pickedKey === key}
+                      onClick={(event) => onPick(pickInvoiceLineClick(pickedKey, key, event))}
+                    >
                       <td className="material-prices-invoice-line">
                         <div className="material-prices-copy-line">
                           <div className="material-prices-name">{line.description}</div>
@@ -403,6 +420,7 @@ export function MaterialPricesSettingsSection({
   const [linkedSaving, setLinkedSaving] = useState(false);
   const [priceSavingKey, setPriceSavingKey] = useState<string | null>(null);
   const [actionMenu, setActionMenu] = useState<{ key: string; top: number; right: number } | null>(null);
+  const [pickedInvoiceLine, setPickedInvoiceLine] = useState<string | null>(null);
   const actionMenuRef = useRef<HTMLDivElement>(null);
   const ready = !loading && !readOnly;
   const tracked = useMemo(() => ({ drafts, taxPercent }), [drafts, taxPercent]);
@@ -1059,6 +1077,7 @@ export function MaterialPricesSettingsSection({
     setSectionOverride({});
     setSheenChoice({});
     setGallonLines({});
+    setPickedInvoiceLine(null);
   }
 
   function acceptInvoiceFile(file: File | null | undefined, fromDriveId: string | null = null) {
@@ -1119,6 +1138,7 @@ export function MaterialPricesSettingsSection({
       setSheenChoice({});
       setGallonLines({});
       setLinkQuery(null);
+      setPickedInvoiceLine(null);
       const lineCount = parsed.invoices.reduce((sum, entry) => sum + entry.lines.length, 0);
       const invoiceCount = parsed.invoices.length;
       setStatus(`${parsed.vendorName}: ${invoiceCount} ${invoiceCount === 1 ? "invoice" : "invoices"}, ${lineCount} priced ${lineCount === 1 ? "line" : "lines"}.`);
@@ -1602,6 +1622,8 @@ export function MaterialPricesSettingsSection({
       {invoice && otherBill ? (
         <OtherInvoiceBill
           file={invoice}
+          pickedKey={pickedInvoiceLine}
+          onPick={setPickedInvoiceLine}
           onCopy={(text, label) => void copyText(text, label)}
           onCopyFoundation={(entry) => void copyFoundation(entry)}
         />
@@ -1680,7 +1702,12 @@ export function MaterialPricesSettingsSection({
                   const comparePrice = invoiceComparePrice(row.line, perGallon);
                   const linked = Boolean(forcedMatch[key]);
                   return (
-                    <tr key={key}>
+                    <tr
+                      key={key}
+                      className={pickedInvoiceLine === key ? "is-picked" : undefined}
+                      aria-selected={pickedInvoiceLine === key}
+                      onClick={(event) => setPickedInvoiceLine((current) => pickInvoiceLineClick(current, key, event))}
+                    >
                       <td className="material-prices-invoice-line">
                         <div className="material-prices-copy-line">
                           <div className="material-prices-name">{row.line.description}</div>
