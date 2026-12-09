@@ -19010,10 +19010,26 @@ button.job-info-gc-save:disabled {
 }
 
 .transmittal-enc-desc {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   min-width: 0;
-  font-size: 0.88rem;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.transmittal-enc-desc-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  margin-top: 0;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.35rem;
+}
+
+.transmittal-enc-digital {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 

@@ -142,6 +142,7 @@ export function TransmittalPage() {
   const [encDragFrom, setEncDragFrom] = useState<number | null>(null);
   const [encDragOver, setEncDragOver] = useState<number | null>(null);
   const [customLineOpen, setCustomLineOpen] = useState(false);
+  const [editingEnclosureId, setEditingEnclosureId] = useState<string | null>(null);
   const [sentHistoryOpen, setSentHistoryOpen] = useState(false);
   const [sheetPicker, setSheetPicker] = useState<"paint" | "wallcovering" | "frp" | null>(null);
   const [emailRelayOpen, setEmailRelayOpen] = useState(false);
@@ -310,6 +311,16 @@ export function TransmittalPage() {
       ...d,
       enclosures: patchEnclosureList(d.enclosures, index, rowPatch),
     }));
+  }
+
+  function finishEnclosureEdit(rowId: string) {
+    setEditingEnclosureId((current) => (current === rowId ? null : current));
+    setDraft((d) => {
+      const row = d.enclosures.find((entry) => entry.id === rowId);
+      if (!row || row.description.trim()) return d;
+      const rest = d.enclosures.filter((entry) => entry.id !== rowId);
+      return { ...d, enclosures: rest.length ? rest : [emptyEnclosure()] };
+    });
   }
 
   function selectSentMode(mode: "enclosed" | "separate") {
@@ -1095,7 +1106,7 @@ export function TransmittalPage() {
           </div>
         </div>
         <p className="muted small">
-          Add item stays on this transmittal only. Add the row on the Log tab, leave it Ready, then use From log. Downloading the transmittal marks it Submitted.
+          Add item stays on this transmittal only. Edit the description, copies, or For on the row after it is added. Add the row on the Log tab, leave it Ready, then use From log. Downloading the transmittal marks it Submitted.
         </p>
 
         {queue.length > 0 && (
@@ -1181,7 +1192,7 @@ export function TransmittalPage() {
           </div>
           <div className="transmittal-enc-list">
             {draft.enclosures.map((row, index) =>
-              row.description.trim() ? (
+              row.description.trim() || editingEnclosureId === row.id ? (
               <TransmittalEnclosureRow
                 key={row.id}
                 row={row}
@@ -1190,6 +1201,8 @@ export function TransmittalPage() {
                 dragging={encDragFrom === index}
                 dragOver={encDragOver === index && encDragFrom !== index}
                 onChange={(p) => patchEnclosure(index, p)}
+                onDescriptionFocus={() => setEditingEnclosureId(row.id)}
+                onDescriptionBlur={() => finishEnclosureEdit(row.id)}
                 onDragStart={() => setEncDragFrom(index)}
                 onDragOver={(e) => {
                   e.preventDefault();

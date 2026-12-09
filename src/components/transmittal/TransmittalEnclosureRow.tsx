@@ -1,5 +1,4 @@
 import type { DragEvent } from "react";
-import { enclosureOutputDescription } from "../../lib/transmittalHelpers";
 import type { TransmittalEnclosure } from "../../types/tradeDocuments";
 
 type Props = {
@@ -10,6 +9,8 @@ type Props = {
   dragOver: boolean;
   onChange: (patch: Partial<TransmittalEnclosure>) => void;
   onRemove: () => void;
+  onDescriptionFocus?: () => void;
+  onDescriptionBlur?: () => void;
   onDragStart: () => void;
   onDragOver: (e: DragEvent) => void;
   onDragLeave: () => void;
@@ -24,14 +25,14 @@ export function TransmittalEnclosureRow({
   dragOver,
   onChange,
   onRemove,
+  onDescriptionFocus,
+  onDescriptionBlur,
   onDragStart,
   onDragOver,
   onDragLeave,
   onDrop,
   onDragEnd,
 }: Props) {
-  const displayDesc = enclosureOutputDescription(row);
-
   return (
     <div
       className={`transmittal-enc-row${showForColumn ? " transmittal-enc-row--for" : ""}${dragging ? " transmittal-enc-row--dragging" : ""}${dragOver ? " transmittal-enc-row--dragover" : ""}${row.included ? "" : " transmittal-enc-row--excluded"}`}
@@ -65,9 +66,18 @@ export function TransmittalEnclosureRow({
           aria-label="Include on transmittal"
         />
       </label>
-      <span className="transmittal-enc-desc" title={displayDesc}>
-        {displayDesc || "Untitled enclosure"}
-      </span>
+      <div className="transmittal-enc-desc">
+        <input
+          className="transmittal-enc-desc-input"
+          value={row.description}
+          onChange={(e) => onChange({ description: e.target.value })}
+          onFocus={onDescriptionFocus}
+          onBlur={onDescriptionBlur}
+          aria-label="Description"
+          placeholder="Description"
+        />
+        {row.digital_copy ? <span className="transmittal-enc-digital">Digital copy</span> : null}
+      </div>
       <button
         type="button"
         className={`transmittal-dc-btn${row.digital_copy ? " active" : ""}`}

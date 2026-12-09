@@ -362,7 +362,13 @@ export function patchEnclosureList(
   index: number,
   patch: Partial<TransmittalEnclosure>,
 ): TransmittalEnclosure[] {
-  return enclosures.map((row, i) => (i === index ? normalizeEnclosure({ ...row, ...patch }) : row));
+  return enclosures.map((row, i) => {
+    if (i !== index) return row;
+    const next = normalizeEnclosure({ ...row, ...patch });
+    // Keep the typed description, including a trailing space, until save trims it.
+    if (!Object.prototype.hasOwnProperty.call(patch, "description")) return next;
+    return { ...next, description: patch.description ?? "" };
+  });
 }
 
 export function includedLogRowIds(transmittal: TransmittalData): string[] {
