@@ -19356,7 +19356,7 @@ input.readonly {
 .paint-catalog-product-row,
 .paint-catalog-sheen-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1.6fr) 64px;
+  grid-template-columns: minmax(0, 1.9fr) minmax(9rem, 1.15fr) minmax(9rem, 1.15fr) 64px;
   column-gap: 0.5rem;
   align-items: center;
   width: 100%;
@@ -19416,10 +19416,26 @@ input.readonly {
 }
 
 .paint-catalog-product-title {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.paint-catalog-name-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(28rem, 70vw);
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
 }
 
 .paint-catalog-mfr {

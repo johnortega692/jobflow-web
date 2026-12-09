@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { CompletedProjectsSettingsSection } from "../components/settings/CompletedProjectsSettingsSection";
 import { StorageSettingsSection } from "../components/settings/StorageSettingsSection";
 import { BudgetCatalogSettingsSection } from "../components/settings/BudgetCatalogSettingsSection";
@@ -287,12 +287,6 @@ export function SettingsPage() {
     setNavOpen(false);
   }
 
-  function onBackClick(e: MouseEvent<HTMLAnchorElement>) {
-    if (!isActiveTabDirty()) return;
-    e.preventDefault();
-    setPendingLeave({ kind: "route", to: "/projects" });
-  }
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setMessage(null);
@@ -368,17 +362,12 @@ export function SettingsPage() {
       <div className="page-header settings-page-header">
         <div>
           <h1>Settings</h1>
-          <p className="muted">
-            Account defaults for letterhead, contacts, integrations, and paint workflows. Each section
-            saves independently.
-            {!roleLoading && !isAdmin && (
-              <>
-                {" "}
-                Company sections you can open are listed in the sidebar. You can edit your profile;
-                shared company sections are view-only unless you are an admin.
-              </>
-            )}
-          </p>
+          {!roleLoading && !isAdmin && (
+            <p className="muted">
+              Company sections you can open are listed in the sidebar. You can edit your profile;
+              shared company sections are view-only unless you are an admin.
+            </p>
+          )}
         </div>
         <div className="settings-page-header-actions">
           <button
@@ -390,9 +379,6 @@ export function SettingsPage() {
           >
             Sections
           </button>
-          <Link to="/projects" className="btn btn-secondary" onClick={onBackClick}>
-            Back to projects
-          </Link>
         </div>
       </div>
 
@@ -838,8 +824,7 @@ export function SettingsPage() {
         aria-hidden={activeTab !== "vendors"}
       >
         <VendorArchitectSettingsSection
-          readOnly={sharedSettingsReadOnly}
-          onDirtyChange={sharedSettingsReadOnly ? undefined : onVendorsDirty}
+          onDirtyChange={onVendorsDirty}
           onBindActions={(actions) => bindSectionActions("vendors", actions)}
         />
       </div>
@@ -902,8 +887,7 @@ export function SettingsPage() {
         aria-hidden={activeTab !== "paint-catalog"}
       >
         <PaintCatalogSettingsSection
-          readOnly={sharedSettingsReadOnly}
-          onDirtyChange={sharedSettingsReadOnly ? undefined : onPaintCatalogDirty}
+          onDirtyChange={onPaintCatalogDirty}
           onBindActions={(actions) => bindSectionActions("paint-catalog", actions)}
         />
       </div>

@@ -7,12 +7,12 @@ export const SETTINGS_TABS = [
   { id: "users", label: "User approvals", adminOnly: true as const },
   { id: "completed-projects", label: "Completed projects", adminOnly: true as const },
   { id: "project-staff", label: "Project staff", adminOnly: true as const },
-  { id: "vendors", label: "Vendors, architects & GCs" },
+  { id: "vendors", label: "Vendors, architects & GCs", menuGroup: "user" as const },
   { id: "google", label: "Mailing Settings", adminOnly: true as const },
   { id: "budget", label: "Budget", adminOnly: true as const },
   { id: "material-prices", label: "Material prices", adminOnly: true as const },
   { id: "read-invoices", label: "Read invoices", adminOnly: true as const },
-  { id: "paint-catalog", label: "Paint products & sheens" },
+  { id: "paint-catalog", label: "Paint products & sheens", menuGroup: "user" as const },
   { id: "spec-sections", label: "Spec sections" },
   { id: "aha-library", label: "AHA library" },
   { id: "transmittal-categories", label: "Transmittal categories" },
@@ -27,12 +27,26 @@ export type SettingsTabId = SettingsTab["id"];
 export type SettingsMenuGroup = "user" | "admin";
 export type GrantableSettingsTabId = Exclude<
   SettingsTabId,
-  "profile" | "users" | "storage" | "completed-projects" | "project-staff" | "google" | "budget" | "material-prices" | "read-invoices"
+  | "profile"
+  | "users"
+  | "storage"
+  | "paint-catalog"
+  | "vendors"
+  | "completed-projects"
+  | "project-staff"
+  | "google"
+  | "budget"
+  | "material-prices"
+  | "read-invoices"
 >;
 
 export const GRANTABLE_SETTINGS_TABS = SETTINGS_TABS.filter(
   (tab): tab is Extract<SettingsTab, { id: GrantableSettingsTabId }> =>
-    !("adminOnly" in tab && tab.adminOnly) && tab.id !== "profile" && tab.id !== "storage",
+    !("adminOnly" in tab && tab.adminOnly) &&
+    tab.id !== "profile" &&
+    tab.id !== "storage" &&
+    tab.id !== "paint-catalog" &&
+    tab.id !== "vendors",
 );
 
 const GRANTABLE_ID_SET = new Set<string>(GRANTABLE_SETTINGS_TABS.map((tab) => tab.id));
@@ -72,7 +86,7 @@ export function isSettingsTabVisible(
 ): boolean {
   if (isAdmin) return true;
   if ("adminOnly" in tab && tab.adminOnly) return false;
-  if (tab.id === "profile" || tab.id === "storage") return true;
+  if (tab.id === "profile" || tab.id === "storage" || tab.id === "paint-catalog" || tab.id === "vendors") return true;
   const granted = grantedTabs ?? defaultGrantableSettingsTabIds();
   return granted.includes(tab.id);
 }

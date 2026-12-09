@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
-import { loadRawUserSettings, patchOrgSettings } from "./budgetLibrary";
+import { loadRawUserSettings } from "./budgetLibrary";
+import { supabase } from "./supabase.js";
 import {
   defaultContactDirectory,
   emptyArchitectEntry,
@@ -327,22 +328,29 @@ export async function loadContactDirectory(userId: string): Promise<ContactDirec
 }
 
 export async function saveContactDirectory(
-  userId: string,
+  _userId: string,
   data: ContactDirectorySettings,
 ): Promise<string | null> {
-  return patchOrgSettings(userId, {
-    [VENDORS_KEY]: dedupeMaterialVendors(
-      data.material_vendors.filter((v) => v.name.trim() || v.email.trim() || v.products.trim()),
+  const material_vendors = dedupeMaterialVendors(
+    data.material_vendors.filter((v) => v.name.trim() || v.email.trim() || v.products.trim()),
+  );
+  const architects = dedupeArchitects(
+    data.architects.filter((a) => a.company.trim() || a.address.trim()),
+  );
+  const general_contractors = dedupeGeneralContractors(
+    data.general_contractors.filter(
+      (g) => g.name.trim() || g.address.trim() || g.office_phone.trim(),
     ),
-    [ARCHITECTS_KEY]: dedupeArchitects(
-      data.architects.filter((a) => a.company.trim() || a.address.trim()),
-    ),
-    [GCS_KEY]: dedupeGeneralContractors(
-      data.general_contractors.filter(
-        (g) => g.name.trim() || g.address.trim() || g.office_phone.trim(),
-      ),
-    ),
-  });
+  );
+  const { error } = await supabase.rpc(
+    "save_contact_directory" as never,
+    {
+      p_material_vendors: material_vendors,
+      p_architects: architects,
+      p_general_contractors: general_contractors,
+    } as never,
+  );
+  return error?.message ?? null;
 }
 
 export { emptyMaterialVendor, emptyArchitectEntry, emptyGcEntry };

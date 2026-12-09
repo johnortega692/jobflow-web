@@ -1,4 +1,5 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import {
   loadPaintCatalogSettingsDraft,
@@ -272,6 +273,8 @@ export function PaintCatalogSettingsSection({
   const [vendorFilter, setVendorFilter] = useState("");
   const [missingOnly, setMissingOnly] = useState(false);
   const [openProductKeys, setOpenProductKeys] = useState<string[]>([]);
+  const [nameTip, setNameTip] = useState<{ name: string; left: number; top: number } | null>(null);
+  const nameTipRef = useRef<HTMLSpanElement>(null);
   const trackData = useMemo<TrackData>(() => ({ hiddenProducts }), [hiddenProducts]);
   const ready = !loading && Boolean(user?.id);
   const { markSaved, readBaseline, getIsDirty } = useSettingsDirtyTracker(
@@ -408,6 +411,26 @@ export function PaintCatalogSettingsSection({
     return [{ product, index }];
   });
 
+  function showProductName(current: HTMLDivElement, name: string) {
+    const title = current.querySelector(".paint-catalog-product-title");
+    const rect = (title instanceof HTMLElement ? title : current).getBoundingClientRect();
+    setNameTip({ name, left: Math.max(8, rect.left), top: Math.max(8, rect.top - 36) });
+  }
+
+  useEffect(() => {
+    const el = nameTipRef.current;
+    if (!el || typeof el.showPopover !== "function") return;
+    try {
+      if (nameTip) {
+        if (!el.matches(":popover-open")) el.showPopover();
+      } else if (el.matches(":popover-open")) {
+        el.hidePopover();
+      }
+    } catch {
+      // The label stays in the page when the browser has no popover support.
+    }
+  }, [nameTip]);
+
   return (
     <form className="stack paint-catalog-settings" onSubmit={(e) => void onSave(e)}>
       {readOnly && <SharedSettingsNotice />}
@@ -415,21 +438,12 @@ export function PaintCatalogSettingsSection({
         <div className={`banner ${error ? "banner-error" : "banner-ok"}`}>{error ?? message}</div>
       )}
 
-      <section className="stack">
-        <p className="muted small">
-          <strong>Managed in Field Tools.</strong> Paint submittals and brush-out requests use this
-          catalog. Add or edit products and sheens in Field Tools admin → Catalog (Paint products and
-          Sheens), then refresh here. Each sheen gets its own product data and SDS. A product can also
-          keep one SDS that covers every sheen. Vista and Behr are not in use, and their sheen lists
-          are not current.
-        </p>
-        {!fromFieldTools && (
-          <div className="banner banner-info">
-            Could not load the Field Tools catalog, so built-in defaults are shown until it is
-            available.
-          </div>
-        )}
-      </section>
+      {!fromFieldTools && (
+        <div className="banner banner-info">
+          Could not load the Field Tools catalog, so built-in defaults are shown until it is
+          available.
+        </div>
+      )}
 
       <div className="contact-directory-folders-wrap">
         <div className="contact-directory-folders" role="tablist" aria-label="Paint catalog">
@@ -465,13 +479,6 @@ export function PaintCatalogSettingsSection({
         >
           {tab === "products" && (
             <section className="stack">
-              <p className="muted small">
-                Hide products you do not want in the finish Product list. A hidden primer still
-                shows under Primer when a finish is paired to it. Hidden items still appear in Field
-                Tools orders.
-                {fromFieldTools ? " Manufacturer codes match color lookup (PPG, SW, BM, etc.)." : ""}
-                {hiddenCount ? ` ${hiddenCount} hidden from submittals.` : ""}
-              </p>
               <div className="paint-catalog-products">
                 <div className="paint-catalog-products-toolbar">
                   <input
@@ -507,6 +514,7 @@ export function PaintCatalogSettingsSection({
                   </label>
                   <span className="paint-catalog-products-count">
                     {shownProducts.length} of {products.length} products shown
+                    {hiddenCount ? ` · ${hiddenCount} hidden` : ""}
                   </span>
                 </div>
                 {!products.length ? (
@@ -534,6 +542,13 @@ export function PaintCatalogSettingsSection({
                             role="button"
                             tabIndex={0}
                             aria-expanded={open}
+                            onMouseEnter={(event) => showProductName(event.currentTarget, p.product)}
+                            onMouseLeave={(event) => {
+                              if (event.currentTarget === document.activeElement) return;
+                              setNameTip(null);
+                            }}
+                            onFocus={(event) => showProductName(event.currentTarget, p.product)}
+                            onBlur={() => setNameTip(null)}
                             onClick={() =>
                               setOpenProductKeys((keys) =>
                                 keys.includes(rowKey) ? keys.filter((key) => key !== rowKey) : [...keys, rowKey],
@@ -674,6 +689,36 @@ export function PaintCatalogSettingsSection({
           {refreshing ? "Refreshing…" : "Refresh from Field Tools"}
         </button>
       </div>
+      {createPortal(
+        <span
+          ref={nameTipRef}
+          className="paint-catalog-name-tip"
+          role="tooltip"
+          popover="manual"
+          style={{
+            position: "fixed",
+            zIndex: 10000,
+            inset: "auto",
+            margin: 0,
+            left: nameTip?.left ?? -9999,
+            top: nameTip?.top ?? -9999,
+            maxWidth: "28rem",
+            padding: "6px 10px",
+            border: "1px solid #8eb4ff",
+            borderRadius: 6,
+            background: "#121826",
+            color: "#ffffff",
+            fontSize: 13,
+            lineHeight: 1.35,
+            boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {nameTip?.name ?? ""}
+        </span>,
+        document.body,
+      )}
     </form>
   );
 }

@@ -1,7 +1,7 @@
 /** Paint product / sheen / color catalogs. Products and sheens come from Field Tools. */
 
 import { PAINT_PRIMER_OVERRIDE_NONE } from "../types/tradeDocuments.js";
-import { loadRawUserSettings, patchOrgSettings } from "./budgetLibrary.js";
+import { loadRawUserSettings } from "./budgetLibrary.js";
 import { supabase } from "./supabase.js";
 
 export type PaintProduct = {
@@ -282,8 +282,11 @@ export async function saveHiddenPaintProductNames(
   names: string[],
 ): Promise<string | null> {
   const next = normalizeHiddenPaintProductNames(names);
-  const err = await patchOrgSettings(userId, { [PAINT_SUBMITTAL_HIDDEN_PRODUCTS_KEY]: next });
-  if (err) return err;
+  const { error } = await supabase.rpc(
+    "save_paint_submittal_hidden_products" as never,
+    { p_names: next } as never,
+  );
+  if (error) return error.message;
   hiddenPaintProductsCache = { userId, names: next };
   return null;
 }
