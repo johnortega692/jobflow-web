@@ -16,8 +16,9 @@ import {
   type WeeklyPrintGrid,
 } from "./weeklyHoursPrint.ts";
 
-const PAGE_W = 792;
-const PAGE_H = 612;
+/** 17 in × 11 in, landscape. PDF units are 72 points per inch. */
+const PAGE_W = 17 * 72;
+const PAGE_H = 11 * 72;
 const MARGIN_X = 32;
 const MARGIN_TOP = 20;
 const MARGIN_BOTTOM = 22;

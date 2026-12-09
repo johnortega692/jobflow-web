@@ -109,7 +109,8 @@ test("the pdf prints week totals on one page and days across pages", async () =>
   const weekDoc = await PDFDocument.load(weekBytes);
   assert.equal(weekDoc.getPageCount(), 1);
   const weekPage = weekDoc.getPage(0);
-  assert.ok(weekPage.getWidth() > weekPage.getHeight());
+  assert.equal(weekPage.getWidth(), 17 * 72);
+  assert.equal(weekPage.getHeight(), 11 * 72);
 
   const manyWeeks = Array.from({ length: 8 }, (_, index) => {
     const date = new Date(2026, 10, 30 + index * 7);
