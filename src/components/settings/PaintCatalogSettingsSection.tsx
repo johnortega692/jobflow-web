@@ -329,6 +329,20 @@ export function PaintCatalogSettingsSection({
     });
   }, [ready, onBindActions, persist, readBaseline, getIsDirty, readOnly]);
 
+  useEffect(() => {
+    const el = nameTipRef.current;
+    if (!el || typeof el.showPopover !== "function") return;
+    try {
+      if (nameTip) {
+        if (!el.matches(":popover-open")) el.showPopover();
+      } else if (el.matches(":popover-open")) {
+        el.hidePopover();
+      }
+    } catch {
+      // The label stays in the page when the browser has no popover support.
+    }
+  }, [nameTip]);
+
   async function onSave(e: FormEvent) {
     e.preventDefault();
     await persist();
@@ -417,20 +431,6 @@ export function PaintCatalogSettingsSection({
     const rect = (title instanceof HTMLElement ? title : current).getBoundingClientRect();
     setNameTip({ name, left: Math.max(8, rect.left), top: Math.max(8, rect.top - 36) });
   }
-
-  useEffect(() => {
-    const el = nameTipRef.current;
-    if (!el || typeof el.showPopover !== "function") return;
-    try {
-      if (nameTip) {
-        if (!el.matches(":popover-open")) el.showPopover();
-      } else if (el.matches(":popover-open")) {
-        el.hidePopover();
-      }
-    } catch {
-      // The label stays in the page when the browser has no popover support.
-    }
-  }, [nameTip]);
 
   return (
     <form className="stack paint-catalog-settings" onSubmit={(e) => void onSave(e)}>
