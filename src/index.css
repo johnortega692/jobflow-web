@@ -19372,7 +19372,7 @@ input.readonly {
 .paint-catalog-product-row,
 .paint-catalog-sheen-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(9rem, 1.15fr) minmax(9rem, 1.15fr) 64px;
+  grid-template-columns: minmax(0, 1.7fr) 4.75rem minmax(8.5rem, 1fr) minmax(8.5rem, 1fr) 64px;
   column-gap: 0.5rem;
   align-items: center;
   width: 100%;
@@ -19463,6 +19463,13 @@ input.readonly {
   font-weight: 650;
   letter-spacing: 0.02em;
   line-height: 1.5;
+}
+
+.paint-catalog-voc {
+  width: 100%;
+  margin: 0;
+  padding: 0.25rem 0.35rem;
+  font-size: 0.82rem;
 }
 
 .paint-catalog-coverage {

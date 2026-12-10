@@ -6,6 +6,7 @@ import {
   paintProductIsHidden,
   paintProductSelectLabel,
   saveHiddenPaintProductNames,
+  savePaintProductVoc,
   type PaintProduct,
 } from "../../lib/paintCatalog";
 import { paintManufacturerFullName } from "../../lib/paintManufacturerName";
@@ -523,6 +524,7 @@ export function PaintCatalogSettingsSection({
                   <div className="paint-catalog-products-grid">
                     <div className="paint-catalog-products-head" role="row">
                       <span>Product</span>
+                      <span title="VOC in grams per liter">VOC</span>
                       <span>Product data</span>
                       <span>SDS</span>
                       <span className="paint-catalog-hide-cell">Hide</span>
@@ -567,6 +569,31 @@ export function PaintCatalogSettingsSection({
                               <span className="paint-catalog-product-title">{p.product}</span>
                               {p.manufacturer ? <span className="paint-catalog-mfr">{p.manufacturer}</span> : null}
                             </span>
+                            <input
+                              className="paint-catalog-voc"
+                              value={p.voc ?? ""}
+                              placeholder="g/L"
+                              aria-label={`VOC for ${p.product}`}
+                              title={p.id ? "VOC in g/L. This saves on the paint product." : "This product is not in Field Tools."}
+                              disabled={!p.id}
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                const voc = e.target.value;
+                                setProducts((list) =>
+                                  list.map((product) =>
+                                    product.id && product.id === p.id ? { ...product, voc } : product,
+                                  ),
+                                );
+                              }}
+                              onBlur={(e) => {
+                                if (!p.id) return;
+                                void savePaintProductVoc(p.id, e.target.value).then((err) => {
+                                  if (err) setError(err);
+                                });
+                              }}
+                            />
                             <span className={`paint-catalog-coverage${coverage.dataHave < coverage.dataTotal ? " is-short" : ""}`}>
                               Data {coverage.dataHave}/{coverage.dataTotal}
                             </span>
@@ -598,6 +625,7 @@ export function PaintCatalogSettingsSection({
                                   className="paint-catalog-sheen-row"
                                 >
                                   <span className="paint-catalog-sheen-label">{sheenSlotLabel(slot.sheen)}</span>
+                                  <span />
                                   {slot.productData ? (
                                     <ProductSheetCell
                                       product={p}

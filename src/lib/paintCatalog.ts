@@ -291,6 +291,27 @@ export async function saveHiddenPaintProductNames(
   return null;
 }
 
+/** VOC in g/L for one Field Tools paint product. Blank clears it. */
+export async function savePaintProductVoc(productId: string, voc: string): Promise<string | null> {
+  const id = productId.trim();
+  if (!id) return "This product is not in Field Tools.";
+  const next = voc.trim();
+  const { error } = await supabase.rpc(
+    "save_paint_product_voc" as never,
+    { p_id: id, p_voc: next } as never,
+  );
+  if (error) return error.message;
+  if (fieldToolsCatalogCache) {
+    fieldToolsCatalogCache = {
+      ...fieldToolsCatalogCache,
+      products: fieldToolsCatalogCache.products.map((product) =>
+        product.id === id ? { ...product, voc: next } : product,
+      ),
+    };
+  }
+  return null;
+}
+
 export type PaintCatalogSettingsDraft = {
   products: PaintProduct[];
   sheens: string[];
