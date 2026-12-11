@@ -124,6 +124,141 @@ export function crewWhatIf(input: {
   };
 }
 
+export type CrewSpan = "job" | "weeks" | "days";
+
+export type SpanWeek = {
+  hours: number;
+  cost: number;
+  /** Multiply this week's plan cells by this. 1 when the week is unchanged or empty. */
+  scale: number;
+};
+
+export type CrewSpanWhatIf = CrewWhatIf & {
+  weeks: SpanWeek[];
+};
+
+/**
+ * The what-if crew covers the whole job, the first N planned weeks, or the first N days.
+ * Weeks and days outside that window stay on the plan crew.
+ */
+export function crewSpanWhatIf(input: {
+  weekHours: number[];
+  planRate: number;
+  journeymen: number;
+  apprentices: number;
+  apprenticeRate: number;
+  planJourneymen?: number;
+  span: CrewSpan;
+  amount: number;
+}): CrewSpanWhatIf | null {
+  const journeymen = Math.max(0, Math.round(nonNegative(input.journeymen)));
+  const apprentices = Math.max(0, Math.round(nonNegative(input.apprentices)));
+  const heads = journeymen + apprentices;
+  if (heads === 0) return null;
+  const planRate = nonNegative(input.planRate);
+  const apprenticeRate = nonNegative(input.apprenticeRate);
+  const planJourneymen = Math.max(0, Math.round(nonNegative(input.planJourneymen ?? PLAN_JOURNEYMEN)));
+  const weekHours = input.weekHours.map((hours) => nonNegative(hours));
+  const planHours = weekHours.reduce((sum, hours) => sum + hours, 0);
+  const amount = nonNegative(input.amount);
+
+  if (input.span === "job") {
+    const result = crewWhatIf({
+      planHours,
+      planRate,
+      journeymen,
+      apprentices,
+      apprenticeRate,
+      days: amount,
+      planJourneymen,
+    });
+    if (!result) return null;
+    const scale = planHours > 0 ? result.hours / planHours : 0;
+    return {
+      ...result,
+      weeks: weekHours.map((hours) => ({
+        hours: hours > 0 ? hours * scale : 0,
+        cost: hours > 0 ? hours * scale * result.laborRate : 0,
+        scale: hours > 0 ? scale : 1,
+      })),
+    };
+  }
+
+  const dailyLabor = 8 * (journeymen * planRate + apprentices * apprenticeRate);
+  const planDailyCost = planJourneymen * 8 * planRate;
+  const weeks: SpanWeek[] = weekHours.map(() => ({ hours: 0, cost: 0, scale: 1 }));
+
+  if (input.span === "weeks") {
+    let covered = 0;
+    const cover = Math.floor(amount);
+    weekHours.forEach((hours, index) => {
+      if (!(hours > 0)) return;
+      const useCrew = covered < cover;
+      covered += 1;
+      if (!useCrew || planJourneymen === 0) {
+        weeks[index] = { hours, cost: hours * planRate, scale: 1 };
+        return;
+      }
+      const nextHours = (hours * heads) / planJourneymen;
+      weeks[index] = {
+        hours: nextHours,
+        cost: (hours / (planJourneymen * 8)) * dailyLabor,
+        scale: nextHours / hours,
+      };
+    });
+  } else {
+    let remaining = amount;
+    weekHours.forEach((hours, index) => {
+      if (planJourneymen === 0) {
+        weeks[index] = { hours, cost: hours * planRate, scale: 1 };
+        return;
+      }
+      const weekDays = hours > 0 ? hours / (planJourneymen * 8) : 0;
+      const take = Math.min(remaining, weekDays);
+      remaining -= take;
+      const unchanged = weekDays - take;
+      const nextHours = take * heads * 8 + unchanged * planJourneymen * 8;
+      weeks[index] = {
+        hours: nextHours,
+        cost: take * dailyLabor + unchanged * planDailyCost,
+        scale: hours > 0 ? nextHours / hours : 1,
+      };
+    });
+    if (remaining > 0.0001 && planJourneymen > 0) {
+      let index = weekHours.length - 1;
+      while (index >= 0 && !(weekHours[index]! > 0)) index -= 1;
+      const extraHours = remaining * heads * 8;
+      const extraCost = remaining * dailyLabor;
+      if (index >= 0) {
+        const current = weeks[index]!;
+        const base = weekHours[index]!;
+        const nextHours = current.hours + extraHours;
+        weeks[index] = {
+          hours: nextHours,
+          cost: current.cost + extraCost,
+          scale: nextHours / base,
+        };
+      } else {
+        weeks.push({ hours: extraHours, cost: extraCost, scale: 1 });
+      }
+    }
+  }
+
+  const hours = weeks.reduce((sum, week) => sum + week.hours, 0);
+  const cost = weeks.reduce((sum, week) => sum + week.cost, 0);
+  const planCost = planHours * planRate;
+  return {
+    hours,
+    cost,
+    planCost,
+    savings: planCost - cost,
+    breakEvenDays: dailyLabor > 0 ? planCost / dailyLabor : 0,
+    planDays: planCrewDays(planHours, planJourneymen),
+    laborRate: hours > 0 ? cost / hours : 0,
+    weeks,
+  };
+}
+
 export function roundHours1(value: number): number {
   return Math.round(value * 10) / 10;
 }

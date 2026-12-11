@@ -4,7 +4,8 @@ import { formatMoney0, formatPct0 } from "../../lib/manpowerCalculator";
 import { formatHoursCompact, formatManWeeksCompact } from "../../lib/manpowerHours";
 import { buildManpowerPeriods } from "../../lib/manpowerPeriods";
 import {
-  crewWhatIf,
+  crewSpanWhatIf,
+  type CrewSpan,
   distributeRoundedMoney,
   journeymanRateFromClasses,
   planCrewDays,
@@ -138,6 +139,8 @@ export function LaborWhatIfDialog({
   const [apprentices, setApprentices] = useState(0);
   const [apprenticeRate, setApprenticeRate] = useState(String(Math.round(journeymanRate * 0.6)));
   const [daysText, setDaysText] = useState<string | null>(null);
+  const [spanMode, setSpanMode] = useState<CrewSpan>("job");
+  const [spanText, setSpanText] = useState<string | null>(null);
   const [view, setView] = useState<"weekly" | "monthly">("weekly");
   const [baseCells, setBaseCells] = useState(() => cloneCells(cells.filter((cell) => weekStarts.includes(cell.weekStartIso))));
   const [weeks, setWeeks] = useState(() => weekStarts.slice());
@@ -171,28 +174,39 @@ export function LaborWhatIfDialog({
     0,
   );
   const planDays = planCrewDays(planHours, planJourneymen);
-  const days = daysText === null ? planDays : countValue(daysText);
-  const result = crewWhatIf({
-    planHours,
+  const planWeekTotals = weeks.map((_, index) =>
+    planRows.reduce((sum, row) => sum + (row.hours[index] ?? 0), 0),
+  );
+  const plannedWeekCount = planWeekTotals.filter((hours) => hours > 0).length;
+  const spanAmount =
+    spanMode === "job"
+      ? daysText === null
+        ? planDays
+        : countValue(daysText)
+      : spanMode === "weeks"
+        ? spanText === null
+          ? plannedWeekCount
+          : countValue(spanText)
+        : spanText === null
+          ? planDays
+          : countValue(spanText);
+  const result = crewSpanWhatIf({
+    weekHours: planWeekTotals,
     planRate: journeymanRate,
     journeymen,
     apprentices,
     apprenticeRate: countValue(apprenticeRate),
-    days,
     planJourneymen,
+    span: spanMode,
+    amount: spanAmount,
   });
-  const scale = result && planHours > 0 ? result.hours / planHours : 0;
-
-  const planWeekTotals = weeks.map((_, index) =>
-    planRows.reduce((sum, row) => sum + (row.hours[index] ?? 0), 0),
-  );
-  const weekLabor =
-    result && planHours > 0
-      ? distributeRoundedMoney(
-          planWeekTotals.map((hours) => (hours > 0 ? hours * scale : 0) * result.laborRate),
-          result.cost,
-        )
-      : planWeekTotals.map(() => 0);
+  const weekScales = result ? result.weeks.map((week) => week.scale) : planWeekTotals.map(() => 1);
+  const weekLabor = result
+    ? distributeRoundedMoney(
+        result.weeks.map((week) => week.cost),
+        result.cost,
+      )
+    : planWeekTotals.map(() => 0);
   const cardCost = result && planHours > 0 ? weekLabor.reduce((sum, value) => sum + value, 0) : result ? Math.round(result.cost) : 0;
   const cardPlanCost = result ? Math.round(result.planCost) : 0;
   const cardSavings = cardPlanCost - cardCost;
@@ -212,8 +226,12 @@ export function LaborWhatIfDialog({
 
   const currentWeek = todayMondayIso();
   const monthCount = months.length;
-  const weekTotals = planWeekTotals.map((hours) => (hours > 0 ? hours * scale : 0));
-  const shownCells = baseCells.map((cell) => scaleCell(cell, scale > 0 ? scale : 1));
+  const weekTotals = result ? result.weeks.map((week) => week.hours) : planWeekTotals;
+  const shownCells = baseCells.map((cell) => {
+    const index = weeks.indexOf(cell.weekStartIso);
+    const scale = index >= 0 ? (weekScales[index] ?? 1) : 1;
+    return scaleCell(cell, scale > 0 ? scale : 1);
+  });
 
   useEffect(() => {
     if (!weekMenu) return;
@@ -302,7 +320,9 @@ export function LaborWhatIfDialog({
 
   async function applyPlanWeek(next: ProjectBillingData): Promise<boolean> {
     if (!detailWeek) return false;
-    const divisor = scale > 0 ? scale : 1;
+    const weekIndex = weeks.indexOf(detailWeek);
+    const weekScale = weekIndex >= 0 ? (weekScales[weekIndex] ?? 1) : 1;
+    const divisor = weekScale > 0 ? weekScale : 1;
     setBaseCells((current) => {
       const kept = current.filter((cell) => cell.weekStartIso !== detailWeek);
       const edited = next.manpowerCells
@@ -382,7 +402,10 @@ export function LaborWhatIfDialog({
                 onClick={() => {
                   setJourneymen(preset.journeymen);
                   setApprentices(preset.apprentices);
-                  if (preset.id === "plan") setDaysText(null);
+                  if (preset.id === "plan") {
+                    setDaysText(null);
+                    setSpanText(null);
+                  }
                 }}
               >
                 {preset.label}
@@ -427,15 +450,63 @@ export function LaborWhatIfDialog({
             />
           </label>
           <label>
-            Days the job takes
+            {spanMode === "weeks" ? "Weeks" : spanMode === "days" ? "Days" : "Days the job takes"}
             <input
               type="number"
               min={0}
-              step={0.5}
-              value={daysText === null ? String(Math.round(planDays * 10000) / 10000) : daysText}
-              onChange={(event) => setDaysText(event.target.value)}
+              step={spanMode === "weeks" ? 1 : 0.5}
+              max={spanMode === "weeks" ? plannedWeekCount : undefined}
+              value={
+                spanMode === "job"
+                  ? daysText === null
+                    ? String(Math.round(planDays * 10000) / 10000)
+                    : daysText
+                  : spanMode === "weeks"
+                    ? spanText === null
+                      ? String(plannedWeekCount)
+                      : spanText
+                    : spanText === null
+                      ? String(Math.round(planDays * 10000) / 10000)
+                      : spanText
+              }
+              onChange={(event) => {
+                if (spanMode === "job") setDaysText(event.target.value);
+                else setSpanText(event.target.value);
+              }}
             />
           </label>
+          <div className="lp-what-if-span">
+            <span>Apply this crew for</span>
+            <div role="group" aria-label="How long this crew works">
+              {(
+                [
+                  ["job", "Whole job"],
+                  ["weeks", "Weeks"],
+                  ["days", "Days"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`lp-what-if-preset${spanMode === id ? " is-selected" : ""}`}
+                  aria-pressed={spanMode === id}
+                  onClick={() => {
+                    setSpanMode(id);
+                    setSpanText(null);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="muted small">
+              {spanMode === "weeks"
+                ? "The first weeks use this crew. Later weeks stay on the plan crew."
+                : spanMode === "days"
+                  ? "The first days use this crew. The rest of the plan stays as it is."
+                  : "Journeymen and apprentices work every week of the job."}
+            </span>
+          </div>
         </div>
 
         {result ? (
@@ -558,7 +629,10 @@ export function LaborWhatIfDialog({
                   </thead>
                   <tbody>
                     {planRows.map((row) => {
-                      const scaled = row.hours.map((value) => (value > 0 ? value * scale : 0));
+                      const scaled = row.hours.map((value, index) => {
+                        const scale = weekScales[index] ?? 1;
+                        return value > 0 ? value * (scale > 0 ? scale : 1) : 0;
+                      });
                       const planned = scaled.reduce((sum, value) => sum + value, 0);
                       const colors = phaseColorAtIndex(row.phase.colorIndex);
                       const left = row.phase.budgetHours - planned;

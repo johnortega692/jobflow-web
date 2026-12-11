@@ -21885,6 +21885,23 @@ td.billing-manpower-week-col--beyond-contract,
   align-items: end;
 }
 
+.lp-what-if-span {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lp-what-if-span [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (max-width: 720px) {
   .lp-what-if-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));

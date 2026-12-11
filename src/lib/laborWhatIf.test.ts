@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   PLAN_JOURNEYMEN,
+  crewSpanWhatIf,
   crewWhatIf,
   distributeRoundedHours,
   distributeRoundedMoney,
@@ -137,6 +138,93 @@ test("scenario weeks follow the plan calendar", () => {
     "2026-01-12",
     "2026-01-19",
   ]);
+});
+
+test("the whole job scales every week by the same crew", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 4,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "job",
+    amount: 120 / 32,
+  });
+  assert.ok(result);
+  assert.equal(result.hours, 150);
+  assert.equal(result.weeks[0]?.scale, 1.25);
+  assert.equal(result.weeks[1]?.scale, 1.25);
+});
+
+test("the first weeks use the new crew and later weeks stay on the plan", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 4,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "weeks",
+    amount: 1,
+  });
+  assert.ok(result);
+  assert.equal(result.weeks[0]?.hours, 50);
+  assert.equal(result.weeks[1]?.hours, 80);
+  assert.equal(result.weeks[1]?.scale, 1);
+  assert.equal(result.hours, 130);
+  assert.equal(result.cost, 1840 + 3200);
+});
+
+test("the first days use the new crew and the rest of that week stays on the plan", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 4,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "days",
+    amount: 1,
+  });
+  assert.ok(result);
+  assert.equal(result.weeks[0]?.hours, 48);
+  assert.equal(result.weeks[1]?.hours, 80);
+  assert.equal(result.hours, 128);
+});
+
+test("a full week or day span matches the whole job", () => {
+  const shared = {
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 4,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+  };
+  const job = crewSpanWhatIf({ ...shared, span: "job", amount: 120 / 32 });
+  const weeks = crewSpanWhatIf({ ...shared, span: "weeks", amount: 2 });
+  const days = crewSpanWhatIf({ ...shared, span: "days", amount: 120 / 32 });
+  assert.ok(job && weeks && days);
+  assert.equal(weeks.hours, job.hours);
+  assert.equal(days.hours, job.hours);
+  assert.equal(weeks.cost, job.cost);
+  assert.equal(days.cost, job.cost);
+});
+
+test("an empty crew has no span result", () => {
+  assert.equal(
+    crewSpanWhatIf({
+      weekHours: [40],
+      planRate: 40,
+      journeymen: 0,
+      apprentices: 0,
+      apprenticeRate: 24,
+      span: "weeks",
+      amount: 1,
+    }),
+    null,
+  );
 });
 
 test("journeyman rate prefers the named class", () => {
