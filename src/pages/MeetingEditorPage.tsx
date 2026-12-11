@@ -26,6 +26,7 @@ import {
   removeMeetingEditedFile,
   uploadMeetingEditedFile,
 } from "../lib/paintMeetingFile";
+import { applyMeetingDocx } from "../lib/paintMeetingImport";
 import { openEmailCompose } from "../lib/paintVendorEmail";
 import { loadPaintUserSettings, type ComposeEmailMethod } from "../lib/paintUserSettings";
 import { useAuth } from "../contexts/AuthContext";
@@ -202,6 +203,7 @@ export function MeetingEditorPage() {
   const [openJobs, setOpenJobs] = useState<Set<string>>(() => new Set());
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [agendaProjects, setAgendaProjects] = useState<AgendaProject[]>([]);
   const [agendaReady, setAgendaReady] = useState(false);
@@ -426,11 +428,16 @@ export function MeetingEditorPage() {
     }
     setUploadingFile(true);
     setError(null);
+    setUploadNote(null);
     const previous = content.editedFile;
     try {
       const editedFile = await uploadMeetingEditedFile(meetingId, file);
       try {
-        const savedRow = await savePaintMeeting(meetingId, { ...content, editedFile });
+        const fromWord = /\.docx$/i.test(file.name) ? await applyMeetingDocx(content, await file.arrayBuffer()) : content;
+        if (!/\.docx$/i.test(file.name)) {
+          setUploadNote("The PDF is saved with this meeting. Upload the Word file to fill the agenda from the document.");
+        }
+        const savedRow = await savePaintMeeting(meetingId, { ...fromWord, editedFile });
         if (previous && previous.path !== editedFile.path && meetingFileBelongs(meetingId, previous.path)) {
           await removeMeetingEditedFile(previous.path);
         }
@@ -616,6 +623,7 @@ export function MeetingEditorPage() {
   if (!content) {
     return (
       <section className="stack">
+        {uploadNote ? <div className="banner banner-warn" role="status">{uploadNote}</div> : null}
         {error ? <div className="banner banner-error">{error}</div> : null}
         <Link to="/meetings">Back to meetings</Link>
       </section>
@@ -875,6 +883,7 @@ export function MeetingEditorPage() {
           This meeting is locked. {isAdmin ? "Unlock it to edit again." : "An admin can unlock it."} Copy for next week still works.
         </div>
       ) : null}
+      {uploadNote ? <div className="banner banner-warn" role="status">{uploadNote}</div> : null}
       {error ? (
         <div className="banner banner-error" role="alert">
           {error}
