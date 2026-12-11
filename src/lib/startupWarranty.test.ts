@@ -46,7 +46,7 @@ test("warranty stays on standby and out of the digest until a timer is set", () 
       owner: "",
       jobInfo,
       data: { startup_items: state },
-    } as ProjectForm;
+    } as unknown as ProjectForm;
     return collectOtherAttentionAlerts([project]).flatMap((alert) => alert.items.map((item) => item.id));
   }
 
