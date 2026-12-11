@@ -1,5 +1,9 @@
+.main-content:has(.images-pdf-page) {
+  max-width: none;
+}
+
 .images-pdf {
-  max-width: 880px;
+  max-width: none;
 }
 
 .images-pdf h1 {
@@ -39,12 +43,89 @@
   font-weight: 650;
 }
 
+.images-pdf-drop.is-compact {
+  min-height: 0;
+  padding: 0.75rem 1rem;
+}
+
+.images-pdf-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.images-pdf-viewer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.images-pdf-viewer-name {
+  font-weight: 650;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.images-pdf-zoom {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.images-pdf-zoom button {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+
+.images-pdf-zoom button.is-selected {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.18);
+}
+
+.images-pdf-stage {
+  height: min(78vh, 920px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.images-pdf-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.images-pdf-stage.is-zoomed {
+  display: block;
+}
+
+.images-pdf-stage.is-zoomed img {
+  max-width: none;
+  max-height: none;
+  height: auto;
+}
+
+.images-pdf-viewer-hint {
+  margin: 0;
+}
+
 .images-pdf-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 0.75rem;
 }
 
@@ -63,9 +144,26 @@
   opacity: 0.55;
 }
 
+.images-pdf-item.is-selected {
+  border-color: #60a5fa;
+}
+
+.images-pdf-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.images-pdf-thumb img,
 .images-pdf-item img {
   width: 100%;
-  height: 120px;
+  height: 88px;
   object-fit: contain;
   background: rgba(0, 0, 0, 0.18);
   border-radius: 0.35rem;

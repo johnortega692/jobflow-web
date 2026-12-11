@@ -62,6 +62,8 @@ export function ImagesToPdfPage() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<1 | 2 | 3>(1);
   const imagesRef = useRef(images);
   imagesRef.current = images;
 
@@ -105,7 +107,11 @@ export function ImagesToPdfPage() {
       }
     }
     if (failed.length) notes.push(...failed);
-    if (next.length) setImages((current) => [...current, ...next]);
+    if (next.length) {
+      setImages((current) => [...current, ...next]);
+      setSelectedId((current) => current ?? next[0]?.id ?? null);
+      setZoom(1);
+    }
     setError(notes.length ? notes.join(" ") : null);
   }
 
@@ -168,12 +174,21 @@ export function ImagesToPdfPage() {
   function clearAll() {
     for (const image of images) release(image);
     setImages([]);
+    setSelectedId(null);
+    setZoom(1);
     setError(null);
   }
 
+  function selectImage(id: string) {
+    setSelectedId(id);
+    setZoom(1);
+  }
+
+  const selected = images.find((image) => image.id === selectedId) ?? images[0] ?? null;
+
   return (
     <section
-      className="images-pdf stack"
+      className="images-pdf images-pdf-page stack"
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -191,7 +206,7 @@ export function ImagesToPdfPage() {
 
       {error ? <div className="banner banner-warn">{error}</div> : null}
 
-      <label className={`images-pdf-drop${dragOver ? " is-over" : ""}`}>
+      <label className={`images-pdf-drop${images.length ? " is-compact" : ""}${dragOver ? " is-over" : ""}`}>
         <input
           type="file"
           accept="image/*"
@@ -206,13 +221,39 @@ export function ImagesToPdfPage() {
         <span className="muted small">or click to choose JPG, PNG, or WebP</span>
       </label>
 
-      {images.length ? (
+      {images.length && selected ? (
         <>
+          <div className="images-pdf-viewer">
+            <div className="images-pdf-viewer-bar">
+              <span className="images-pdf-viewer-name" title={selected.name}>
+                {images.findIndex((image) => image.id === selected.id) + 1}. {selected.name}
+              </span>
+              <div className="images-pdf-zoom" role="group" aria-label="Preview zoom">
+                <button type="button" className={zoom === 1 ? "is-selected" : ""} onClick={() => setZoom(1)}>
+                  Fit
+                </button>
+                <button type="button" className={zoom === 2 ? "is-selected" : ""} onClick={() => setZoom(2)}>
+                  2×
+                </button>
+                <button type="button" className={zoom === 3 ? "is-selected" : ""} onClick={() => setZoom(3)}>
+                  3×
+                </button>
+              </div>
+            </div>
+            <div className={`images-pdf-stage${zoom > 1 ? " is-zoomed" : ""}`}>
+              <img
+                src={selected.previewUrl}
+                alt={selected.name}
+                style={zoom > 1 ? { width: `${zoom * 100}%` } : undefined}
+              />
+            </div>
+            <p className="muted small images-pdf-viewer-hint">Use 2× or 3× and scroll to read the tag AWA number.</p>
+          </div>
           <ol className="images-pdf-list">
             {images.map((image, index) => (
               <li
                 key={image.id}
-                className={`images-pdf-item${dragId === image.id ? " is-dragging" : ""}`}
+                className={`images-pdf-item${dragId === image.id ? " is-dragging" : ""}${image.id === selected.id ? " is-selected" : ""}`}
                 draggable
                 onDragStart={(event) => {
                   setDragId(image.id);
@@ -231,13 +272,20 @@ export function ImagesToPdfPage() {
                 }}
                 onDragEnd={() => setDragId(null)}
               >
-                <img src={image.previewUrl} alt="" />
-                <div className="images-pdf-item-copy">
-                  <span className="images-pdf-item-index">{index + 1}</span>
-                  <span className="images-pdf-item-name" title={image.name}>
-                    {image.name}
+                <button
+                  type="button"
+                  className="images-pdf-thumb"
+                  aria-pressed={image.id === selected.id}
+                  onClick={() => selectImage(image.id)}
+                >
+                  <img src={image.previewUrl} alt="" />
+                  <span className="images-pdf-item-copy">
+                    <span className="images-pdf-item-index">{index + 1}</span>
+                    <span className="images-pdf-item-name" title={image.name}>
+                      {image.name}
+                    </span>
                   </span>
-                </div>
+                </button>
                 <div className="images-pdf-item-actions">
                   <button type="button" className="btn btn-ghost btn-small" disabled={index === 0} onClick={() => moveImage(image.id, -1)}>
                     Up
