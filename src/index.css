@@ -15921,6 +15921,47 @@ a.job-tracker-tab {
   margin: 0.15rem 0 0;
 }
 
+.job-startup-warranty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+}
+
+.job-startup-warranty-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+
+.job-startup-warranty-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.job-startup-warranty-timer label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+}
+
+.job-startup-warranty-timer p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.job-startup-badge--standby {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--muted);
+}
+
 .job-startup-system-divider {
   height: 1px;
   background: var(--border);

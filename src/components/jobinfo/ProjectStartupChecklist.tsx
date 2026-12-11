@@ -16,12 +16,16 @@ import {
   defaultStartupItems,
   loadDefaultStartupItems,
   parseStartupItems,
+  patchWarrantyItem,
   startupItemsProgress,
   toggleStartupItemComplete,
+  WARRANTY_ITEM_ID,
+  warrantyItem,
   withSubmitBrushoutsFromMaterialTracker,
   type StartupChecklistGroup,
   type StartupItemsState,
 } from "../../lib/projectStartupItems";
+import { saveStartupWarranty } from "../../lib/startupWarranty";
 import { supabase } from "../../lib/supabase";
 import { parseProjectTradeData } from "../../types/tradeDocuments";
 import type { Json, ProjectForm } from "../../types/database";
@@ -161,6 +165,24 @@ export function ProjectStartupChecklist({
     setSavingId(null);
   }
 
+  async function onSetWarrantyTimer(dueDate: string | null) {
+    const current = warrantyItem(startupItems);
+    const patch = { dueDate, complete: current?.complete ?? false };
+    const previous = startupItems;
+    setSavingId(WARRANTY_ITEM_ID);
+    const err = await saveStartupWarranty(projectId, patch);
+    if (err) {
+      setStartupItems(previous);
+      setError(err);
+      setSavingId(null);
+      return;
+    }
+    setStartupItems(patchWarrantyItem(previous, patch, current?.completedBy ?? ""));
+    setError(null);
+    onActivity?.();
+    setSavingId(null);
+  }
+
   const startupProgress = startupItemsProgress(startupItems);
   const startupComplete = startupProgress.total > 0 && startupProgress.done === startupProgress.total;
   const tabOrder: PanelTab[] = startupComplete ? ["notes", "startup"] : ["startup", "notes"];
@@ -261,6 +283,7 @@ export function ProjectStartupChecklist({
           onOpenJobSetup={onOpenJobSetup}
           onConfigureStartup={onConfigureStartup}
           onToggleManualItem={(itemId, complete) => void onToggleManualItem(itemId, complete)}
+          onSetWarrantyTimer={(dueDate) => void onSetWarrantyTimer(dueDate)}
           savingId={savingId}
         />
       </div>

@@ -8,6 +8,8 @@ export type StartupCatalogSeed = {
   blocking?: boolean;
   /** Default enabled for new projects (true unless set false). */
   defaultEnabled?: boolean;
+  /** Always enabled. Stays on standby until a timer is set. */
+  alwaysOn?: boolean;
   /** Show due-date controls in Job setup. */
   dateSensitive?: boolean;
   /** Default off on paint-only jobs; auto-managed when wallcovering contract is toggled. */
@@ -90,6 +92,15 @@ export const STARTUP_CHECKLIST_CATALOG: StartupCatalogSeed[] = [
     label: "Set up certified payroll",
     source: "manual",
     defaultEnabled: false,
+  },
+  {
+    id: "warranty",
+    group: "contract_compliance",
+    label: "Warranty",
+    source: "manual",
+    defaultEnabled: true,
+    alwaysOn: true,
+    dateSensitive: true,
   },
   {
     id: "product_data_submitted",

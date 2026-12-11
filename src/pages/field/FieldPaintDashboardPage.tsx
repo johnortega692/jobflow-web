@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DateInput } from "../../components/DateInput";
+import { isoDateToDisplay, toIsoDateValue } from "../../lib/dateInputUtils";
 import { vcardFileName, vcardHref } from "../../lib/contactCard";
 import {
   paintJobSmsText,
@@ -24,6 +25,13 @@ import {
 } from "../../lib/startupSiteReadyDigest";
 import { formatJobDateLabel } from "../../lib/manpowerCalendar";
 import {
+  daysUntilIso,
+  parseDashboardStartupItems,
+  warrantyItem,
+  type StartupChecklistItem,
+} from "../../lib/projectStartupItems";
+import { saveStartupWarranty } from "../../lib/startupWarranty";
+import {
   FieldEmptyPanel,
   FieldLoadingPanel,
   FieldStatusPill,
@@ -45,6 +53,7 @@ const STATUS_OPTIONS: { value: PaintFieldStatus; label: string }[] = [
 type PaintDashboardRow = FieldPaintRow & {
   siteReady: SiteReadyColumnStatus[];
   mobilize: MobilizeCardState;
+  warranty: StartupChecklistItem | null;
 };
 
 function GcSuperCell({
@@ -322,6 +331,115 @@ function SubmittalStatusCard({ state }: { state: SubmittalCardState }) {
   );
 }
 
+function warrantyTiming(item: StartupChecklistItem): string {
+  if (!item.dueDate) return "";
+  const days = daysUntilIso(item.dueDate);
+  if (days === null) return isoDateToDisplay(item.dueDate);
+  if (days < 0) return "Overdue";
+  if (days === 0) return "Due today";
+  return `${days} day${days === 1 ? "" : "s"} left`;
+}
+
+function WarrantyFieldCard({
+  projectId,
+  item,
+  onSaved,
+}: {
+  projectId: string;
+  item: StartupChecklistItem | null;
+  onSaved: () => void;
+}) {
+  const { toast } = useFieldDashboard();
+  const [addingTimer, setAddingTimer] = useState(false);
+  const [dateText, setDateText] = useState(item?.dueDate ? isoDateToDisplay(item.dueDate) : "");
+  const [busy, setBusy] = useState(false);
+  const standby = !item?.complete && !item?.dueDate;
+
+  useEffect(() => {
+    setDateText(item?.dueDate ? isoDateToDisplay(item.dueDate) : "");
+  }, [item?.dueDate]);
+
+  async function save(next: { dueDate: string | null; complete: boolean }) {
+    setBusy(true);
+    const err = await saveStartupWarranty(projectId, next);
+    setBusy(false);
+    if (err) {
+      toast(err);
+      return;
+    }
+    toast(next.complete ? "Warranty completed" : next.dueDate ? "Warranty timer saved" : "Warranty is on standby");
+    setAddingTimer(false);
+    onSaved();
+  }
+
+  function saveTimer() {
+    const iso = dateText.trim() ? toIsoDateValue(dateText) : null;
+    if (dateText.trim() && !iso) {
+      toast("Enter a timer date");
+      return;
+    }
+    void save({ dueDate: iso, complete: false });
+  }
+
+  const tone = item?.complete ? "ready" : item?.dueDate ? "partial" : "pending";
+
+  return (
+    <div className={`mobilize-card warranty-card mobilize-card--${tone}`}>
+      <div className="mobilize-card-head">
+        <div className="mobilize-card-title">Warranty</div>
+        <div className="mobilize-card-progress">
+          {item?.complete ? "Completed" : standby ? "Standby" : warrantyTiming(item!)}
+        </div>
+      </div>
+      {item?.complete ? (
+        <button
+          type="button"
+          className="link-btn small"
+          disabled={busy}
+          onClick={() => void save({ dueDate: item.dueDate, complete: false })}
+        >
+          Mark not completed
+        </button>
+      ) : (
+        <div className="warranty-card-body">
+          {standby && !addingTimer ? (
+            <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => setAddingTimer(true)}>
+              Add timer
+            </button>
+          ) : (
+            <>
+              <label className="warranty-card-timer">
+                Timer
+                <DateInput value={dateText} onChange={setDateText} disabled={busy} />
+              </label>
+              <button type="button" className="update-btn" disabled={busy} onClick={saveTimer}>
+                {busy ? "…" : "✓"}
+              </button>
+            </>
+          )}
+          {item?.dueDate ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              disabled={busy}
+              onClick={() => void save({ dueDate: item.dueDate, complete: true })}
+            >
+              Completed
+            </button>
+          ) : null}
+        </div>
+      )}
+      <div className="mobilize-card-footer">
+        {item?.complete
+          ? "Out of the digest"
+          : item?.dueDate
+            ? "In the digest until completed"
+            : "On standby until a timer is set"}
+      </div>
+    </div>
+  );
+}
+
 function MobilizeStatusCard({ state }: { state: MobilizeCardState }) {
   const tone = state.ready ? "ready" : state.done === 0 ? "pending" : "partial";
   return (
@@ -381,6 +499,7 @@ export function FieldPaintDashboardPage() {
         ...row,
         siteReady: project ? siteReadyColumnStatuses(project) : [],
         mobilize: paintMobilizeCardState(project),
+        warranty: project ? warrantyItem(parseDashboardStartupItems(project)) : null,
       };
     });
   }, [paintRows, projects]);
@@ -485,6 +604,11 @@ export function FieldPaintDashboardPage() {
                       submittal={paintSubmittalCardState(row.tracker)}
                       mobilize={row.mobilize}
                       revisionNotes={row.revisionNotes}
+                    />
+                    <WarrantyFieldCard
+                      projectId={row.projectId}
+                      item={row.warranty}
+                      onSaved={() => void reload()}
                     />
                     <dl className="field-mobile-dl">
                       <div>
@@ -594,6 +718,11 @@ export function FieldPaintDashboardPage() {
                       <div className="paint-group-detail-card">
                         <SubmittalStatusCard state={paintSubmittalCardState(row.tracker)} />
                         <MobilizeStatusCard state={row.mobilize} />
+                        <WarrantyFieldCard
+                          projectId={row.projectId}
+                          item={row.warranty}
+                          onSaved={() => void reload()}
+                        />
                       </div>
                       <div className="paint-detail-division">
                         <div className="paint-detail-label">Division</div>

@@ -6,6 +6,7 @@ import {
   itemNeedsAttention,
   parseDashboardStartupItems,
   PRELIM_NOTICE_ITEM_ID,
+  WARRANTY_ITEM_ID,
   shortAttentionLabel,
   type StartupChecklistGroup,
   type StartupChecklistItem,
@@ -186,7 +187,7 @@ function otherAttentionItems(
       if (isGateItemId(item.id)) return false;
       if (!OTHER_ATTENTION_GROUPS.includes(item.group)) return false;
       if (!itemNeedsAttention(item, jobInfo)) return false;
-      return item.blocking || item.id === PRELIM_NOTICE_ITEM_ID;
+      return item.blocking || item.id === PRELIM_NOTICE_ITEM_ID || item.id === WARRANTY_ITEM_ID;
     })
     .map((item) => ({
       id: item.id,
@@ -346,6 +347,7 @@ export function buildSiteReadyDigestHtml(
               Monday check for <strong>Return executed contract</strong> and <strong>Send COI</strong>
               on jobs starting within ${SITE_READY_SNAPSHOT_DAYS} days (or already started),
               plus other Contract / Procurement / Billing Needs attention for the week ahead.
+              A Warranty timer stays in this email until it is marked completed.
             </p>
           </td></tr>`;
 

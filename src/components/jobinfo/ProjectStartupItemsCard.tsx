@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { DateInput } from "../DateInput";
 import { catalogSeedForId, STARTUP_CHECKLIST_GROUP_META, STARTUP_SOURCE_LABELS } from "../../config/projectStartupItemsCatalog";
+import { isoDateToDisplay, toIsoDateValue } from "../../lib/dateInputUtils";
 import { DashboardTablerIcon } from "./DashboardTablerIcon";
 import {
   dueBadgeForItem,
@@ -8,6 +10,8 @@ import {
   itemsForGroup,
   startupGroupsWithEnabledItems,
   startupItemsProgress,
+  WARRANTY_ITEM_ID,
+  warrantyItem,
   type StartupChecklistGroup,
   type StartupChecklistItem,
   type StartupItemsState,
@@ -23,6 +27,7 @@ type Props = {
   onOpenJobSetup: () => void;
   onConfigureStartup?: () => void;
   onToggleManualItem: (itemId: string, complete: boolean) => void;
+  onSetWarrantyTimer: (dueDate: string | null) => void;
   savingId: string | null;
 };
 
@@ -109,6 +114,87 @@ function ItemRow({
   );
 }
 
+function WarrantyRow({
+  item,
+  jobInfo,
+  highlighted,
+  saving,
+  onToggle,
+  onSetTimer,
+}: {
+  item: StartupChecklistItem;
+  jobInfo: JobInfoData;
+  highlighted: boolean;
+  saving: boolean;
+  onToggle: (complete: boolean) => void;
+  onSetTimer: (dueDate: string | null) => void;
+}) {
+  const [addingTimer, setAddingTimer] = useState(false);
+  const [dateText, setDateText] = useState(item.dueDate ? isoDateToDisplay(item.dueDate) : "");
+  const dueBadge = dueBadgeForItem(item, jobInfo);
+  const standby = !item.complete && !item.dueDate;
+
+  useEffect(() => {
+    setDateText(item.dueDate ? isoDateToDisplay(item.dueDate) : "");
+  }, [item.dueDate]);
+
+  function saveTimer() {
+    const iso = dateText.trim() ? toIsoDateValue(dateText) : null;
+    if (dateText.trim() && !iso) return;
+    onSetTimer(iso);
+    setAddingTimer(false);
+  }
+
+  return (
+    <div
+      className={`job-startup-warranty${item.complete ? " job-startup-warranty--done" : ""}${highlighted ? " job-startup-item--highlight" : ""}`}
+      id={`startup-item-${item.id}`}
+    >
+      <div className="job-startup-warranty-head">
+        <button
+          type="button"
+          className="job-startup-item-main"
+          disabled={saving}
+          onClick={() => onToggle(!item.complete)}
+        >
+          <span className={`job-startup-item-check${item.complete ? " job-startup-item-check--done" : ""}`} aria-hidden>
+            {item.complete ? <DashboardTablerIcon name="check" size={12} /> : null}
+          </span>
+          <span className={`job-startup-item-label${item.complete ? " job-startup-item-label--done" : ""}`}>
+            Warranty
+          </span>
+        </button>
+        {standby ? <span className="job-startup-badge job-startup-badge--standby">Standby</span> : null}
+        {item.complete ? <span className="job-startup-badge job-startup-badge--source">Completed</span> : null}
+        {!item.complete && dueBadge ? (
+          <span className={`job-startup-badge job-startup-badge--due job-startup-badge--due-${dueBadge.tone}`}>
+            {dueBadge.label}
+          </span>
+        ) : null}
+        {standby && !addingTimer ? (
+          <button type="button" className="link-btn small" disabled={saving} onClick={() => setAddingTimer(true)}>
+            Add timer
+          </button>
+        ) : null}
+      </div>
+      {!item.complete && (addingTimer || item.dueDate) ? (
+        <div className="job-startup-warranty-timer">
+          <label>
+            Timer
+            <DateInput value={dateText} onChange={setDateText} disabled={saving} />
+          </label>
+          <button type="button" className="btn btn-secondary btn-small" disabled={saving} onClick={saveTimer}>
+            {saving ? "Saving…" : "Save timer"}
+          </button>
+          <p className="muted small">Digest emails include this until you mark Warranty completed.</p>
+        </div>
+      ) : standby ? (
+        <p className="muted small">On standby until you add a timer.</p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProjectStartupItemsCard({
   items,
   projectId,
@@ -118,10 +204,12 @@ export function ProjectStartupItemsCard({
   onOpenJobSetup,
   onConfigureStartup,
   onToggleManualItem,
+  onSetWarrantyTimer,
   savingId,
 }: Props) {
   const progress = startupItemsProgress(items);
   const groups = startupGroupsWithEnabledItems(items);
+  const warranty = warrantyItem(items);
   const [expanded, setExpanded] = useState<StartupChecklistGroup | null>(null);
 
   useEffect(() => {
@@ -165,7 +253,7 @@ export function ProjectStartupItemsCard({
       <div className="job-startup-groups">
         {groups.map((group) => {
           const meta = STARTUP_CHECKLIST_GROUP_META[group];
-          const groupItems = itemsForGroup(items, group);
+          const groupItems = itemsForGroup(items, group).filter((item) => item.id !== WARRANTY_ITEM_ID);
           const { done, total } = groupProgress(items, group);
           const open = expanded === group;
           const complete = total > 0 && done === total;
@@ -205,6 +293,17 @@ export function ProjectStartupItemsCard({
           );
         })}
       </div>
+
+      {warranty ? (
+        <WarrantyRow
+          item={warranty}
+          jobInfo={jobInfo}
+          highlighted={focus?.itemId === WARRANTY_ITEM_ID}
+          saving={savingId === WARRANTY_ITEM_ID}
+          onToggle={(complete) => onToggleManualItem(WARRANTY_ITEM_ID, complete)}
+          onSetTimer={onSetWarrantyTimer}
+        />
+      ) : null}
 
       <p className="muted small job-startup-config-link">
         <button type="button" className="link-btn" onClick={onConfigureStartup ?? onOpenJobSetup}>

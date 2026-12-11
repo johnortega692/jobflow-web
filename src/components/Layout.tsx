@@ -51,6 +51,7 @@ export function Layout() {
           <Link to="/workload">Workload</Link>
           <NavLink to="/meetings">Meeting</NavLink>
           <NavLink to="/read-invoice">Invoice Check</NavLink>
+          <NavLink to="/images-to-pdf">Image PDF</NavLink>
           <NavLink to="/notes" end>
             Notes
             {overdueNotes > 0 ? (

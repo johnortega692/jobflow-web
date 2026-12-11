@@ -1121,7 +1121,8 @@
 }
 
 .field-dashboard .paint-group-detail-card .mobilize-card,
-.field-dashboard .paint-group-detail-card .submittal-card {
+.field-dashboard .paint-group-detail-card .submittal-card,
+.field-dashboard .paint-group-detail-card .warranty-card {
   margin: 0;
   max-width: none;
   height: auto;
@@ -1253,6 +1254,27 @@
 .field-dashboard .mobilize-card-item--done .mobilize-card-check {
   border-color: var(--mc-check-border);
   background: var(--mc-check-bg);
+}
+
+.field-dashboard .warranty-card-timer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.field-dashboard .warranty-card-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.field-dashboard .warranty-card .date-container,
+.field-dashboard .warranty-card .date-input {
+  min-width: 0;
 }
 
 .field-dashboard .mobilize-card-footer {

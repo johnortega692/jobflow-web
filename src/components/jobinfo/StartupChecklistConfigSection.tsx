@@ -12,6 +12,7 @@ import {
   isWallcoveringCatalogItem,
   newCustomStartupItemId,
   PRELIM_NOTICE_ITEM_ID,
+  WARRANTY_ITEM_ID,
   prelimDeadlineExplanation,
   prelimReferenceIso,
   type StartupChecklistGroup,
@@ -46,7 +47,8 @@ function ConfigBadges({ item }: { item: StartupChecklistItem }) {
           auto · {STARTUP_SOURCE_LABELS[item.source]}
         </span>
       )}
-      {seed?.dateSensitive && !item.dueDateOverride && (
+      {seed?.alwaysOn && <span className="startup-config-badge startup-config-badge--due">always on</span>}
+      {seed?.dateSensitive && !seed.alwaysOn && !item.dueDateOverride && (
         <span className="startup-config-badge startup-config-badge--due">due date</span>
       )}
     </div>
@@ -131,6 +133,7 @@ export function StartupChecklistConfigSection({ value, jobInfo, onChange, embedd
               const seed = STARTUP_CHECKLIST_CATALOG.find((s) => s.id === item.id);
               const isCustom = !catalogIds.has(item.id);
               const isPrelim = item.id === PRELIM_NOTICE_ITEM_ID;
+              const isWarranty = item.id === WARRANTY_ITEM_ID;
               const derivedDue = isPrelim ? effectiveDueDateIso({ ...item, dueDateOverride: false }, jobInfo) : null;
 
               return (
@@ -139,8 +142,8 @@ export function StartupChecklistConfigSection({ value, jobInfo, onChange, embedd
                     <label className="checkbox-row startup-config-enable">
                       <input
                         type="checkbox"
-                        checked={item.enabled || item.complete}
-                        disabled={item.complete && !item.enabled}
+                        checked={isWarranty || item.enabled || item.complete}
+                        disabled={isWarranty || (item.complete && !item.enabled)}
                         onChange={(e) => toggleEnabled(item.id, e.target.checked)}
                       />
                       <span className="startup-config-row-label">{item.label}</span>
@@ -156,6 +159,26 @@ export function StartupChecklistConfigSection({ value, jobInfo, onChange, embedd
                       </button>
                     )}
                   </div>
+
+                  {isWarranty && (
+                    <div className="startup-config-due stack">
+                      <p className="muted small" style={{ margin: 0 }}>
+                        On standby until a timer is set. Digest emails include it until it is marked completed.
+                      </p>
+                      <label>
+                        Timer
+                        <DateInput
+                          value={item.dueDate ? isoDateToDisplay(item.dueDate) : ""}
+                          onChange={(v) =>
+                            updateItem(item.id, {
+                              enabled: true,
+                              dueDate: v.trim() ? toIsoDateValue(v) : null,
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
 
                   {item.enabled && seed?.dateSensitive && isPrelim && (
                     <div className="startup-config-due stack">

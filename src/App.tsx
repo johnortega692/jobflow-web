@@ -36,6 +36,7 @@ import { FrpSubmittalsPage } from "./pages/FrpSubmittalsPage";
 import { ApprovedBrushoutsPage } from "./pages/ApprovedBrushoutsPage";
 import { ProjectOrdersPage } from "./pages/ProjectOrdersPage";
 import { ProjectPoPage } from "./pages/ProjectPoPage";
+import { ImagesToPdfPage } from "./pages/ImagesToPdfPage";
 import { ProjectReadInvoiceRedirect, ReadInvoicePage } from "./pages/ReadInvoicePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { BrushOutRequestPage } from "./pages/BrushOutRequestPage";
@@ -74,6 +75,7 @@ export default function App() {
             <Route path="/workload" element={<CompanyWorkloadPage />} />
             <Route path="/brush-out-request" element={<BrushOutRequestPage />} />
             <Route path="/read-invoice" element={<ReadInvoicePage />} />
+            <Route path="/images-to-pdf" element={<ImagesToPdfPage />} />
             <Route path="/meetings" element={<MeetingsPage />} />
             <Route path="/meetings/:meetingId" element={<MeetingEditorPage />} />
             <Route path="/notes" element={<AllNotesPage />} />

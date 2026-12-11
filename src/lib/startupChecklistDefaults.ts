@@ -16,7 +16,10 @@ export function catalogDefaultEnabledMap(): StartupChecklistDefaultEnabledMap {
   );
 }
 
-export function catalogItemDefaultEnabled(seed: Pick<StartupCatalogSeed, "id" | "defaultEnabled">): boolean {
+export function catalogItemDefaultEnabled(
+  seed: Pick<StartupCatalogSeed, "id" | "defaultEnabled" | "alwaysOn">,
+): boolean {
+  if (seed.alwaysOn) return true;
   if (cachedEnabledById && Object.prototype.hasOwnProperty.call(cachedEnabledById, seed.id)) {
     return cachedEnabledById[seed.id] === true;
   }
@@ -60,7 +63,9 @@ export function enabledIdsFromMap(map: StartupChecklistDefaultEnabledMap): strin
 
 export function mapFromEnabledIds(ids: readonly string[]): StartupChecklistDefaultEnabledMap {
   const enabled = new Set(ids);
-  return Object.fromEntries(STARTUP_CHECKLIST_CATALOG.map((seed) => [seed.id, enabled.has(seed.id)]));
+  return Object.fromEntries(
+    STARTUP_CHECKLIST_CATALOG.map((seed) => [seed.id, Boolean(seed.alwaysOn) || enabled.has(seed.id)]),
+  );
 }
 
 export function clearStartupChecklistDefaultsCache(): void {

@@ -53,6 +53,7 @@ export type StartupItemsState = {
 };
 
 export const PRELIM_NOTICE_ITEM_ID = "preliminary_notice_sent";
+export const WARRANTY_ITEM_ID = "warranty";
 export const PUBLIC_WORKS_ITEM_IDS = ["dir_registration", "certified_payroll"] as const;
 export const WALLCOVERING_ITEM_IDS = ["submit_wc_samples", "wc_lead_times"] as const;
 /** Combined brushouts/WC item replaced by submit_brushouts + submit_wc_samples. */
@@ -97,7 +98,10 @@ export function applyCustomGcStartupItems(state: StartupItemsState): StartupItem
   const enabled = new Set<string>(CUSTOM_GC_STARTUP_ITEM_IDS);
   return {
     ...state,
-    items: state.items.map((item) => ({ ...item, enabled: enabled.has(item.id) })),
+    items: state.items.map((item) => ({
+      ...item,
+      enabled: enabled.has(item.id) || Boolean(catalogSeedForId(item.id)?.alwaysOn),
+    })),
   };
 }
 
@@ -240,6 +244,7 @@ function mergeCatalogItems(stored: StartupChecklistItem[]): StartupChecklistItem
       label: seed.label,
       source: seed.source,
       blocking: Boolean(seed.blocking),
+      enabled: seed.alwaysOn ? true : parsed.enabled,
     });
     byId.delete(seed.id);
   }
@@ -411,8 +416,12 @@ export function enabledStartupItems(state: StartupItemsState): StartupChecklistI
   return state.items.filter((item) => item.enabled || item.complete);
 }
 
+function countsInStartupProgress(item: StartupChecklistItem): boolean {
+  return item.enabled && item.id !== WARRANTY_ITEM_ID;
+}
+
 export function startupItemsProgress(state: StartupItemsState): { done: number; total: number } {
-  const rows = state.items.filter((item) => item.enabled);
+  const rows = state.items.filter(countsInStartupProgress);
   const done = rows.filter((item) => item.complete).length;
   return { done, total: rows.length };
 }
@@ -428,8 +437,36 @@ export function itemsForGroup(state: StartupItemsState, group: StartupChecklistG
 }
 
 export function groupProgress(state: StartupItemsState, group: StartupChecklistGroup): { done: number; total: number } {
-  const rows = itemsForGroup(state, group);
+  const rows = itemsForGroup(state, group).filter((item) => item.id !== WARRANTY_ITEM_ID);
   return { done: rows.filter((item) => item.complete).length, total: rows.length };
+}
+
+export function warrantyItem(state: StartupItemsState): StartupChecklistItem | null {
+  return state.items.find((item) => item.id === WARRANTY_ITEM_ID) ?? null;
+}
+
+/** Set the warranty timer, or mark the row completed. Warranty stays enabled. */
+export function patchWarrantyItem(
+  state: StartupItemsState,
+  patch: { dueDate?: string | null; complete?: boolean },
+  actorName: string,
+): StartupItemsState {
+  const existing = warrantyItem(state);
+  const dueDate = patch.dueDate !== undefined ? patch.dueDate : (existing?.dueDate ?? null);
+  const complete = patch.complete !== undefined ? patch.complete : (existing?.complete ?? false);
+  const next: StartupChecklistItem = {
+    ...(existing ?? seedItem(catalogSeedForId(WARRANTY_ITEM_ID)!)),
+    id: WARRANTY_ITEM_ID,
+    enabled: true,
+    dueDate: dueDate && dueDate.trim() ? dueDate : null,
+    complete,
+    completedBy: complete ? actorName : null,
+    completedAt: complete ? new Date().toISOString() : null,
+  };
+  if (existing) {
+    return { ...state, items: state.items.map((item) => (item.id === WARRANTY_ITEM_ID ? next : item)) };
+  }
+  return { ...state, items: [...state.items, next] };
 }
 
 /** True when the group has at least one enabled item and every one is complete. */

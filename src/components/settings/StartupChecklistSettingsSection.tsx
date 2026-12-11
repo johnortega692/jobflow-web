@@ -87,6 +87,7 @@ export function StartupChecklistSettingsSection({
 
   function toggleId(id: string) {
     if (readOnly) return;
+    if (STARTUP_CHECKLIST_CATALOG.find((item) => item.id === id)?.alwaysOn) return;
     setEnabledIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -132,7 +133,8 @@ export function StartupChecklistSettingsSection({
         </p>
         <p className="muted small">
           Public works and wallcovering items still turn on automatically when those job flags are
-          set, even if they are unchecked here.
+          set, even if they are unchecked here. Warranty stays on for every job. It waits on standby
+          until someone sets a timer, then the digest includes it until it is completed.
         </p>
         <p className="muted small">
           {usingCustom ? "Using your company default list." : "Using built-in defaults."}
@@ -154,13 +156,16 @@ export function StartupChecklistSettingsSection({
                     <label className="checkbox-row startup-config-enable">
                       <input
                         type="checkbox"
-                        checked={enabledIds.includes(item.id)}
-                        disabled={readOnly}
+                        checked={item.alwaysOn || enabledIds.includes(item.id)}
+                        disabled={readOnly || item.alwaysOn}
                         onChange={() => toggleId(item.id)}
                       />
                       <span className="startup-config-row-label">{item.label}</span>
                     </label>
                     <div className="startup-config-badges">
+                      {item.alwaysOn && (
+                        <span className="startup-config-badge startup-config-badge--due">always on</span>
+                      )}
                       {item.blocking && (
                         <span className="startup-config-badge startup-config-badge--blocking">blocking</span>
                       )}
@@ -179,7 +184,7 @@ export function StartupChecklistSettingsSection({
                           auto · {STARTUP_SOURCE_LABELS[item.source]}
                         </span>
                       )}
-                      {item.dateSensitive && (
+                      {item.dateSensitive && !item.alwaysOn && (
                         <span className="startup-config-badge startup-config-badge--due">due date</span>
                       )}
                     </div>
