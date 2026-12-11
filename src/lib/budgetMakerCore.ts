@@ -271,6 +271,16 @@ export function bucketIsMaterial(bucket: BudgetBucket, lib: BudgetLibrary): bool
   return fmtCell(bucket.cost_class) === TYPE_DEFAULT_CLASS.MATERIALS;
 }
 
+export function bucketIsLabor(bucket: BudgetBucket, lib: BudgetLibrary): boolean {
+  const templateType = fmtCell(bucket.template_type).toUpperCase();
+  if (templateType === "LABOR") return true;
+  const code = fmtCell(bucket.cost_code);
+  for (const rec of lib.cost_codes) {
+    if (fmtCell(rec.cost_code) === code) return codeType(rec) === "LABOR";
+  }
+  return fmtCell(bucket.cost_class) === TYPE_DEFAULT_CLASS.LABOR;
+}
+
 /** Equipment buckets show dollar amounts on the Field Hours PDF (not man-hours). */
 export function bucketIsEquipment(bucket: BudgetBucket, lib: BudgetLibrary): boolean {
   const templateType = fmtCell(bucket.template_type).toUpperCase();

@@ -14,6 +14,7 @@ import { splitArchitectDirectoryAddress } from "../../lib/jobAddressUtils";
 import { gcCompanyName } from "../../lib/gcCompanyName";
 import { supabase } from "../../lib/supabase";
 import { jobArchitectAddressOneLine, jobCityZipCountyLine, normalizeJobInfo, parseProjectDataBlob, seedJobInfoTeamFromTracker, syncLegacyFieldOrderFields } from "../../lib/jobInfo";
+import type { GcFloorSuper } from "../../types/jobInfo";
 import { applyProposalImportPatch, importJobInfoFromProposalPdf } from "../../lib/proposalPdfImport";
 import { commitProjectUpdate, recordProjectActivity } from "../../lib/projectActivity";
 import {
@@ -115,6 +116,10 @@ function dateClass(value: string): string {
 
 function fieldClass(filled: boolean, extra?: string): string {
   return [extra, "job-info-field", filled ? "is-filled" : ""].filter(Boolean).join(" ");
+}
+
+function blankFloorSuper(): GcFloorSuper {
+  return { area: "", name: "", phone: "", email: "" };
 }
 
 function sameProgress(a: Record<string, SectionProgress>, b: Record<string, SectionProgress>): boolean {
@@ -1263,7 +1268,99 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                     <EmailAddressWarning value={j.gc_super_email} compact />
                   </div>
                 </div>
-                <div className={fieldClass(!isBlank(j.gc_estimator), "job-info-people-row")}>
+                {(j.gc_floor_supers ?? []).map((row, index) => (
+                  <div
+                    key={index}
+                    className={fieldClass(
+                      !isBlank(row.area) && !isBlank(row.name) && !isBlank(row.phone) && !isBlank(row.email),
+                      "job-info-floor-super-row",
+                    )}
+                  >
+                    <input
+                      aria-label={`Floor super ${index + 1} area`}
+                      placeholder="Floor"
+                      className={inputClass(row.area)}
+                      value={row.area}
+                      onChange={(e) => {
+                        const area = e.target.value;
+                        setJobInfo({
+                          gc_floor_supers: (j.gc_floor_supers ?? []).map((item, i) =>
+                            i === index ? { ...item, area } : item,
+                          ),
+                        });
+                      }}
+                    />
+                    <input
+                      aria-label={`Floor super ${index + 1} name`}
+                      placeholder="Name"
+                      className={inputClass(row.name)}
+                      value={row.name}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        setJobInfo({
+                          gc_floor_supers: (j.gc_floor_supers ?? []).map((item, i) =>
+                            i === index ? { ...item, name } : item,
+                          ),
+                        });
+                      }}
+                    />
+                    <input
+                      aria-label={`Floor super ${index + 1} phone`}
+                      type="tel"
+                      placeholder="Phone"
+                      className={inputClass(row.phone)}
+                      value={row.phone}
+                      onChange={(e) => {
+                        const phone = e.target.value;
+                        setJobInfo({
+                          gc_floor_supers: (j.gc_floor_supers ?? []).map((item, i) =>
+                            i === index ? { ...item, phone } : item,
+                          ),
+                        });
+                      }}
+                    />
+                    <div className="job-info-people-cell">
+                      <input
+                        aria-label={`Floor super ${index + 1} email`}
+                        type="email"
+                        placeholder="Email"
+                        className={inputClass(row.email)}
+                        value={row.email}
+                        onChange={(e) => {
+                          const email = e.target.value;
+                          setJobInfo({
+                            gc_floor_supers: (j.gc_floor_supers ?? []).map((item, i) =>
+                              i === index ? { ...item, email } : item,
+                            ),
+                          });
+                        }}
+                      />
+                      <EmailAddressWarning value={row.email} compact />
+                    </div>
+                    <button
+                      type="button"
+                      className="job-info-floor-super-remove"
+                      aria-label={`Remove floor super ${index + 1}`}
+                      onClick={() =>
+                        setJobInfo({
+                          gc_floor_supers: (j.gc_floor_supers ?? []).filter((_, i) => i !== index),
+                        })
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="link-btn job-info-floor-super-add"
+                  onClick={() =>
+                    setJobInfo({ gc_floor_supers: [...(j.gc_floor_supers ?? []), blankFloorSuper()] })
+                  }
+                >
+                  Add a floor super
+                </button>
+                <div className={fieldClass(!isBlank(j.gc_estimator) && !isBlank(j.gc_estimator_phone) && !isBlank(j.gc_estimator_email), "job-info-people-row")}>
                   <span className="job-info-people-role">Estimator</span>
                   <input
                     aria-label="Estimator"
@@ -1271,10 +1368,25 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                     value={j.gc_estimator}
                     onChange={(e) => setJobInfo({ gc_estimator: e.target.value })}
                   />
-                  <span className="job-info-people-blank" aria-hidden="true">—</span>
-                  <span className="job-info-people-blank" aria-hidden="true">—</span>
+                  <input
+                    aria-label="Estimator phone"
+                    type="tel"
+                    className={inputClass(j.gc_estimator_phone)}
+                    value={j.gc_estimator_phone}
+                    onChange={(e) => setJobInfo({ gc_estimator_phone: e.target.value })}
+                  />
+                  <div className="job-info-people-cell">
+                    <input
+                      aria-label="Estimator email"
+                      type="email"
+                      className={inputClass(j.gc_estimator_email)}
+                      value={j.gc_estimator_email}
+                      onChange={(e) => setJobInfo({ gc_estimator_email: e.target.value })}
+                    />
+                    <EmailAddressWarning value={j.gc_estimator_email} compact />
+                  </div>
                 </div>
-                <div className={fieldClass(!isBlank(j.gc_engineer), "job-info-people-row")}>
+                <div className={fieldClass(!isBlank(j.gc_engineer) && !isBlank(j.gc_engineer_phone) && !isBlank(j.gc_engineer_email), "job-info-people-row")}>
                   <span className="job-info-people-role">PE</span>
                   <input
                     aria-label="Project engineer"
@@ -1282,8 +1394,23 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                     value={j.gc_engineer}
                     onChange={(e) => setJobInfo({ gc_engineer: e.target.value })}
                   />
-                  <span className="job-info-people-blank" aria-hidden="true">—</span>
-                  <span className="job-info-people-blank" aria-hidden="true">—</span>
+                  <input
+                    aria-label="Project engineer phone"
+                    type="tel"
+                    className={inputClass(j.gc_engineer_phone)}
+                    value={j.gc_engineer_phone}
+                    onChange={(e) => setJobInfo({ gc_engineer_phone: e.target.value })}
+                  />
+                  <div className="job-info-people-cell">
+                    <input
+                      aria-label="Project engineer email"
+                      type="email"
+                      className={inputClass(j.gc_engineer_email)}
+                      value={j.gc_engineer_email}
+                      onChange={(e) => setJobInfo({ gc_engineer_email: e.target.value })}
+                    />
+                    <EmailAddressWarning value={j.gc_engineer_email} compact />
+                  </div>
                 </div>
               </div>
             </div>

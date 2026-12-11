@@ -21,6 +21,8 @@ import {
   withCellDayHours,
   withCellHours,
 } from "../../lib/manpowerCalendar";
+import { typicalPlanCrew } from "../../lib/laborWhatIf";
+import { plannedWorkingSpan } from "../../lib/plannedWorkingSpan";
 import { carryOver, type CarryDest } from "../../lib/carryOver";
 import { weekActivityWeights } from "../../lib/spreadBudgetHours";
 import {
@@ -55,6 +57,7 @@ import { CarryWeekSheet } from "./CarryWeekSheet";
 import { addDaysIso, rentalDayFill, rentalQuoteForLine, rentalWeekFill, shiftRentalLine } from "../../lib/rentalEquipment";
 import { RentalEquipmentSection, RentalShiftDialog } from "./RentalEquipmentSection";
 import { WeeklyHoursPrintDialog } from "./WeeklyHoursPrintDialog";
+import { LaborWhatIfDialog } from "./LaborWhatIfDialog";
 
 type Props = {
   billing: ProjectBillingData;
@@ -78,6 +81,8 @@ type Props = {
   jobName?: string;
   /** Office monthly billing table. Hidden on the field variant. */
   monthlyBilling?: ReactNode;
+  /** Budget Maker labor dollars for the active contract. Display only. */
+  laborBudget?: number;
 };
 
 /** Compact man-weeks display: 1 dp, no trailing .0 (e.g. 1.5, 2). */
@@ -138,6 +143,7 @@ export function ManpowerPlanCard({
   jobNumber = "",
   jobName = "",
   monthlyBilling,
+  laborBudget = 0,
 }: Props) {
   const { branding } = useLetterhead();
   const contracts = useMemo<TransmittalContract[]>(() => {
@@ -182,6 +188,7 @@ export function ManpowerPlanCard({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [phaseColPx, setPhaseColPx] = useState(0);
   const [gcOpen, setGcOpen] = useState(false);
+  const [whatIfOpen, setWhatIfOpen] = useState(false);
   const [gcMenu, setGcMenu] = useState(false);
   const [importLaunch, setImportLaunch] = useState(0);
   const [datesOpen, setDatesOpen] = useState(false);
@@ -737,6 +744,23 @@ export function ManpowerPlanCard({
       : 0;
   const currentWeek = todayMondayIso();
   const visibleIds = new Set(visiblePhases.map((phase) => phase.id));
+  const spanCells = billing.manpowerCells
+    .filter((cell) => visibleIds.has(cell.phaseId))
+    .map((cell) => ({
+      weekStartIso: cell.weekStartIso,
+      hours: cell.hours,
+      ...(cell.dayHours ? { dayHours: cell.dayHours } : {}),
+    }));
+  const workingSpan = plannedWorkingSpan({
+    cells: spanCells,
+    weekStarts: weeks,
+    projectStartIso,
+    projectEndIso,
+    holidays: billing.holidays ?? [],
+    rainDays: billing.rainDays ?? [],
+    delayDays: billing.delayDays ?? [],
+    planJourneymen: typicalPlanCrew(spanCells, weeks),
+  });
   const weekTotals = weeks.map((week) =>
     billing.manpowerCells
       .filter((cell) => cell.weekStartIso === week && visibleIds.has(cell.phaseId))
@@ -818,6 +842,11 @@ export function ManpowerPlanCard({
           {shortScheduleDate(projectStartIso)} – {shortScheduleDate(projectEndIso)} · {weeks.length} wk
           {weeks.length === 1 ? "" : "s"}
         </button>
+        {!isField ? (
+          <button type="button" className="lp-date-chip lp-what-if-chip" onClick={() => setWhatIfOpen(true)}>
+            What-if
+          </button>
+        ) : null}
       </div>
       {datesOpen ? (
         <div className="billing-manpower-schedule-row">
@@ -977,14 +1006,16 @@ export function ManpowerPlanCard({
             </span>
           </div>
           <div className="lp-strip-cell">
-            <span className="lp-strip-label">Man-weeks</span>
-            <strong>{formatManWeeks(selectedHours.planned)}</strong>
-            <span className="muted small">40 hrs each</span>
+            <span className="lp-strip-label">Working days</span>
+            <strong>{workingSpan.days > 0 ? String(workingSpan.days) : "—"}</strong>
+            <span className="muted small">
+              {workingSpan.weeks} week{workingSpan.weeks === 1 ? "" : "s"}
+            </span>
           </div>
-          <div className="lp-strip-cell">
-            <span className="lp-strip-label">Labor cost</span>
-            <strong>{formatMoney0(laborCost)}</strong>
-          </div>
+                  <div className="lp-strip-cell">
+                    <span className="lp-strip-label">Labor cost</span>
+                    <strong>{formatMoney0(laborCost)}</strong>
+                  </div>
           <div className="lp-strip-cell">
             <span className="lp-strip-label">Contract</span>
             <strong>{formatMoney0(selectedContractValue)}</strong>
@@ -1527,6 +1558,33 @@ export function ManpowerPlanCard({
             void onPersistQuiet(next);
             setRentalShift(null);
           }}
+        />
+      ) : null}
+
+      {whatIfOpen && !isField ? (
+        <LaborWhatIfDialog
+          phases={visiblePhases.map((phase) => ({
+            id: phase.id,
+            name: phase.name,
+            costCode: phase.costCode,
+            budgetHours: phase.budgetHours,
+            colorIndex: phaseIndexById.get(phase.id) ?? 0,
+          }))}
+          cells={billing.manpowerCells
+            .filter((cell) => visibleIds.has(cell.phaseId))
+            .map((cell) => ({
+              phaseId: cell.phaseId,
+              weekStartIso: cell.weekStartIso,
+              hours: cell.hours,
+              ...(cell.dayHours ? { dayHours: cell.dayHours } : {}),
+            }))}
+          weekStarts={weeks}
+          rates={billing.calculatorLaborRates}
+          laborBudget={laborBudget}
+          holidays={billing.holidays}
+          rainDays={billing.rainDays}
+          delayDays={billing.delayDays}
+          onClose={() => setWhatIfOpen(false)}
         />
       ) : null}
 

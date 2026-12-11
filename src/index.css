@@ -16897,7 +16897,8 @@ a.job-tracker-tab {
 }
 
 .jobinfo-form .job-info-people-row input,
-.jobinfo-form .job-info-people-row select {
+.jobinfo-form .job-info-people-row select,
+.jobinfo-form .job-info-floor-super-row input {
   margin-top: 0;
   min-width: 0;
   overflow: hidden;
@@ -16913,6 +16914,34 @@ a.job-tracker-tab {
   color: var(--muted);
   font-size: 13px;
   line-height: 37px;
+}
+
+.jobinfo-form .job-info-floor-super-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 0.7fr) minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1.35fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.jobinfo-form .job-info-floor-super-remove {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.jobinfo-form .job-info-floor-super-remove:hover {
+  color: var(--text);
+}
+
+.jobinfo-form .job-info-floor-super-add {
+  justify-self: start;
+  font-size: 13px;
 }
 
 .jobinfo-form .job-info-input-empty {
@@ -16962,6 +16991,16 @@ a.job-tracker-tab {
 
   .jobinfo-form .job-info-people-head > :first-child {
     display: none;
+  }
+
+  .jobinfo-form .job-info-floor-super-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .jobinfo-form .job-info-floor-super-row > :first-child,
+  .jobinfo-form .job-info-floor-super-row > .job-info-people-cell,
+  .jobinfo-form .job-info-floor-super-remove {
+    grid-column: 1 / -1;
   }
 }
 
@@ -21092,16 +21131,33 @@ input.readonly {
 }
 
 .billing-week-detail-modal {
-  width: min(820px, 96vw);
-  max-height: min(90vh, 720px);
+  flex: 0 0 auto;
+  width: min(760px, 96vw);
+  height: min(68vh, 620px);
+  min-width: min(420px, 92vw);
+  min-height: 280px;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 2rem);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  resize: both;
+}
+
+.billing-week-detail-drag {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.billing-week-detail-drag:active {
+  cursor: grabbing;
 }
 
 .billing-week-detail-scroll {
   overflow: auto;
+  flex: 1;
   min-height: 0;
   margin: 0 -4px;
   padding: 0 4px 4px;
@@ -21130,12 +21186,29 @@ input.readonly {
 
 .billing-week-detail-phase-col {
   text-align: left;
-  min-width: 8.5rem;
+  width: 6.5rem;
+  min-width: 6.5rem;
+  max-width: 6.5rem;
   padding-left: 8px;
   position: sticky;
   left: 0;
   background: var(--surface);
   z-index: 1;
+}
+
+.billing-week-detail-modal .billing-manpower-phase-name {
+  min-width: 0;
+  max-width: 6.5rem;
+}
+
+.billing-week-detail-modal .billing-manpower-phase-code,
+.billing-week-detail-modal .billing-manpower-phase-desc {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .billing-week-detail-day-col {
@@ -21312,6 +21385,7 @@ input.readonly {
 .billing-week-detail-actions {
   justify-content: flex-end;
   margin-top: 4px;
+  padding-right: 16px;
 }
 
 th.billing-manpower-week-col--beyond-contract,
@@ -21723,6 +21797,152 @@ td.billing-manpower-week-col--beyond-contract,
 .billing-calc-stat-sub {
   font-size: 11px;
   line-height: 1.2;
+}
+
+.lp-what-if-board {
+  width: min(1180px, 96vw);
+  max-height: min(92vh, 920px);
+  overflow: auto;
+  gap: 12px;
+}
+
+.lp-what-if-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lp-what-if-preset {
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-what-if-preset.is-selected {
+  color: #2dd4bf;
+  border-color: #2dd4bf;
+  background: var(--surface2);
+}
+
+.lp-what-if-stepper {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lp-what-if-stepper-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lp-what-if-count {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  flex: 1 1 7.5rem;
+  height: 2.55rem;
+  min-width: 4.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lp-what-if-stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.55rem;
+  height: 2.55rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lp-what-if-form {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 16px;
+  align-items: end;
+}
+
+@media (max-width: 720px) {
+  .lp-what-if-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lp-what-if-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lp-what-if-form input {
+  box-sizing: border-box;
+  height: 2.55rem;
+  margin-top: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.lp-what-if-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lp-what-if-stats .billing-calc-stat-tile {
+  padding: 12px 14px;
+  gap: 4px;
+}
+
+.lp-what-if-stats .billing-calc-stat-value {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.lp-what-if-money--save .billing-calc-stat-value {
+  color: var(--ok);
+}
+
+.lp-what-if-money--more .billing-calc-stat-value {
+  color: #fbbf24;
+}
+
+@media (max-width: 900px) {
+  .lp-what-if-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lp-what-if-hours--back .billing-calc-stat-value {
+  color: var(--ok);
+}
+
+.lp-what-if-hours--used .billing-calc-stat-value {
+  color: var(--danger);
 }
 
 .billing-calc-ledger {
@@ -26371,6 +26591,10 @@ td.billing-manpower-week-col--beyond-contract,
   align-items: center;
   gap: 0.65rem;
   flex-wrap: wrap;
+}
+
+.lp-what-if-chip {
+  margin-left: auto;
 }
 
 .lp-week-foot {

@@ -1,5 +1,5 @@
 import type { Project, ProjectForm, RfiFormData } from "../types/database.js";
-import { defaultJobInfo, type JobInfoData } from "../types/jobInfo.js";
+import { defaultJobInfo, type GcFloorSuper, type JobInfoData } from "../types/jobInfo.js";
 import {
   applyTransmittalContractNumber,
   mergeActiveTransmittalNumber,
@@ -9,6 +9,28 @@ import { gcCompanyName } from "./gcCompanyName.js";
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
+}
+
+/** Drop blank floor-super rows and trim the ones that remain. */
+export function parseGcFloorSupers(value: unknown): GcFloorSuper[] {
+  if (!Array.isArray(value)) return [];
+  const rows: GcFloorSuper[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const area = str(row.area).trim();
+    const name = str(row.name).trim();
+    const phone = str(row.phone).trim();
+    const email = str(row.email).trim();
+    if (!area && !name && !phone && !email) continue;
+    rows.push({ area, name, phone, email });
+  }
+  return rows;
+}
+
+export function gcFloorSuperLabel(row: Pick<GcFloorSuper, "area">, index: number): string {
+  const area = row.area.trim();
+  return area ? `Super · ${area}` : `Super ${index + 2}`;
 }
 
 /** Day of month 1–31 for Billing Due; accepts bare day or a legacy full date. */
@@ -82,8 +104,13 @@ export function normalizeJobInfo(raw: unknown, project: Pick<Project, "contracto
     gc_superintendent: str(o.gc_superintendent) || base.gc_superintendent,
     gc_super_phone: str(o.gc_super_phone),
     gc_super_email: str(o.gc_super_email),
+    gc_floor_supers: parseGcFloorSupers(o.gc_floor_supers),
     gc_estimator: str(o.gc_estimator),
+    gc_estimator_phone: str(o.gc_estimator_phone),
+    gc_estimator_email: str(o.gc_estimator_email),
     gc_engineer: str(o.gc_engineer),
+    gc_engineer_phone: str(o.gc_engineer_phone),
+    gc_engineer_email: str(o.gc_engineer_email),
     owner_address: str(o.owner_address),
     owner_city_state_zip: str(o.owner_city_state_zip),
     owner_contact: str(o.owner_contact),
@@ -166,6 +193,13 @@ export function extraWorkSignatureContacts(info: JobInfoData | undefined): { lab
   const rows: [string, string, string][] = [
     ["GC PM", info.gc_pm, info.gc_pm_email],
     ["GC superintendent", info.gc_superintendent, info.gc_super_email],
+    ...(info.gc_floor_supers ?? []).map((row, index): [string, string, string] => [
+      gcFloorSuperLabel(row, index),
+      row.name,
+      row.email ?? "",
+    ]),
+    ["GC estimator", info.gc_estimator, info.gc_estimator_email ?? ""],
+    ["GC PE", info.gc_engineer, info.gc_engineer_email ?? ""],
     ["Project manager", info.icbi_pm, info.icbi_pm_email],
     ["Superintendent", info.field_request_super, info.icbi_super_email],
     ["Foreman", info.icbi_foreman, info.icbi_foreman_email],
@@ -203,6 +237,7 @@ export function syncLegacyFieldOrderFields(info: JobInfoData): JobInfoData {
   const superName = icbiSuperintendent(info);
   return {
     ...info,
+    gc_floor_supers: parseGcFloorSupers(info.gc_floor_supers),
     icbi_pm: pm,
     field_request_pm: pm,
     field_request_super: superName,
@@ -286,11 +321,28 @@ export type GcAttnChoice = { role: string; name: string; phone: string };
 export function gcAttnChoices(info: JobInfoData | undefined): GcAttnChoice[] {
   if (!info) return [];
   const superintendent = gcSuperintendentContact(info);
+  const usedRoles = new Set<string>();
+  const takeRole = (role: string) => {
+    if (!usedRoles.has(role)) {
+      usedRoles.add(role);
+      return role;
+    }
+    let n = 2;
+    while (usedRoles.has(`${role} (${n})`)) n += 1;
+    const next = `${role} (${n})`;
+    usedRoles.add(next);
+    return next;
+  };
   const rows: GcAttnChoice[] = [
-    { role: "PM", name: info.gc_pm.trim(), phone: info.gc_pm_phone.trim() },
-    { role: "Super", name: superintendent.name, phone: superintendent.phone },
-    { role: "Estimator", name: info.gc_estimator.trim(), phone: "" },
-    { role: "PE", name: info.gc_engineer.trim(), phone: "" },
+    { role: takeRole("PM"), name: info.gc_pm.trim(), phone: info.gc_pm_phone.trim() },
+    { role: takeRole("Super"), name: superintendent.name, phone: superintendent.phone },
+    ...(info.gc_floor_supers ?? []).map((row, index) => ({
+      role: takeRole(gcFloorSuperLabel(row, index)),
+      name: row.name.trim(),
+      phone: row.phone.trim(),
+    })),
+    { role: takeRole("Estimator"), name: info.gc_estimator.trim(), phone: info.gc_estimator_phone?.trim() ?? "" },
+    { role: takeRole("PE"), name: info.gc_engineer.trim(), phone: info.gc_engineer_phone?.trim() ?? "" },
   ];
   return rows.filter((row) => row.name);
 }

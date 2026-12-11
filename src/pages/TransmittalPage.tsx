@@ -98,8 +98,8 @@ function GcAttnSelect({
   onChange,
 }: {
   value: string;
-  choices: { role: string; name: string }[];
-  onChange: (name: string) => void;
+  choices: { role: string; name: string; phone?: string }[];
+  onChange: (name: string, phone?: string) => void;
 }) {
   const current = value.trim();
   if (!choices.length) {
@@ -113,7 +113,8 @@ function GcAttnSelect({
       onChange={(event) => {
         const key = event.target.value;
         if (key === "custom") return;
-        onChange(choices.find((choice) => choice.role === key)?.name ?? "");
+        const choice = choices.find((item) => item.role === key);
+        onChange(choice?.name ?? "", choice?.phone);
       }}
     >
       <option value="">Choose…</option>
@@ -694,7 +695,9 @@ export function TransmittalPage() {
                   <GcAttnSelect
                     value={draft.to_name}
                     choices={gcAttnChoices(project.jobInfo)}
-                    onChange={(to_name) => patch({ to_name })}
+                    onChange={(to_name, phone) =>
+                      patch(phone?.trim() ? { to_name, to_phone: phone.trim() } : { to_name })
+                    }
                   />
                 </label>
                 <label>

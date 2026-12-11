@@ -13,6 +13,7 @@ import { availableTransmittalContracts, parseProjectDataBlob, TRANSMITTAL_CONTRA
 import { migrateLocalCalculatorIntoBilling } from "../lib/migrateManpowerCalculator";
 import {
   resolveLaborProjectionContractValue,
+  resolveLaborProjectionLaborCost,
   resolveLaborProjectionMaterialCost,
 } from "../lib/laborProjectionContractValue";
 import { loadBudgetLibrary } from "../lib/budgetLibrary";
@@ -237,6 +238,10 @@ export function BillingPage() {
     () => resolveLaborProjectionMaterialCost(budgetMaker, activeContracts, budgetLibrary),
     [activeContracts, budgetLibrary, budgetMaker],
   );
+  const laborBudget = useMemo(
+    () => resolveLaborProjectionLaborCost(budgetMaker, activeContracts, budgetLibrary),
+    [activeContracts, budgetLibrary, budgetMaker],
+  );
   const [orderedMaterial, setOrderedMaterial] = useState<number | null>(null);
   const [orderedByMonth, setOrderedByMonth] = useState<Record<string, number>>({});
   const [materialTaxPercent, setMaterialTaxPercent] = useState(0);
@@ -319,6 +324,7 @@ export function BillingPage() {
         projectId={projectId}
         jobNumber={project.job_number}
         jobName={project.job_name}
+        laborBudget={laborBudget}
         monthlyBilling={
           <ManpowerMonthlyBudgetCard
             embedded

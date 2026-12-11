@@ -1,3 +1,11 @@
+/** Extra GC superintendent for one floor or area. The lead super stays in gc_superintendent. */
+export type GcFloorSuper = {
+  area: string;
+  name: string;
+  phone: string;
+  email: string;
+};
+
 /** Job Info tab fields — aligned with desktop `collect_job_data()` → `job_info`. */
 
 export type JobInfoData = {
@@ -28,8 +36,14 @@ export type JobInfoData = {
   gc_superintendent: string;
   gc_super_phone: string;
   gc_super_email: string;
+  /** Floor or area supers in addition to the lead superintendent. */
+  gc_floor_supers: GcFloorSuper[];
   gc_estimator: string;
+  gc_estimator_phone: string;
+  gc_estimator_email: string;
   gc_engineer: string;
+  gc_engineer_phone: string;
+  gc_engineer_email: string;
   owner_address: string;
   owner_city_state_zip: string;
   owner_contact: string;
@@ -118,8 +132,13 @@ export function defaultJobInfo(): JobInfoData {
     gc_superintendent: "TBD",
     gc_super_phone: "",
     gc_super_email: "",
+    gc_floor_supers: [],
     gc_estimator: "",
+    gc_estimator_phone: "",
+    gc_estimator_email: "",
     gc_engineer: "",
+    gc_engineer_phone: "",
+    gc_engineer_email: "",
     owner_address: "",
     owner_city_state_zip: "",
     owner_contact: "",

@@ -4,6 +4,7 @@ import { DashboardTablerIcon } from "./DashboardTablerIcon";
 import {
   billingDueDayLabel,
   frpJobLabel,
+  gcFloorSuperLabel,
   hasDistinctFrpContract,
   hasDistinctTrackContract,
   hasDistinctWcContract,
@@ -68,6 +69,38 @@ export function ProjectDashboardHeader({
         name: displayName(j.gc_superintendent),
         phone: j.gc_super_phone.trim(),
         email: j.gc_super_email.trim(),
+      },
+      ...(j.gc_floor_supers ?? []).flatMap((row, index) => {
+        const name = displayName(row.name);
+        const phone = row.phone.trim();
+        const email = row.email.trim();
+        if (!name && !phone && !email) return [];
+        return [
+          {
+            key: `gc-floor-super-${index}`,
+            role: gcFloorSuperLabel(row, index),
+            icon: "hard-hat" as const,
+            name,
+            phone,
+            email,
+          },
+        ];
+      }),
+      {
+        key: "gc-estimator",
+        role: "Estimator",
+        icon: "user",
+        name: displayName(j.gc_estimator),
+        phone: j.gc_estimator_phone?.trim() ?? "",
+        email: j.gc_estimator_email?.trim() ?? "",
+      },
+      {
+        key: "gc-pe",
+        role: "PE",
+        icon: "user",
+        name: displayName(j.gc_engineer),
+        phone: j.gc_engineer_phone?.trim() ?? "",
+        email: j.gc_engineer_email?.trim() ?? "",
       },
       {
         key: "icbi-super",
@@ -211,6 +244,27 @@ export function ProjectDashboardHeader({
               name={j.gc_superintendent}
               phone={j.gc_super_phone}
               email={j.gc_super_email}
+            />
+            {(j.gc_floor_supers ?? []).map((row, index) => (
+              <GcContactLine
+                key={`gc-floor-super-${index}`}
+                label={gcFloorSuperLabel(row, index)}
+                name={row.name}
+                phone={row.phone}
+                email={row.email}
+              />
+            ))}
+            <GcContactLine
+              label="Estimator"
+              name={j.gc_estimator}
+              phone={j.gc_estimator_phone}
+              email={j.gc_estimator_email}
+            />
+            <GcContactLine
+              label="PE"
+              name={j.gc_engineer}
+              phone={j.gc_engineer_phone}
+              email={j.gc_engineer_email}
             />
             {(icbiSuperintendent(j) || icbiSuperEmail(j)) && (
               <GcContactLine label="ICBI Super" name={icbiSuperintendent(j)} phone="" email={icbiSuperEmail(j)} />

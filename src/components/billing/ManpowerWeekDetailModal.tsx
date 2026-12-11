@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   cellDayHours,
   emptyDayHours,
@@ -23,6 +23,8 @@ type Props = {
   saving: boolean;
   onClose: () => void;
   onSave: (next: ProjectBillingData) => Promise<boolean>;
+  /** Button label. What-if uses this so the week stays on the copy. */
+  commitLabel?: string;
 };
 
 type DraftByPhase = Record<string, string[]>;
@@ -94,6 +96,7 @@ export function ManpowerWeekDetailModal({
   saving,
   onClose,
   onSave,
+  commitLabel = "Save week",
 }: Props) {
   const dayCols = useMemo(() => weekDayColumnLabels(weekStartIso), [weekStartIso]);
   const weekLabel = weekColumnLabel(weekStartIso);
@@ -111,6 +114,29 @@ export function ManpowerWeekDetailModal({
   }, [billing.manpowerPhases]);
 
   const heldDays = useRef<Record<number, Record<string, string>>>({});
+  const dragOrigin = useRef<{ pointerX: number; pointerY: number; x: number; y: number } | null>(null);
+  const [place, setPlace] = useState({ x: 0, y: 0 });
+
+  function onDragPointerDown(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("button, a, input, select, textarea")) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragOrigin.current = { pointerX: event.clientX, pointerY: event.clientY, x: place.x, y: place.y };
+  }
+
+  function onDragPointerMove(event: ReactPointerEvent<HTMLElement>) {
+    const origin = dragOrigin.current;
+    if (!origin) return;
+    setPlace({
+      x: origin.x + event.clientX - origin.pointerX,
+      y: origin.y + event.clientY - origin.pointerY,
+    });
+  }
+
+  function onDragPointerUp() {
+    dragOrigin.current = null;
+  }
   const [draft, setDraft] = useState<DraftByPhase>(() => {
     const cols = weekDayColumnLabels(weekStartIso);
     const saved = savedBlocks(billing, weekStartIso);
@@ -249,9 +275,16 @@ export function ManpowerWeekDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="billing-week-detail-title"
+        style={{ transform: `translate(${place.x}px, ${place.y}px)` }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="row-between wrap gap">
+        <div
+          className="row-between wrap gap billing-week-detail-drag"
+          onPointerDown={onDragPointerDown}
+          onPointerMove={onDragPointerMove}
+          onPointerUp={onDragPointerUp}
+          onPointerCancel={onDragPointerUp}
+        >
           <div>
             <h2 id="billing-week-detail-title" className="billing-card-title">
               Plan week · {weekLabel}
@@ -312,6 +345,7 @@ export function ManpowerWeekDetailModal({
                     <td
                       className="billing-week-detail-phase-col billing-manpower-phase-name"
                       style={{ borderLeftColor: colors.border }}
+                      title={phaseDisplayLabel(phase)}
                     >
                       <span className="billing-manpower-phase-code">{phase.costCode || "—"}</span>
                       <span className="billing-manpower-phase-desc">{phase.name}</span>
@@ -393,7 +427,7 @@ export function ManpowerWeekDetailModal({
             Cancel
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleSave()} disabled={saving}>
-            {saving ? "Saving…" : "Save week"}
+            {saving ? "Saving…" : commitLabel}
           </button>
         </div>
       </div>
