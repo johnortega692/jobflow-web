@@ -58,6 +58,13 @@ export type MeetingTopic = {
   items: MeetingTopicItem[];
 };
 
+/** A Word or PDF edited outside JobFlow and uploaded back onto this meeting. */
+export type MeetingEditedFile = {
+  path: string;
+  name: string;
+  uploadedAt: string;
+};
+
 export type PaintMeetingContent = {
   title: string;
   meetingDate: string;
@@ -68,6 +75,7 @@ export type PaintMeetingContent = {
   attendees: MeetingAttendee[];
   groups: MeetingGroup[];
   topics: MeetingTopic[];
+  editedFile?: MeetingEditedFile;
 };
 
 export type PaintMeetingRecord = PaintMeetingContent & {
@@ -113,6 +121,7 @@ export function copyMeetingForNextWeek(content: PaintMeetingContent, today = loc
     ...content,
     meetingDate,
     nextMeeting: "",
+    editedFile: undefined,
     groups: content.groups.map((group) => ({
       ...group,
       lines: group.lines
@@ -183,6 +192,15 @@ export function formatMeetingDate(iso: string): string {
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function asEditedFile(value: unknown): MeetingEditedFile | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const row = value as Partial<MeetingEditedFile>;
+  const path = asString(row.path);
+  const name = asString(row.name);
+  if (!path || !name || path.includes("..") || path.startsWith("/")) return undefined;
+  return { path, name, uploadedAt: asString(row.uploadedAt) };
 }
 
 function asAttendee(value: unknown): MeetingAttendee | null {
@@ -281,6 +299,7 @@ export function normalizeMeetingContent(value: unknown, fallbackDate = ""): Pain
     attendees: attendees.length ? attendees : [emptyAttendee()],
     groups,
     topics,
+    ...(asEditedFile(raw.editedFile) ? { editedFile: asEditedFile(raw.editedFile) } : {}),
   };
 }
 
@@ -335,6 +354,7 @@ export function meetingContentOf(record: PaintMeetingRecord): PaintMeetingConten
     attendees: record.attendees,
     groups: record.groups,
     topics: record.topics,
+    ...(record.editedFile ? { editedFile: record.editedFile } : {}),
   };
 }
 

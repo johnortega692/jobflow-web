@@ -19,6 +19,13 @@ import {
   type PaintMeetingContent,
 } from "../lib/paintMeeting";
 import { downloadMeetingDocx, downloadMeetingPdf } from "../lib/paintMeetingExport";
+import {
+  downloadMeetingEditedFile,
+  isMeetingEditedFile,
+  meetingFileBelongs,
+  removeMeetingEditedFile,
+  uploadMeetingEditedFile,
+} from "../lib/paintMeetingFile";
 import { openEmailCompose } from "../lib/paintVendorEmail";
 import { loadPaintUserSettings, type ComposeEmailMethod } from "../lib/paintUserSettings";
 import { useAuth } from "../contexts/AuthContext";
@@ -106,7 +113,8 @@ function meetingEmailSubject(content: PaintMeetingContent): string {
 
 function meetingEmailBody(content: PaintMeetingContent, fileName: string): string {
   const when = meetingDateLine(content);
-  const lines = ["Hello,", "", "The paint meeting agenda is attached as a PDF.", ""];
+  const edited = Boolean(content.editedFile) && !fileName.toLowerCase().endsWith(".pdf");
+  const lines = ["Hello,", "", edited ? "The edited meeting file is attached." : "The paint meeting agenda is attached as a PDF.", ""];
   if (when) lines.push(`Meeting: ${when}`);
   if (content.purpose.trim()) lines.push(`Purpose: ${content.purpose.trim()}`);
   if (content.nextMeeting.trim()) lines.push(`Next meeting: ${content.nextMeeting.trim()}`);
@@ -193,6 +201,7 @@ export function MeetingEditorPage() {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [openJobs, setOpenJobs] = useState<Set<string>>(() => new Set());
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [agendaProjects, setAgendaProjects] = useState<AgendaProject[]>([]);
   const [agendaReady, setAgendaReady] = useState(false);
@@ -205,6 +214,7 @@ export function MeetingEditorPage() {
   const [titleDraft, setTitleDraft] = useState("");
   const [purposeDraft, setPurposeDraft] = useState("");
   const downloadRef = useRef<HTMLDivElement>(null);
+  const editedFileRef = useRef<HTMLInputElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const nextMeetingPickerRef = useRef<HTMLInputElement>(null);
 
@@ -408,6 +418,64 @@ export function MeetingEditorPage() {
     }
   }
 
+  async function onUploadEdited(file: File) {
+    if (!content || locked || uploadingFile) return;
+    if (!isMeetingEditedFile(file)) {
+      setError("Upload a Word (.docx) or PDF file.");
+      return;
+    }
+    setUploadingFile(true);
+    setError(null);
+    const previous = content.editedFile;
+    try {
+      const editedFile = await uploadMeetingEditedFile(meetingId, file);
+      try {
+        const savedRow = await savePaintMeeting(meetingId, { ...content, editedFile });
+        if (previous && previous.path !== editedFile.path && meetingFileBelongs(meetingId, previous.path)) {
+          await removeMeetingEditedFile(previous.path);
+        }
+        setContent(meetingContentOf(savedRow));
+        setLocked(savedRow.locked);
+        setDirty(false);
+        setSaved(true);
+      } catch (err) {
+        await removeMeetingEditedFile(editedFile.path).catch(() => undefined);
+        throw err;
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload the file.");
+    } finally {
+      setUploadingFile(false);
+      if (editedFileRef.current) editedFileRef.current.value = "";
+    }
+  }
+
+  async function onDownloadEdited() {
+    if (!content?.editedFile) return;
+    setError(null);
+    try {
+      await downloadMeetingEditedFile(content.editedFile);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not download the file.");
+    }
+  }
+
+  async function onRemoveEdited() {
+    if (!content?.editedFile || locked) return;
+    if (!window.confirm("Remove the edited file from this meeting?")) return;
+    const path = content.editedFile.path;
+    setError(null);
+    try {
+      const savedRow = await savePaintMeeting(meetingId, { ...content, editedFile: undefined });
+      if (meetingFileBelongs(meetingId, path)) await removeMeetingEditedFile(path);
+      setContent(meetingContentOf(savedRow));
+      setDirty(false);
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove the file.");
+    }
+  }
+
   async function onExport(kind: "pdf" | "docx") {
     if (!content || exporting) return;
     setExporting(kind);
@@ -430,11 +498,15 @@ export function MeetingEditorPage() {
       recipients.map((person) => person.email),
       [],
       meetingEmailSubject(content),
-      meetingEmailBody(content, `${meetingFileStem(content)}.pdf`),
+      meetingEmailBody(
+        content,
+        content.editedFile?.name ?? `${meetingFileStem(content)}.pdf`,
+      ),
       composeMethod,
     );
     try {
-      await downloadMeetingPdf(content);
+      if (content.editedFile) await downloadMeetingEditedFile(content.editedFile);
+      else await downloadMeetingPdf(content);
       setEmailOpen(false);
       if (result.warning) setError(result.warning);
     } catch (err) {
@@ -496,6 +568,9 @@ export function MeetingEditorPage() {
     if (!window.confirm("Delete this meeting?")) return;
     setError(null);
     try {
+      if (content?.editedFile && meetingFileBelongs(meetingId, content.editedFile.path)) {
+        await removeMeetingEditedFile(content.editedFile.path).catch(() => undefined);
+      }
       await deletePaintMeeting(meetingId);
       void navigate("/meetings");
     } catch (err) {
@@ -681,11 +756,48 @@ export function MeetingEditorPage() {
                     setEmailOpen(true);
                   }}
                 >
-                  Email PDF
+                  {content.editedFile ? "Email edited file" : "Email PDF"}
                 </button>
+                {content.editedFile ? (
+                  <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); void onDownloadEdited(); }}>
+                    Download edited file
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
+          <input
+            ref={editedFileRef}
+            type="file"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void onUploadEdited(file);
+            }}
+          />
+          {locked ? null : (
+            <button
+              type="button"
+              className="btn"
+              disabled={uploadingFile}
+              onClick={() => editedFileRef.current?.click()}
+            >
+              {uploadingFile ? "Uploading…" : content.editedFile ? "Replace file" : "Upload edited file"}
+            </button>
+          )}
+          {content.editedFile ? (
+            <span className="paint-meeting-edited">
+              <button type="button" onClick={() => void onDownloadEdited()}>
+                {content.editedFile.name}
+              </button>
+              {locked ? null : (
+                <button type="button" aria-label="Remove edited file" onClick={() => void onRemoveEdited()}>
+                  ×
+                </button>
+              )}
+            </span>
+          ) : null}
           <button type="button" className="btn btn-primary" onClick={() => void onSave()} disabled={saving || locked}>
             {locked ? "Locked" : saving ? "Saving…" : saved ? "Saved" : "Save"}
           </button>
