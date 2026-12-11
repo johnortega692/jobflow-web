@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { runExtractPaint } from "./extractPaintCore";
+import { runReadAwa } from "./readAwaCore";
 
 /** Vite dev server middleware — uses ANTHROPIC_API_KEY from .env.local */
 export function createExtractPaintMiddleware() {
@@ -17,8 +18,9 @@ export function createExtractPaintMiddleware() {
           const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
             image_base64?: string;
             media_type?: string;
+            task?: string;
           };
-          const result = await runExtractPaint(body);
+          const result = body.task === "awa" ? await runReadAwa(body) : await runExtractPaint(body);
           res.statusCode = 200;
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify(result));

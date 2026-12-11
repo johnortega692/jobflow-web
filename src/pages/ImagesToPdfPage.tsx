@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { awaPdfFilename } from "../lib/awaNumber";
+import { imagesToPdfBytes, type PdfImageSource } from "../lib/imagesToPdf";
 import { downloadPdfBytes } from "../lib/pdfDownload";
-import { imagesPdfFilename, imagesToPdfBytes, type PdfImageSource } from "../lib/imagesToPdf";
+import { readAwaNumber } from "../lib/readAwaNumber";
 import "./ImagesToPdfPage.css";
 
 const MAX_IMAGES = 40;
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_EDGE = 2200;
 
+type AwaStatus = "reading" | "ready" | "missing" | "error";
+
 type QueuedImage = {
   id: string;
   name: string;
   previewUrl: string;
   source: PdfImageSource;
+  awaNumber: string;
+  awaStatus: AwaStatus;
 };
 
 function isImageFile(file: File): boolean {
@@ -101,6 +107,8 @@ export function ImagesToPdfPage() {
           name: file.name,
           previewUrl: URL.createObjectURL(file),
           source,
+          awaNumber: "",
+          awaStatus: "reading",
         });
       } catch {
         failed.push(`Couldn't read ${file.name}. Save it as a JPG or PNG and try again.`);
@@ -111,8 +119,43 @@ export function ImagesToPdfPage() {
       setImages((current) => [...current, ...next]);
       setSelectedId((current) => current ?? next[0]?.id ?? null);
       setZoom(1);
+      startAwaReads(next);
     }
     setError(notes.length ? notes.join(" ") : null);
+  }
+
+  function startAwaReads(rows: QueuedImage[]) {
+    for (const row of rows) {
+      void readAwaNumber(row.source)
+        .then((awaNumber) => {
+          setImages((current) =>
+            current.map((image) => {
+              if (image.id !== row.id) return image;
+              if (image.awaNumber.trim()) return { ...image, awaStatus: "ready" };
+              return {
+                ...image,
+                awaNumber: awaNumber ?? "",
+                awaStatus: awaNumber ? "ready" : "missing",
+              };
+            }),
+          );
+        })
+        .catch((reason: unknown) => {
+          const message = reason instanceof Error ? reason.message : "Could not read the AWA number.";
+          setImages((current) =>
+            current.map((image) =>
+              image.id === row.id && image.awaStatus === "reading" ? { ...image, awaStatus: "error" } : image,
+            ),
+          );
+          setError((current) => current ?? message);
+        });
+    }
+  }
+
+  function setAwaNumber(id: string, value: string) {
+    setImages((current) =>
+      current.map((image) => (image.id === id ? { ...image, awaNumber: value, awaStatus: "ready" } : image)),
+    );
   }
 
   function removeImage(id: string) {
@@ -163,7 +206,13 @@ export function ImagesToPdfPage() {
     setError(null);
     try {
       const bytes = await imagesToPdfBytes(images.map((image) => image.source));
-      downloadPdfBytes(bytes, imagesPdfFilename(images.map((image) => image.name)));
+      downloadPdfBytes(
+        bytes,
+        awaPdfFilename(
+          images.map((image) => image.awaNumber),
+          images.map((image) => image.name),
+        ),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not build the PDF.");
     } finally {
@@ -185,6 +234,11 @@ export function ImagesToPdfPage() {
   }
 
   const selected = images.find((image) => image.id === selectedId) ?? images[0] ?? null;
+  const reading = images.some((image) => image.awaStatus === "reading");
+  const pdfName = awaPdfFilename(
+    images.map((image) => image.awaNumber),
+    images.map((image) => image.name),
+  );
 
   return (
     <section
@@ -200,7 +254,7 @@ export function ImagesToPdfPage() {
       <div>
         <h1>Images to PDF</h1>
         <p className="muted">
-          Drop photos here. Each image becomes a letter page, in the order you leave them. The PDF stays on this computer.
+          Drop photos of an AWA tag. Each image becomes a letter page. The PDF is named with the printed AWA number and stays on this computer.
         </p>
       </div>
 
@@ -226,7 +280,8 @@ export function ImagesToPdfPage() {
           <div className="images-pdf-viewer">
             <div className="images-pdf-viewer-bar">
               <span className="images-pdf-viewer-name" title={selected.name}>
-                {images.findIndex((image) => image.id === selected.id) + 1}. {selected.name}
+                {images.findIndex((image) => image.id === selected.id) + 1}.{" "}
+                {selected.awaNumber.trim() ? `AWA ${selected.awaNumber.trim()}` : selected.name}
               </span>
               <div className="images-pdf-zoom" role="group" aria-label="Preview zoom">
                 <button type="button" className={zoom === 1 ? "is-selected" : ""} onClick={() => setZoom(1)}>
@@ -247,7 +302,25 @@ export function ImagesToPdfPage() {
                 style={zoom > 1 ? { width: `${zoom * 100}%` } : undefined}
               />
             </div>
-            <p className="muted small images-pdf-viewer-hint">Use 2× or 3× and scroll to read the tag AWA number.</p>
+            <label className="images-pdf-awa">
+              <span>AWA number</span>
+              <input
+                value={selected.awaNumber}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={selected.awaStatus === "reading" ? "Reading…" : "Printed number"}
+                onChange={(event) => setAwaNumber(selected.id, event.target.value)}
+              />
+              <span className="muted small">
+                {selected.awaStatus === "reading"
+                  ? "Reading the printed number on the tag."
+                  : selected.awaStatus === "missing"
+                    ? "No printed AWA number found. Type it to name the PDF."
+                    : selected.awaStatus === "error"
+                      ? "Could not read this photo. Type the number to name the PDF."
+                      : `PDF file name: ${pdfName}`}
+              </span>
+            </label>
           </div>
           <ol className="images-pdf-list">
             {images.map((image, index) => (
@@ -282,7 +355,11 @@ export function ImagesToPdfPage() {
                   <span className="images-pdf-item-copy">
                     <span className="images-pdf-item-index">{index + 1}</span>
                     <span className="images-pdf-item-name" title={image.name}>
-                      {image.name}
+                      {image.awaStatus === "reading"
+                        ? "Reading AWA…"
+                        : image.awaNumber.trim()
+                          ? `AWA ${image.awaNumber.trim()}`
+                          : image.name}
                     </span>
                   </span>
                 </button>
@@ -306,8 +383,8 @@ export function ImagesToPdfPage() {
             ))}
           </ol>
           <div className="row-gap wrap">
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void download()}>
-              {busy ? "Building PDF…" : `Download PDF (${images.length})`}
+            <button type="button" className="btn btn-primary" disabled={busy || reading} onClick={() => void download()}>
+              {busy ? "Building PDF…" : reading ? "Reading AWA number…" : `Download ${pdfName}`}
             </button>
             <button type="button" className="btn btn-secondary" disabled={busy} onClick={clearAll}>
               Clear

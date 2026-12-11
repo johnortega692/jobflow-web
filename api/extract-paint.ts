@@ -1,4 +1,6 @@
-/** Vercel serverless — AI paint schedule import (single file, no sibling imports). */
+/** Vercel serverless — AI paint schedule import, and AWA number reads from tag photos. */
+
+import { runReadAwa } from "../server/readAwaCore.js";
 
 const MANUFACTURERS = [
   "BENJAMIN MOORE & CO",
@@ -38,7 +40,7 @@ type ExtractedPaintRow = {
   sheen: string;
 };
 
-type PaintBody = { image_base64?: string; media_type?: string };
+type PaintBody = { image_base64?: string; media_type?: string; task?: string };
 
 type VercelRequest = {
   method?: string;
@@ -211,7 +213,8 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const auth = req.headers?.authorization;
     const authStr = Array.isArray(auth) ? auth[0] : auth;
     await verifySupabaseUser(authStr);
-    const result = await runExtractPaint(parseBody(req.body));
+    const body = parseBody(req.body);
+    const result = body.task === "awa" ? await runReadAwa(body) : await runExtractPaint(body);
     return res.status(200).json(result);
   } catch (e) {
     const message = e instanceof Error ? e.message : "Import failed";

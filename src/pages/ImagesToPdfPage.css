@@ -116,8 +116,19 @@
   height: auto;
 }
 
-.images-pdf-viewer-hint {
-  margin: 0;
+.images-pdf-awa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.images-pdf-awa span:first-child {
+  font-weight: 650;
+}
+
+.images-pdf-awa input {
+  width: 9rem;
 }
 
 .images-pdf-list {
