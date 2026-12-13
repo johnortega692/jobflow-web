@@ -63,6 +63,13 @@ export function ProjectDashboardHeader({
         phone: j.gc_pm_phone.trim(),
         email: j.gc_pm_email.trim(),
       },
+      ...(j.gc_extra_pms ?? []).flatMap((row, index) => {
+        const name = displayName(row.name);
+        const phone = row.phone.trim();
+        const email = row.email.trim();
+        if (!name && !phone && !email) return [];
+        return [{ key: `gc-pm-${index}`, role: "GC PM", icon: "user" as const, name, phone, email }];
+      }),
       {
         key: "gc-super",
         role: "GC Super",
@@ -95,6 +102,13 @@ export function ProjectDashboardHeader({
         phone: j.gc_estimator_phone?.trim() ?? "",
         email: j.gc_estimator_email?.trim() ?? "",
       },
+      ...(j.gc_extra_estimators ?? []).flatMap((row, index) => {
+        const name = displayName(row.name);
+        const phone = row.phone.trim();
+        const email = row.email.trim();
+        if (!name && !phone && !email) return [];
+        return [{ key: `gc-estimator-${index}`, role: "Estimator", icon: "user" as const, name, phone, email }];
+      }),
       {
         key: "gc-pe",
         role: "PE",
@@ -103,6 +117,13 @@ export function ProjectDashboardHeader({
         phone: j.gc_engineer_phone?.trim() ?? "",
         email: j.gc_engineer_email?.trim() ?? "",
       },
+      ...(j.gc_extra_engineers ?? []).flatMap((row, index) => {
+        const name = displayName(row.name);
+        const phone = row.phone.trim();
+        const email = row.email.trim();
+        if (!name && !phone && !email) return [];
+        return [{ key: `gc-pe-${index}`, role: "PE", icon: "user" as const, name, phone, email }];
+      }),
       {
         key: "icbi-super",
         role: "ICBI Super",
@@ -240,6 +261,15 @@ export function ProjectDashboardHeader({
               <p className="muted small job-dashboard-wc-contract">Track contract: {trackJobLabel(project)}</p>
             )}
             <GcContactLine label="GC PM" name={j.gc_pm} phone={j.gc_pm_phone} email={j.gc_pm_email} />
+            {(j.gc_extra_pms ?? []).map((row, index) => (
+              <GcContactLine
+                key={`gc-pm-${index}`}
+                label="GC PM"
+                name={row.name}
+                phone={row.phone}
+                email={row.email}
+              />
+            ))}
             <GcContactLine
               label="GC Super"
               name={j.gc_superintendent}
@@ -261,12 +291,30 @@ export function ProjectDashboardHeader({
               phone={j.gc_estimator_phone}
               email={j.gc_estimator_email}
             />
+            {(j.gc_extra_estimators ?? []).map((row, index) => (
+              <GcContactLine
+                key={`gc-estimator-${index}`}
+                label="Estimator"
+                name={row.name}
+                phone={row.phone}
+                email={row.email}
+              />
+            ))}
             <GcContactLine
               label="PE"
               name={j.gc_engineer}
               phone={j.gc_engineer_phone}
               email={j.gc_engineer_email}
             />
+            {(j.gc_extra_engineers ?? []).map((row, index) => (
+              <GcContactLine
+                key={`gc-pe-${index}`}
+                label="PE"
+                name={row.name}
+                phone={row.phone}
+                email={row.email}
+              />
+            ))}
             {(icbiSuperintendent(j) || icbiSuperEmail(j)) && (
               <GcContactLine label="ICBI Super" name={icbiSuperintendent(j)} phone="" email={icbiSuperEmail(j)} />
             )}

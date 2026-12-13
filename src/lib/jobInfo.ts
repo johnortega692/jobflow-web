@@ -1,5 +1,5 @@
 import type { Project, ProjectForm, RfiFormData } from "../types/database.js";
-import { defaultJobInfo, type GcFloorSuper, type IcbiForeman, type JobInfoData } from "../types/jobInfo.js";
+import { defaultJobInfo, type GcExtraPerson, type GcFloorSuper, type IcbiForeman, type JobInfoData } from "../types/jobInfo.js";
 import {
   applyTransmittalContractNumber,
   mergeActiveTransmittalNumber,
@@ -24,6 +24,22 @@ export function parseGcFloorSupers(value: unknown): GcFloorSuper[] {
     const email = str(row.email).trim();
     if (!area && !name && !phone && !email) continue;
     rows.push({ area, name, phone, email });
+  }
+  return rows;
+}
+
+/** Extra GC people saved beside the first PM, estimator, or PE. Blank rows are dropped. */
+export function parseGcExtraPeople(value: unknown): GcExtraPerson[] {
+  if (!Array.isArray(value)) return [];
+  const rows: GcExtraPerson[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const name = str(row.name).trim();
+    const phone = str(row.phone).trim();
+    const email = str(row.email).trim();
+    if (!name && !phone && !email) continue;
+    rows.push({ name, phone, email });
   }
   return rows;
 }
@@ -147,6 +163,7 @@ export function normalizeJobInfo(raw: unknown, project: Pick<Project, "contracto
     gc_pm: str(o.gc_pm),
     gc_pm_phone: str(o.gc_pm_phone),
     gc_pm_email: str(o.gc_pm_email),
+    gc_extra_pms: parseGcExtraPeople(o.gc_extra_pms),
     gc_superintendent: str(o.gc_superintendent) || base.gc_superintendent,
     gc_super_phone: str(o.gc_super_phone),
     gc_super_email: str(o.gc_super_email),
@@ -154,9 +171,11 @@ export function normalizeJobInfo(raw: unknown, project: Pick<Project, "contracto
     gc_estimator: str(o.gc_estimator),
     gc_estimator_phone: str(o.gc_estimator_phone),
     gc_estimator_email: str(o.gc_estimator_email),
+    gc_extra_estimators: parseGcExtraPeople(o.gc_extra_estimators),
     gc_engineer: str(o.gc_engineer),
     gc_engineer_phone: str(o.gc_engineer_phone),
     gc_engineer_email: str(o.gc_engineer_email),
+    gc_extra_engineers: parseGcExtraPeople(o.gc_extra_engineers),
     owner_address: str(o.owner_address),
     owner_city_state_zip: str(o.owner_city_state_zip),
     owner_contact: str(o.owner_contact),
@@ -243,6 +262,7 @@ export function extraWorkSignatureContacts(info: JobInfoData | undefined): { lab
   if (!info) return [];
   const rows: [string, string, string][] = [
     ["GC PM", info.gc_pm, info.gc_pm_email],
+    ...(info.gc_extra_pms ?? []).map((row): [string, string, string] => ["GC PM", row.name, row.email]),
     ["GC superintendent", info.gc_superintendent, info.gc_super_email],
     ...(info.gc_floor_supers ?? []).map((row, index): [string, string, string] => [
       gcFloorSuperLabel(row, index),
@@ -250,7 +270,9 @@ export function extraWorkSignatureContacts(info: JobInfoData | undefined): { lab
       row.email ?? "",
     ]),
     ["GC estimator", info.gc_estimator, info.gc_estimator_email ?? ""],
+    ...(info.gc_extra_estimators ?? []).map((row): [string, string, string] => ["GC estimator", row.name, row.email]),
     ["GC PE", info.gc_engineer, info.gc_engineer_email ?? ""],
+    ...(info.gc_extra_engineers ?? []).map((row): [string, string, string] => ["GC PE", row.name, row.email]),
     ["Project manager", info.icbi_pm, info.icbi_pm_email],
     ["Superintendent", info.field_request_super, info.icbi_super_email],
     ...projectForemanContacts(info).map((foreman): [string, string, string] => ["Foreman", foreman.name, foreman.email]),
@@ -289,6 +311,9 @@ export function syncLegacyFieldOrderFields(info: JobInfoData): JobInfoData {
   return {
     ...info,
     gc_floor_supers: parseGcFloorSupers(info.gc_floor_supers),
+    gc_extra_pms: parseGcExtraPeople(info.gc_extra_pms),
+    gc_extra_estimators: parseGcExtraPeople(info.gc_extra_estimators),
+    gc_extra_engineers: parseGcExtraPeople(info.gc_extra_engineers),
     icbi_pm: pm,
     field_request_pm: pm,
     field_request_super: superName,
@@ -396,6 +421,11 @@ export function gcAttnChoices(info: JobInfoData | undefined): GcAttnChoice[] {
   };
   const rows: GcAttnChoice[] = [
     { role: takeRole("PM"), name: info.gc_pm.trim(), phone: info.gc_pm_phone.trim() },
+    ...(info.gc_extra_pms ?? []).map((row) => ({
+      role: takeRole("PM"),
+      name: row.name.trim(),
+      phone: row.phone.trim(),
+    })),
     { role: takeRole("Super"), name: superintendent.name, phone: superintendent.phone },
     ...(info.gc_floor_supers ?? []).map((row, index) => ({
       role: takeRole(gcFloorSuperLabel(row, index)),
@@ -403,7 +433,17 @@ export function gcAttnChoices(info: JobInfoData | undefined): GcAttnChoice[] {
       phone: row.phone.trim(),
     })),
     { role: takeRole("Estimator"), name: info.gc_estimator.trim(), phone: info.gc_estimator_phone?.trim() ?? "" },
+    ...(info.gc_extra_estimators ?? []).map((row) => ({
+      role: takeRole("Estimator"),
+      name: row.name.trim(),
+      phone: row.phone.trim(),
+    })),
     { role: takeRole("PE"), name: info.gc_engineer.trim(), phone: info.gc_engineer_phone?.trim() ?? "" },
+    ...(info.gc_extra_engineers ?? []).map((row) => ({
+      role: takeRole("PE"),
+      name: row.name.trim(),
+      phone: row.phone.trim(),
+    })),
   ];
   return rows.filter((row) => row.name);
 }

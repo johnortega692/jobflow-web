@@ -13,6 +13,13 @@ export type GcFloorSuper = {
   email: string;
 };
 
+/** Another GC person in the same role. The first person stays in the single name, phone, and email fields. */
+export type GcExtraPerson = {
+  name: string;
+  phone: string;
+  email: string;
+};
+
 /** Job Info tab fields — aligned with desktop `collect_job_data()` → `job_info`. */
 
 export type JobInfoData = {
@@ -40,6 +47,8 @@ export type JobInfoData = {
   gc_pm: string;
   gc_pm_phone: string;
   gc_pm_email: string;
+  /** More GC project managers besides gc_pm. */
+  gc_extra_pms: GcExtraPerson[];
   gc_superintendent: string;
   gc_super_phone: string;
   gc_super_email: string;
@@ -48,9 +57,13 @@ export type JobInfoData = {
   gc_estimator: string;
   gc_estimator_phone: string;
   gc_estimator_email: string;
+  /** More GC estimators besides gc_estimator. */
+  gc_extra_estimators: GcExtraPerson[];
   gc_engineer: string;
   gc_engineer_phone: string;
   gc_engineer_email: string;
+  /** More GC project engineers besides gc_engineer. */
+  gc_extra_engineers: GcExtraPerson[];
   owner_address: string;
   owner_city_state_zip: string;
   owner_contact: string;
@@ -138,6 +151,7 @@ export function defaultJobInfo(): JobInfoData {
     gc_pm: "",
     gc_pm_phone: "",
     gc_pm_email: "",
+    gc_extra_pms: [],
     gc_superintendent: "TBD",
     gc_super_phone: "",
     gc_super_email: "",
@@ -145,9 +159,11 @@ export function defaultJobInfo(): JobInfoData {
     gc_estimator: "",
     gc_estimator_phone: "",
     gc_estimator_email: "",
+    gc_extra_estimators: [],
     gc_engineer: "",
     gc_engineer_phone: "",
     gc_engineer_email: "",
+    gc_extra_engineers: [],
     owner_address: "",
     owner_city_state_zip: "",
     owner_contact: "",

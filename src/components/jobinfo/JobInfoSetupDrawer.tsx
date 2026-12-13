@@ -15,7 +15,7 @@ import { verifyJobAddress, type AddressCheck, type VerifiedAddress } from "../..
 import { gcCompanyName } from "../../lib/gcCompanyName";
 import { supabase } from "../../lib/supabase";
 import { jobArchitectAddressOneLine, jobCityZipCountyLine, normalizeJobInfo, parseProjectDataBlob, seedJobInfoTeamFromTracker, syncLegacyFieldOrderFields } from "../../lib/jobInfo";
-import type { GcFloorSuper } from "../../types/jobInfo";
+import type { GcExtraPerson, GcFloorSuper } from "../../types/jobInfo";
 import { applyProposalImportPatch, importJobInfoFromProposalPdf } from "../../lib/proposalPdfImport";
 import { commitProjectUpdate, recordProjectActivity } from "../../lib/projectActivity";
 import {
@@ -121,6 +121,104 @@ function fieldClass(filled: boolean, extra?: string): string {
 
 function blankFloorSuper(): GcFloorSuper {
   return { area: "", name: "", phone: "", email: "" };
+}
+
+function blankExtraPerson(): GcExtraPerson {
+  return { name: "", phone: "", email: "" };
+}
+
+function AddPersonButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="job-info-person-add" aria-label={label} title={label} onClick={onClick}>
+      +
+    </button>
+  );
+}
+
+function RemovePersonButton({ label, name, onClick }: { label: string; name?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="job-info-person-remove"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        const who = name?.trim();
+        if (!window.confirm(who ? `Remove ${who}?` : `${label}?`)) return;
+        onClick();
+      }}
+    >
+      ×
+    </button>
+  );
+}
+
+function GcExtraPeople({
+  role,
+  rows,
+  onChange,
+}: {
+  role: string;
+  rows: GcExtraPerson[];
+  onChange: (rows: GcExtraPerson[]) => void;
+}) {
+  return (
+    <>
+      {rows.map((row, index) => (
+        <div
+          key={`${role}-${index}`}
+          className={fieldClass(
+            !isBlank(row.name) && !isBlank(row.phone) && !isBlank(row.email),
+            "job-info-people-row job-info-extra-person-row",
+          )}
+        >
+          <span className="job-info-people-role">
+            {role}
+            <RemovePersonButton
+              label={`Remove ${role} ${index + 2}`}
+              name={row.name}
+              onClick={() => onChange(rows.filter((_, i) => i !== index))}
+            />
+          </span>
+          <input
+            aria-label={`${role} ${index + 2} name`}
+            placeholder="Name"
+            className={inputClass(row.name)}
+            value={row.name}
+            onChange={(e) => {
+              const name = e.target.value;
+              onChange(rows.map((item, i) => (i === index ? { ...item, name } : item)));
+            }}
+          />
+          <input
+            aria-label={`${role} ${index + 2} phone`}
+            type="tel"
+            placeholder="Phone"
+            className={inputClass(row.phone)}
+            value={row.phone}
+            onChange={(e) => {
+              const phone = e.target.value;
+              onChange(rows.map((item, i) => (i === index ? { ...item, phone } : item)));
+            }}
+          />
+          <div className="job-info-people-cell">
+            <input
+              aria-label={`${role} ${index + 2} email`}
+              type="email"
+              placeholder="Email"
+              className={inputClass(row.email)}
+              value={row.email}
+              onChange={(e) => {
+                const email = e.target.value;
+                onChange(rows.map((item, i) => (i === index ? { ...item, email } : item)));
+              }}
+            />
+            <EmailAddressWarning value={row.email} compact />
+          </div>
+        </div>
+      ))}
+    </>
+  );
 }
 
 function sameProgress(a: Record<string, SectionProgress>, b: Record<string, SectionProgress>): boolean {
@@ -1316,7 +1414,13 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                   <span>Email</span>
                 </div>
                 <div className={fieldClass(!isBlank(j.gc_pm) && !isBlank(j.gc_pm_phone) && !isBlank(j.gc_pm_email), "job-info-people-row")}>
-                  <span className="job-info-people-role">PM</span>
+                  <span className="job-info-people-role">
+                    PM
+                    <AddPersonButton
+                      label="Add a PM"
+                      onClick={() => setJobInfo({ gc_extra_pms: [...(j.gc_extra_pms ?? []), blankExtraPerson()] })}
+                    />
+                  </span>
                   <input aria-label="PM" className={inputClass(j.gc_pm)} value={j.gc_pm} onChange={(e) => setJobInfo({ gc_pm: e.target.value })} />
                   <input
                     aria-label="PM phone"
@@ -1336,8 +1440,21 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                     <EmailAddressWarning value={j.gc_pm_email} compact />
                   </div>
                 </div>
+                <GcExtraPeople
+                  role="PM"
+                  rows={j.gc_extra_pms ?? []}
+                  onChange={(gc_extra_pms) => setJobInfo({ gc_extra_pms })}
+                />
                 <div className={fieldClass(!isBlank(j.gc_superintendent) && !isBlank(j.gc_super_phone) && !isBlank(j.gc_super_email), "job-info-people-row")}>
-                  <span className="job-info-people-role">Super</span>
+                  <span className="job-info-people-role">
+                    Super
+                    <AddPersonButton
+                      label="Add a floor super"
+                      onClick={() =>
+                        setJobInfo({ gc_floor_supers: [...(j.gc_floor_supers ?? []), blankFloorSuper()] })
+                      }
+                    />
+                  </span>
                   <input
                     aria-label="GC superintendent"
                     className={inputClass(j.gc_superintendent)}
@@ -1431,31 +1548,27 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                       />
                       <EmailAddressWarning value={row.email} compact />
                     </div>
-                    <button
-                      type="button"
-                      className="job-info-floor-super-remove"
-                      aria-label={`Remove floor super ${index + 1}`}
+                    <RemovePersonButton
+                      label={`Remove floor super ${index + 1}`}
+                      name={row.name}
                       onClick={() =>
                         setJobInfo({
                           gc_floor_supers: (j.gc_floor_supers ?? []).filter((_, i) => i !== index),
                         })
                       }
-                    >
-                      Remove
-                    </button>
+                    />
                   </div>
                 ))}
-                <button
-                  type="button"
-                  className="link-btn job-info-floor-super-add"
-                  onClick={() =>
-                    setJobInfo({ gc_floor_supers: [...(j.gc_floor_supers ?? []), blankFloorSuper()] })
-                  }
-                >
-                  Add a floor super
-                </button>
                 <div className={fieldClass(!isBlank(j.gc_estimator) && !isBlank(j.gc_estimator_phone) && !isBlank(j.gc_estimator_email), "job-info-people-row")}>
-                  <span className="job-info-people-role">Estimator</span>
+                  <span className="job-info-people-role">
+                    Estim.
+                    <AddPersonButton
+                      label="Add an estimator"
+                      onClick={() =>
+                        setJobInfo({ gc_extra_estimators: [...(j.gc_extra_estimators ?? []), blankExtraPerson()] })
+                      }
+                    />
+                  </span>
                   <input
                     aria-label="Estimator"
                     className={inputClass(j.gc_estimator)}
@@ -1480,8 +1593,21 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                     <EmailAddressWarning value={j.gc_estimator_email} compact />
                   </div>
                 </div>
+                <GcExtraPeople
+                  role="Estim."
+                  rows={j.gc_extra_estimators ?? []}
+                  onChange={(gc_extra_estimators) => setJobInfo({ gc_extra_estimators })}
+                />
                 <div className={fieldClass(!isBlank(j.gc_engineer) && !isBlank(j.gc_engineer_phone) && !isBlank(j.gc_engineer_email), "job-info-people-row")}>
-                  <span className="job-info-people-role">PE</span>
+                  <span className="job-info-people-role">
+                    PE
+                    <AddPersonButton
+                      label="Add a PE"
+                      onClick={() =>
+                        setJobInfo({ gc_extra_engineers: [...(j.gc_extra_engineers ?? []), blankExtraPerson()] })
+                      }
+                    />
+                  </span>
                   <input
                     aria-label="Project engineer"
                     className={inputClass(j.gc_engineer)}
@@ -1506,6 +1632,11 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
                     <EmailAddressWarning value={j.gc_engineer_email} compact />
                   </div>
                 </div>
+                <GcExtraPeople
+                  role="PE"
+                  rows={j.gc_extra_engineers ?? []}
+                  onChange={(gc_extra_engineers) => setJobInfo({ gc_extra_engineers })}
+                />
               </div>
             </div>
           </JobSection>
