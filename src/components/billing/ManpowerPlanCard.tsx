@@ -46,9 +46,9 @@ import {
   type ManpowerPhaseId,
   type ProjectBillingData,
 } from "../../types/projectBilling";
-import { weeklyHoursPdfFilename } from "../../lib/pdfFilenames";
+import { weeklyHoursPdfFilename, whatIfWeeklyHoursPdfFilename } from "../../lib/pdfFilenames";
 import { downloadPdfBytes } from "../../lib/pdfDownload";
-import type { WeeklyPrintLayout, WeeklyPrintMeasure } from "../../lib/weeklyHoursPrint";
+import type { WeeklyPrintCell, WeeklyPrintLayout, WeeklyPrintMeasure } from "../../lib/weeklyHoursPrint";
 import { GcScheduleImport } from "./GcScheduleImport";
 import { GcSchedulePanel } from "./GcSchedulePanel";
 import { ManpowerHeaderPencilIcon } from "./ManpowerHeaderPillIcons";
@@ -768,57 +768,74 @@ export function ManpowerPlanCard({
   );
   const showWeekly = isField || !monthlyBilling || planView === "weekly";
 
+  async function downloadWeeklyHoursPdf(
+    measure: WeeklyPrintMeasure,
+    layout: WeeklyPrintLayout,
+    hideEquipmentPricing: boolean,
+    source?: {
+      weekStarts: string[];
+      cells: WeeklyPrintCell[];
+      holidays: string[];
+      rainDays: string[];
+      delayDays: string[];
+      filename: string;
+    },
+  ) {
+    const printWeeks = source?.weekStarts ?? weeks;
+    const printHolidays = source?.holidays ?? billing.holidays ?? [];
+    const { buildWeeklyHoursPdf } = await import("../../lib/weeklyHoursPdf");
+    const bytes = await buildWeeklyHoursPdf({
+      jobNumber,
+      jobName,
+      contractLabel: TRANSMITTAL_CONTRACT_LABELS[activeContract],
+      weekStarts: printWeeks,
+      phases: visiblePhases.map((phase) => ({ id: phase.id, costCode: phase.costCode, name: phase.name })),
+      cells: source?.cells ?? billing.manpowerCells,
+      holidays: printHolidays,
+      rainDays: source?.rainDays ?? billing.rainDays ?? [],
+      delayDays: source?.delayDays ?? billing.delayDays ?? [],
+      measure,
+      layout,
+      companyName: branding.companyName,
+      logoUrl: branding.logoUrl,
+      printedAt: new Date(),
+      equipment: (billing.rentalEquipment ?? [])
+        .filter((item) => item.name.trim())
+        .map((item) => {
+          const weekOverrides = new Map<string, number>();
+          const dayOverrides = new Map<string, number>();
+          for (const cell of billing.rentalEquipmentCells ?? []) {
+            if (cell.equipmentId !== item.id) continue;
+            if (cell.dayIso) dayOverrides.set(cell.dayIso, cell.quantity);
+            else weekOverrides.set(cell.weekStartIso, cell.quantity);
+          }
+          const quote = rentalQuoteForLine(item, printHolidays);
+          const weekQuantity = (week: string) => (weekOverrides.has(week) ? weekOverrides.get(week)! : null);
+          const dayQuantity = (iso: string) => (dayOverrides.has(iso) ? dayOverrides.get(iso)! : null);
+          return {
+            name: item.name.trim(),
+            labels: printWeeks.map(
+              (week) => rentalWeekFill(item, week, weekQuantity(week), printHolidays)?.label ?? "",
+            ),
+            dayLabels: printWeeks.flatMap((week) =>
+              weekDayIsos(week).map((iso) => {
+                const fill = rentalDayFill(item, iso, weekQuantity(week), dayQuantity(iso), printHolidays);
+                return fill && fill.quantity > 0 ? "X" : "";
+              }),
+            ),
+            quantities: printWeeks.map((week) => rentalWeekFill(item, week, weekQuantity(week), printHolidays)?.quantity ?? 0),
+            costLabel: hideEquipmentPricing || !(quote && quote.total > 0) ? "" : formatMoney0(quote.total),
+          };
+        }),
+    });
+    downloadPdfBytes(bytes, source?.filename ?? weeklyHoursPdfFilename(jobName, jobNumber));
+  }
+
   async function printWeeklyHours(measure: WeeklyPrintMeasure, layout: WeeklyPrintLayout, hideEquipmentPricing = false) {
     setPrintBusy(true);
     setPrintError(null);
     try {
-      const { buildWeeklyHoursPdf } = await import("../../lib/weeklyHoursPdf");
-      const bytes = await buildWeeklyHoursPdf({
-        jobNumber,
-        jobName,
-        contractLabel: TRANSMITTAL_CONTRACT_LABELS[activeContract],
-        weekStarts: weeks,
-        phases: visiblePhases.map((phase) => ({ id: phase.id, costCode: phase.costCode, name: phase.name })),
-        cells: billing.manpowerCells,
-        holidays: billing.holidays ?? [],
-        rainDays: billing.rainDays ?? [],
-        delayDays: billing.delayDays ?? [],
-        measure,
-        layout,
-        companyName: branding.companyName,
-        logoUrl: branding.logoUrl,
-        printedAt: new Date(),
-        equipment: (billing.rentalEquipment ?? [])
-          .filter((item) => item.name.trim())
-          .map((item) => {
-            const weekOverrides = new Map<string, number>();
-            const dayOverrides = new Map<string, number>();
-            for (const cell of billing.rentalEquipmentCells ?? []) {
-              if (cell.equipmentId !== item.id) continue;
-              if (cell.dayIso) dayOverrides.set(cell.dayIso, cell.quantity);
-              else weekOverrides.set(cell.weekStartIso, cell.quantity);
-            }
-            const holidays = billing.holidays ?? [];
-            const quote = rentalQuoteForLine(item, holidays);
-            const weekQuantity = (week: string) => (weekOverrides.has(week) ? weekOverrides.get(week)! : null);
-            const dayQuantity = (iso: string) => (dayOverrides.has(iso) ? dayOverrides.get(iso)! : null);
-            return {
-              name: item.name.trim(),
-              labels: weeks.map(
-                (week) => rentalWeekFill(item, week, weekQuantity(week), holidays)?.label ?? "",
-              ),
-              dayLabels: weeks.flatMap((week) =>
-                weekDayIsos(week).map((iso) => {
-                  const fill = rentalDayFill(item, iso, weekQuantity(week), dayQuantity(iso), holidays);
-                  return fill && fill.quantity > 0 ? "X" : "";
-                }),
-              ),
-              quantities: weeks.map((week) => rentalWeekFill(item, week, weekQuantity(week), holidays)?.quantity ?? 0),
-              costLabel: hideEquipmentPricing || !(quote && quote.total > 0) ? "" : formatMoney0(quote.total),
-            };
-          }),
-      });
-      downloadPdfBytes(bytes, weeklyHoursPdfFilename(jobName, jobNumber));
+      await downloadWeeklyHoursPdf(measure, layout, hideEquipmentPricing);
     } catch (error) {
       setPrintError(error instanceof Error ? error.message : "Could not save the weekly hours.");
     } finally {
@@ -1585,6 +1602,12 @@ export function ManpowerPlanCard({
           rainDays={billing.rainDays}
           delayDays={billing.delayDays}
           onClose={() => setWhatIfOpen(false)}
+          onPrintWeekly={(measure, layout, hideEquipmentPricing, source) =>
+            downloadWeeklyHoursPdf(measure, layout, hideEquipmentPricing, {
+              ...source,
+              filename: whatIfWeeklyHoursPdfFilename(jobName, jobNumber),
+            })
+          }
         />
       ) : null}
 

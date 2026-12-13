@@ -18,6 +18,7 @@ import {
 } from "../types/tradeDocuments";
 import { downloadTradeSubmittalPdf, type SubmittalPdfFloorSection } from "./tradeSubmittalPdf";
 import { paintRevisionChangeLabel } from "./paintBrushouts";
+import { formatSheenSelection, parseSheenSelection } from "./paintCatalog";
 
 const SUBMITTAL_CSS = `
 @page { size: letter; margin: 0.5in 0.55in; }
@@ -91,6 +92,27 @@ table tr { page-break-inside: avoid; break-inside: avoid; }
 
 type ProjectInfo = ProjectPrintInfo;
 
+function scheduleSheen(sheen: string): string {
+  return formatSheenSelection(parseSheenSelection(sheen));
+}
+
+function paintItemNote(item: PaintItem): string {
+  if (!item.show_note) return "";
+  const note = item.note?.trim() ?? "";
+  if (!note) return "";
+  const label = item.label.trim();
+  if (!label) return note;
+  const prefix = `${label}:`;
+  if (note.toLowerCase().startsWith(prefix.toLowerCase())) return note;
+  return `${prefix} ${note}`;
+}
+
+function paintNoteRow(item: PaintItem, colspan: number): string {
+  const note = paintItemNote(item);
+  if (!note) return "";
+  return `<tr><td colspan="${colspan}" style="padding:1px 8px 6px;font-size:9pt;font-style:italic;color:#333;">${esc(note)}</td></tr>`;
+}
+
 function paintTableRows(
   items: PaintItem[],
   isSub: boolean,
@@ -110,8 +132,8 @@ function paintTableRows(
           <td>${esc(item.previous_color)}</td>
           <td><strong>${esc(displayColor)}</strong></td>
           <td>${esc(item.product)}</td>
-          <td>${esc(item.sheen)}</td>
-        </tr>`;
+          <td>${esc(scheduleSheen(item.sheen))}</td>
+        </tr>${paintNoteRow(item, showLocation ? 7 : 6)}`;
       }
       const change = markRevision ? paintRevisionChangeLabel(item, previousItems) : null;
       const changeCell =
@@ -120,15 +142,16 @@ function paintTableRows(
           : change
             ? `<td>${esc(change)}</td>`
             : "";
+      const cols = 5 + (showLocation ? 1 : 0) + (changeCell ? 1 : 0);
       return `<tr>
         <td>${i + 1}</td>
         <td>${esc(item.label)}</td>
         ${locationCell}
         <td><strong>${esc(displayColor)}</strong></td>
         <td>${esc(item.product)}</td>
-        <td>${esc(item.sheen)}</td>
+        <td>${esc(scheduleSheen(item.sheen))}</td>
         ${changeCell}
-      </tr>`;
+      </tr>${paintNoteRow(item, cols)}`;
     })
     .join("");
 }
@@ -185,7 +208,7 @@ function paintItemRowsForPdf(
         item.previous_color.trim(),
         displayColor,
         item.product.trim(),
-        item.sheen.trim(),
+        scheduleSheen(item.sheen),
       ];
     }
     const row = [
@@ -194,7 +217,7 @@ function paintItemRowsForPdf(
       ...location,
       displayColor,
       item.product.trim(),
-      item.sheen.trim(),
+      scheduleSheen(item.sheen),
     ];
     if (markRevision) row.push(paintRevisionChangeLabel(item, previousItems) ?? "");
     return row;
@@ -258,6 +281,7 @@ export function buildPaintSubmittalSections(
     sections.push({
       ...cols,
       rows: paintItemRowsForPdf(primaryItems, isSub, previousItems, showLocation),
+      rowNotes: primaryItems.map(paintItemNote),
     });
   }
 
@@ -268,6 +292,7 @@ export function buildPaintSubmittalSections(
       bannerSpec: secondarySpecSection(data),
       ...secondaryCols,
       rows: paintItemRowsForPdf(secondaryItems, isSub, previousItems, false),
+      rowNotes: secondaryItems.map(paintItemNote),
     });
   }
 

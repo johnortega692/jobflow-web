@@ -140,6 +140,9 @@ export type CrewSpanWhatIf = CrewWhatIf & {
 /**
  * The what-if crew covers the whole job, the first N planned weeks, or the first N days.
  * Weeks and days outside that window stay on the plan crew.
+ * weekOn picks individual weeks instead of the first N.
+ * dayOn picks individual days inside those weeks instead of the first N days.
+ * With apprenticesOnly, covered weeks and days keep the plan journeymen and add apprentices.
  */
 export function crewSpanWhatIf(input: {
   weekHours: number[];
@@ -150,6 +153,14 @@ export function crewSpanWhatIf(input: {
   planJourneymen?: number;
   span: CrewSpan;
   amount: number;
+  /** Days and weeks keep the plan journeymen and only add apprentices. */
+  apprenticesOnly?: boolean;
+  /** When set on a weeks span, true applies the crew to that week. */
+  weekOn?: boolean[];
+  /** Per-week day hours, Monday through Sunday. Used with dayOn on a days span. */
+  dayHours?: number[][];
+  /** When set on a days span, true applies the crew to that calendar day. */
+  dayOn?: boolean[][];
 }): CrewSpanWhatIf | null {
   const journeymen = Math.max(0, Math.round(nonNegative(input.journeymen)));
   const apprentices = Math.max(0, Math.round(nonNegative(input.apprentices)));
@@ -184,26 +195,61 @@ export function crewSpanWhatIf(input: {
     };
   }
 
-  const dailyLabor = 8 * (journeymen * planRate + apprentices * apprenticeRate);
+  const spanJourneymen = input.apprenticesOnly ? planJourneymen : journeymen;
+  const spanHeads = spanJourneymen + apprentices;
+  const spanDailyLabor = 8 * (spanJourneymen * planRate + apprentices * apprenticeRate);
   const planDailyCost = planJourneymen * 8 * planRate;
   const weeks: SpanWeek[] = weekHours.map(() => ({ hours: 0, cost: 0, scale: 1 }));
 
   if (input.span === "weeks") {
     let covered = 0;
     const cover = Math.floor(amount);
+    const picked = input.weekOn;
     weekHours.forEach((hours, index) => {
       if (!(hours > 0)) return;
-      const useCrew = covered < cover;
+      const useCrew = picked ? picked[index] === true : covered < cover;
       covered += 1;
-      if (!useCrew || planJourneymen === 0) {
+      if (!useCrew || planJourneymen === 0 || spanHeads === 0) {
         weeks[index] = { hours, cost: hours * planRate, scale: 1 };
         return;
       }
-      const nextHours = (hours * heads) / planJourneymen;
+      const nextHours = (hours * spanHeads) / planJourneymen;
       weeks[index] = {
         hours: nextHours,
-        cost: (hours / (planJourneymen * 8)) * dailyLabor,
+        cost: (hours / (planJourneymen * 8)) * spanDailyLabor,
         scale: nextHours / hours,
+      };
+    });
+  } else if (input.dayHours) {
+    weekHours.forEach((hours, index) => {
+      if (planJourneymen === 0 || spanHeads === 0) {
+        weeks[index] = { hours, cost: hours * planRate, scale: 1 };
+        return;
+      }
+      const days = input.dayHours?.[index] ?? [];
+      const flags = input.dayOn?.[index];
+      let nextHours = 0;
+      let nextCost = 0;
+      let listed = 0;
+      days.forEach((dayHours, dayIndex) => {
+        const day = nonNegative(dayHours);
+        listed += day;
+        const useCrew = flags ? flags[dayIndex] === true : day > 0;
+        if (day > 0 && useCrew) {
+          nextHours += (day * spanHeads) / planJourneymen;
+          nextCost += (day / (planJourneymen * 8)) * spanDailyLabor;
+        } else {
+          nextHours += day;
+          nextCost += day * planRate;
+        }
+      });
+      const unlisted = Math.max(0, hours - listed);
+      nextHours += unlisted;
+      nextCost += unlisted * planRate;
+      weeks[index] = {
+        hours: nextHours,
+        cost: nextCost,
+        scale: hours > 0 ? nextHours / hours : 1,
       };
     });
   } else {
@@ -217,18 +263,18 @@ export function crewSpanWhatIf(input: {
       const take = Math.min(remaining, weekDays);
       remaining -= take;
       const unchanged = weekDays - take;
-      const nextHours = take * heads * 8 + unchanged * planJourneymen * 8;
+      const nextHours = take * spanHeads * 8 + unchanged * planJourneymen * 8;
       weeks[index] = {
         hours: nextHours,
-        cost: take * dailyLabor + unchanged * planDailyCost,
+        cost: take * spanDailyLabor + unchanged * planDailyCost,
         scale: hours > 0 ? nextHours / hours : 1,
       };
     });
     if (remaining > 0.0001 && planJourneymen > 0) {
       let index = weekHours.length - 1;
       while (index >= 0 && !(weekHours[index]! > 0)) index -= 1;
-      const extraHours = remaining * heads * 8;
-      const extraCost = remaining * dailyLabor;
+      const extraHours = remaining * spanHeads * 8;
+      const extraCost = remaining * spanDailyLabor;
       if (index >= 0) {
         const current = weeks[index]!;
         const base = weekHours[index]!;
@@ -252,7 +298,7 @@ export function crewSpanWhatIf(input: {
     cost,
     planCost,
     savings: planCost - cost,
-    breakEvenDays: dailyLabor > 0 ? planCost / dailyLabor : 0,
+    breakEvenDays: spanDailyLabor > 0 ? planCost / spanDailyLabor : 0,
     planDays: planCrewDays(planHours, planJourneymen),
     laborRate: hours > 0 ? cost / hours : 0,
     weeks,

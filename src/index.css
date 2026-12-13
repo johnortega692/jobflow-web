@@ -10759,11 +10759,16 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-items-header,
+.paint-item-block,
 .paint-item-row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   box-sizing: border-box;
+}
+
+.paint-item-block {
+  row-gap: 0.15rem;
 }
 
 .paint-items-header {
@@ -10902,8 +10907,9 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-col .paint-primer-select {
-  width: auto;
-  flex: 1 1 auto;
+  width: 10.5rem;
+  flex: 0 1 10.5rem;
+  max-width: 10.5rem;
   min-width: 0;
   height: 26px;
   min-height: 26px;
@@ -11282,15 +11288,16 @@ tr.budget-hours-pdf-hidden td {
 
 .paint-pdf-toggle {
   height: var(--paint-control-height, 32px);
-  min-width: 34px;
-  padding: 0 6px;
+  min-width: 0;
+  padding: 0 3px;
   border-radius: 6px;
   border: 1px solid var(--accent);
   background: transparent;
   color: var(--accent);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-size: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -11303,6 +11310,39 @@ tr.budget-hours-pdf-hidden td {
   border-color: var(--border);
   color: var(--muted);
   text-decoration: line-through;
+}
+
+.paint-note-toggle:not(.is-on) {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.paint-note-toggle.is-on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.paint-item-note {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0 0 0.15rem;
+}
+
+.paint-item-note-label {
+  flex: 0 0 auto;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.paint-item-note input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  font-size: 0.82rem;
 }
 
 .paint-item-row--pdf-hidden {
@@ -11341,7 +11381,7 @@ tr.budget-hours-pdf-hidden td {
 .paint-row-menu-pop {
   position: fixed;
   z-index: 80;
-  width: 10.5rem;
+  width: 12.25rem;
   padding: 0.3rem;
   display: flex;
   flex-direction: column;
@@ -16773,6 +16813,67 @@ a.job-tracker-tab {
   grid-column: span 6;
 }
 
+.job-address-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.job-address-verify-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.job-address-verify-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.job-address-check {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.job-address-check-ok,
+.job-address-check-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.job-address-check-ok {
+  color: var(--ok);
+}
+
+.job-address-check-note {
+  color: var(--muted);
+}
+
+.job-address-suggestion {
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.job-address-suggestion:hover {
+  border-color: var(--accent);
+}
+
 .jobinfo-form .job-info-text-link {
   display: inline-flex;
   width: auto;
@@ -16919,6 +17020,36 @@ a.job-tracker-tab {
 .jobinfo-form .job-info-people--icbi .job-info-people-head,
 .jobinfo-form .job-info-people--icbi .job-info-people-row {
   grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1.4fr);
+}
+
+.jobinfo-form .job-info-foreman-picks {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.job-info-foreman-pick,
+.job-foreman-picks .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.job-foreman-picks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.job-foreman-picks legend {
+  font-size: inherit;
+  padding: 0;
+  margin-bottom: 6px;
 }
 
 .jobinfo-form .job-info-people-head {
@@ -19552,6 +19683,37 @@ input.readonly {
   font-size: 0.82rem;
 }
 
+.paint-catalog-voc-note {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.paint-catalog-topcoat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem 0.35rem 1.6rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 0.82rem;
+}
+
+.paint-catalog-topcoat select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.paint-topcoat-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .paint-catalog-coverage {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -19571,10 +19733,9 @@ input.readonly {
 }
 
 .paint-catalog-sheen-row {
-  height: 38px;
-  padding: 0 0.4rem;
+  min-height: 38px;
+  padding: 0.15rem 0.4rem;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-  overflow: hidden;
 }
 
 .paint-catalog-sheen-label {
@@ -20982,6 +21143,34 @@ input.readonly {
   align-items: center;
 }
 
+.billing-week-head.is-toggle {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lp-what-if-week-toggle {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.lp-what-if-week-toggle.is-on {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.18);
+  color: inherit;
+}
+
+.lp-what-if-week-toggle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .billing-week-caret {
   margin-left: 1px;
   color: var(--muted);
@@ -21256,6 +21445,11 @@ input.readonly {
   width: 5.4rem;
   min-width: 5.4rem;
   text-align: center;
+}
+
+.billing-week-detail-day-col .lp-what-if-week-toggle {
+  display: block;
+  margin: 0 auto 4px;
 }
 
 .billing-week-detail-day-col.is-holiday {
@@ -21917,6 +22111,11 @@ td.billing-manpower-week-col--beyond-contract,
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
+}
+
+.lp-what-if-stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .lp-what-if-form {

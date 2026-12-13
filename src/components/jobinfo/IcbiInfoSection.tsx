@@ -4,6 +4,7 @@ import { useLetterhead } from "../../contexts/LetterheadContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { buildIcbiPmOptions, shouldDefaultPmFromProfile } from "../../lib/icbiPmDefaults";
 import { loadFieldToolsStaffForJobflow } from "../../lib/fieldToolsStaff";
+import { icbiForemanPatch } from "../../lib/jobInfo";
 import { jobInfoPatchFromStaffSelection, loadProjectStaffSettings } from "../../lib/projectStaffSettings";
 import type { StaffContact } from "../../types/staffContacts";
 import type { JobInfoData } from "../../types/jobInfo";
@@ -20,6 +21,268 @@ function fieldClass(filled: boolean, extra?: string): string {
   return [extra, "job-info-field", filled ? "is-filled" : ""].filter(Boolean).join(" ");
 }
 
+function roleLabel(role?: string): string {
+  const value = role?.trim() ?? "";
+  if (!value) return "";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function isGeneratedId(value: string): boolean {
+  const text = value.trim();
+  if (!text) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text);
+}
+
+function personLabel(name: string, email: string): string {
+  const trimmed = name.trim();
+  if (trimmed && !isGeneratedId(trimmed)) return trimmed;
+  const mail = email.trim();
+  if (mail && !isGeneratedId(mail)) return mail;
+  return "";
+}
+
+function ForemanMultiSelect({
+  options,
+  selected,
+  onToggle,
+  onRemove,
+}: {
+  options: StaffContact[];
+  selected: { id: string; name: string; email: string }[];
+  onToggle: (contact: StaffContact, checked: boolean) => void;
+  onRemove: (foreman: { id: string; name: string; email: string }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    const focusTimer = window.setTimeout(() => searchRef.current?.focus(), 0);
+    function onPointer(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const needle = query.trim().toLowerCase();
+  const rows = options.filter((contact) => {
+    const name = personLabel(contact.name, contact.email);
+    if (!name) return false;
+    if (!needle) return true;
+    return name.toLowerCase().includes(needle) || roleLabel(contact.role).toLowerCase().includes(needle);
+  });
+  const chips = selected
+    .map((foreman) => ({ foreman, label: personLabel(foreman.name, foreman.email) }))
+    .filter((chip) => chip.label);
+
+  function checked(contact: StaffContact): boolean {
+    return selected.some(
+      (foreman) =>
+        (foreman.id && foreman.id === contact.id) ||
+        foreman.name.trim().toLowerCase() === contact.name.trim().toLowerCase(),
+    );
+  }
+
+  return (
+    <div ref={rootRef} style={{ position: "relative", minWidth: 0 }}>
+      <div
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label="Foremen"
+        onClick={() => setOpen((value) => !value)}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          minHeight: 38,
+          margin: 0,
+          padding: "4px 8px",
+          border: "1px solid var(--border)",
+          borderRadius: 8,
+          background: "var(--bg-elevated)",
+          color: "var(--text)",
+          cursor: "pointer",
+        }}
+      >
+        <span style={{ display: "flex", flex: 1, flexWrap: "wrap", gap: 4, minWidth: 0 }}>
+          {chips.length === 0 ? (
+            <span style={{ color: "var(--muted)", fontSize: 13, padding: "2px 2px" }}>Select foremen</span>
+          ) : (
+            chips.map(({ foreman, label }) => (
+              <span
+                key={`${foreman.id}:${label}`}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  maxWidth: "100%",
+                  padding: "1px 4px 1px 8px",
+                  borderRadius: 999,
+                  background: "var(--surface2)",
+                  color: "var(--text)",
+                  fontSize: 12,
+                  lineHeight: 1.4,
+                }}
+              >
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${label}`}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRemove(foreman);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: 16,
+                    height: 16,
+                    margin: 0,
+                    padding: 0,
+                    border: 0,
+                    borderRadius: 999,
+                    background: "transparent",
+                    color: "var(--muted)",
+                    cursor: "pointer",
+                    fontSize: 14,
+                    lineHeight: 1,
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))
+          )}
+        </span>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden
+          style={{ flex: "0 0 auto", color: "var(--muted)", transform: open ? "rotate(180deg)" : undefined }}
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </div>
+      {open ? (
+        <div
+          style={{
+            position: "absolute",
+            zIndex: 40,
+            top: "calc(100% + 4px)",
+            left: 0,
+            right: 0,
+            display: "flex",
+            flexDirection: "column",
+            border: "1px solid var(--border)",
+            borderRadius: 10,
+            background: "var(--surface)",
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.4)",
+          }}
+        >
+          <div style={{ padding: 8, borderBottom: "1px solid var(--border)" }}>
+            <input
+              ref={searchRef}
+              value={query}
+              aria-label="Search foremen"
+              placeholder="Search name or role"
+              onChange={(event) => setQuery(event.target.value)}
+              onClick={(event) => event.stopPropagation()}
+              style={{ width: "100%", margin: 0 }}
+            />
+          </div>
+          <div role="listbox" aria-label="Foremen" aria-multiselectable="true" style={{ maxHeight: 280, overflowY: "auto" }}>
+            {rows.length === 0 ? (
+              <p style={{ margin: 0, padding: "12px 10px", color: "var(--muted)", fontSize: 13 }}>No matches</p>
+            ) : (
+              rows.map((contact) => {
+                const name = personLabel(contact.name, contact.email);
+                const on = checked(contact);
+                return (
+                  <label
+                    key={contact.id || name}
+                    role="option"
+                    aria-selected={on}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      margin: 0,
+                      padding: "8px 10px",
+                      cursor: "pointer",
+                      fontSize: 13,
+                      background: on ? "color-mix(in srgb, var(--accent) 18%, transparent)" : "transparent",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={(event) => onToggle(contact, event.target.checked)}
+                      style={{ width: "auto", margin: 0, flex: "0 0 auto" }}
+                    />
+                    <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {name}
+                    </span>
+                    <span style={{ flex: "0 0 auto", color: "var(--muted)" }}>{roleLabel(contact.role)}</span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              padding: "8px 10px",
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            <span style={{ color: "var(--muted)", fontSize: 12 }}>
+              {selected.length === 1 ? "1 selected" : `${selected.length} selected`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              style={{
+                margin: 0,
+                padding: "4px 10px",
+                border: "1px solid var(--border)",
+                borderRadius: 8,
+                background: "var(--surface2)",
+                color: "var(--text)",
+                cursor: "pointer",
+                fontSize: 13,
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type Props = {
   jobInfo: JobInfoData;
   onChange: (patch: Partial<JobInfoData>) => void;
@@ -33,6 +296,7 @@ export function IcbiInfoSection({ jobInfo, onChange, progress }: Props) {
   const { jobRole } = useAuth();
   const [pmRoster, setPmRoster] = useState<StaffContact[]>([]);
   const [supers, setSupers] = useState<StaffContact[]>([]);
+  const [foremen, setForemen] = useState<StaffContact[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seededPmRef = useRef(false);
@@ -45,6 +309,7 @@ export function IcbiInfoSection({ jobInfo, onChange, progress }: Props) {
       .then(([fieldStaff, officeStaff]) => {
         if (cancelled) return;
         setSupers(fieldStaff.lists.supers);
+        setForemen(fieldStaff.lists.foremen);
         setPmRoster(officeStaff.project_staff_pms);
         if (fieldStaff.error) setError(fieldStaff.error);
       })
@@ -53,6 +318,7 @@ export function IcbiInfoSection({ jobInfo, onChange, progress }: Props) {
         setError(e instanceof Error ? e.message : "Could not load staff lists.");
         setPmRoster([]);
         setSupers([]);
+        setForemen([]);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -84,6 +350,16 @@ export function IcbiInfoSection({ jobInfo, onChange, progress }: Props) {
       icbi_pm: name,
       icbi_pm_email: hit?.email ?? j.icbi_pm_email,
     });
+  }
+
+  function onForemanToggle(contact: StaffContact, checked: boolean) {
+    const current = j.icbi_foremen ?? [];
+    const samePerson = (foreman: { id: string; name: string }) =>
+      foreman.id === contact.id || foreman.name.trim().toLowerCase() === contact.name.trim().toLowerCase();
+    const next = checked
+      ? [...current.filter((foreman) => !samePerson(foreman)), { id: contact.id, name: contact.name, email: contact.email }]
+      : current.filter((foreman) => !samePerson(foreman));
+    onChange(icbiForemanPatch(next));
   }
 
   function onSuperSelect(name: string) {
@@ -213,24 +489,70 @@ export function IcbiInfoSection({ jobInfo, onChange, progress }: Props) {
               <EmailAddressWarning value={j.icbi_super_email} compact />
             </div>
           </div>
-          <div className={fieldClass(!isBlank(j.icbi_foreman) && !isBlank(j.icbi_foreman_email), "job-info-people-row")}>
-            <span className="job-info-people-role">Foreman</span>
-            <input
-              aria-label="Foreman"
-              className={inputClass(j.icbi_foreman)}
-              value={j.icbi_foreman}
-              onChange={(e) => onChange({ icbi_foreman: e.target.value })}
-            />
-            <div className="job-info-people-cell">
-              <input
-                aria-label="Foreman email"
-                type="email"
-                className={inputClass(j.icbi_foreman_email)}
-                value={j.icbi_foreman_email}
-                placeholder="CC on paint tracker & vendor emails"
-                onChange={(e) => onChange({ icbi_foreman_email: e.target.value })}
-              />
-              <EmailAddressWarning value={j.icbi_foreman_email} compact />
+          <div className={fieldClass((j.icbi_foremen ?? []).length > 0, "job-info-people-row")}>
+            <span className="job-info-people-role">Foremen</span>
+            <div className="job-info-foreman-picks">
+              {foremen.length > 0 ? (
+                <ForemanMultiSelect
+                  options={foremen}
+                  selected={j.icbi_foremen ?? []}
+                  onToggle={onForemanToggle}
+                  onRemove={(foreman) => {
+                    const contact = foremen.find(
+                      (row) =>
+                        row.id === foreman.id ||
+                        row.name.trim().toLowerCase() === foreman.name.trim().toLowerCase(),
+                    );
+                    if (contact) {
+                      onForemanToggle(contact, false);
+                      return;
+                    }
+                    onChange(
+                      icbiForemanPatch(
+                        (j.icbi_foremen ?? []).filter(
+                          (row) =>
+                            row.id !== foreman.id &&
+                            row.name.trim().toLowerCase() !== foreman.name.trim().toLowerCase(),
+                        ),
+                      ),
+                    );
+                  }}
+                />
+              ) : (
+                <>
+                  <input
+                    aria-label="Foreman"
+                    className={inputClass(j.icbi_foreman)}
+                    value={j.icbi_foreman}
+                    onChange={(e) =>
+                      onChange(
+                        icbiForemanPatch(
+                          e.target.value.trim() || j.icbi_foreman_email.trim()
+                            ? [{ id: j.staff_foreman_id, name: e.target.value, email: j.icbi_foreman_email }]
+                            : [],
+                        ),
+                      )
+                    }
+                  />
+                  <input
+                    aria-label="Foreman email"
+                    type="email"
+                    className={inputClass(j.icbi_foreman_email)}
+                    value={j.icbi_foreman_email}
+                    placeholder="CC on paint tracker and vendor emails"
+                    onChange={(e) =>
+                      onChange(
+                        icbiForemanPatch(
+                          j.icbi_foreman.trim() || e.target.value.trim()
+                            ? [{ id: j.staff_foreman_id, name: j.icbi_foreman, email: e.target.value }]
+                            : [],
+                        ),
+                      )
+                    }
+                  />
+                  <EmailAddressWarning value={j.icbi_foreman_email} compact />
+                </>
+              )}
             </div>
           </div>
           <div className={fieldClass(!isBlank(j.icbi_estimator), "job-info-people-row")}>

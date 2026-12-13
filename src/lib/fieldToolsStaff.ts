@@ -20,6 +20,7 @@ function mapRow(row: {
     id: row.id,
     name,
     email: row.email.trim(),
+    role: row.role.trim(),
   };
 }
 
@@ -50,7 +51,7 @@ export async function loadFieldToolsStaffForJobflow(): Promise<{
     const contact = mapRow(row);
     if (!contact) continue;
     if (row.role === "super") supers.push(contact);
-    else if (row.role === "foreman") foremen.push(contact);
+    foremen.push(contact);
   }
 
   return { lists: { supers, foremen }, error: null };

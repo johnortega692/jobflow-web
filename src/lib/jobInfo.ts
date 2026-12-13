@@ -1,5 +1,5 @@
 import type { Project, ProjectForm, RfiFormData } from "../types/database.js";
-import { defaultJobInfo, type GcFloorSuper, type JobInfoData } from "../types/jobInfo.js";
+import { defaultJobInfo, type GcFloorSuper, type IcbiForeman, type JobInfoData } from "../types/jobInfo.js";
 import {
   applyTransmittalContractNumber,
   mergeActiveTransmittalNumber,
@@ -26,6 +26,52 @@ export function parseGcFloorSupers(value: unknown): GcFloorSuper[] {
     rows.push({ area, name, phone, email });
   }
   return rows;
+}
+
+/** Foremen saved on the project, or the older single foreman fields when the list is empty. */
+export function parseIcbiForemen(
+  value: unknown,
+  legacy?: { id?: string; name?: string; email?: string },
+): IcbiForeman[] {
+  const rows: IcbiForeman[] = [];
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as Record<string, unknown>;
+      const name = str(row.name).trim();
+      const email = str(row.email).trim();
+      const id = str(row.id).trim();
+      if (!name && !email) continue;
+      rows.push({ id, name, email });
+    }
+  }
+  if (!rows.length) {
+    const name = legacy?.name?.trim() ?? "";
+    const email = legacy?.email?.trim() ?? "";
+    if (name || email) rows.push({ id: legacy?.id?.trim() ?? "", name, email });
+  }
+  return rows;
+}
+
+/** Write the foreman list and keep the single name, email, and id fields in step with it. */
+export function icbiForemanPatch(foremen: IcbiForeman[]): Pick<
+  JobInfoData,
+  "icbi_foremen" | "icbi_foreman" | "icbi_foreman_email" | "staff_foreman_id"
+> {
+  const clean = foremen
+    .map((foreman) => ({
+      id: foreman.id.trim(),
+      name: foreman.name.trim(),
+      email: foreman.email.trim(),
+    }))
+    .filter((foreman) => foreman.name || foreman.email);
+  const first = clean[0];
+  return {
+    icbi_foremen: clean,
+    icbi_foreman: clean.map((foreman) => foreman.name).filter(Boolean).join(", "),
+    icbi_foreman_email: clean.map((foreman) => foreman.email).filter(Boolean).join(", "),
+    staff_foreman_id: first?.id ?? "",
+  };
 }
 
 export function gcFloorSuperLabel(row: Pick<GcFloorSuper, "area">, index: number): string {
@@ -124,8 +170,13 @@ export function normalizeJobInfo(raw: unknown, project: Pick<Project, "contracto
     icbi_pm: str(o.icbi_pm),
     icbi_pm_email: str(o.icbi_pm_email),
     icbi_engineer: str(o.icbi_engineer),
-    icbi_foreman: str(o.icbi_foreman),
-    icbi_foreman_email: str(o.icbi_foreman_email),
+    ...icbiForemanPatch(
+      parseIcbiForemen(o.icbi_foremen, {
+        id: str(o.staff_foreman_id),
+        name: str(o.icbi_foreman),
+        email: str(o.icbi_foreman_email),
+      }),
+    ),
     icbi_team: str(o.icbi_team),
     icbi_super_email: str(o.icbi_super_email),
     icbi_is_gc: Boolean(o.icbi_is_gc),
@@ -202,7 +253,7 @@ export function extraWorkSignatureContacts(info: JobInfoData | undefined): { lab
     ["GC PE", info.gc_engineer, info.gc_engineer_email ?? ""],
     ["Project manager", info.icbi_pm, info.icbi_pm_email],
     ["Superintendent", info.field_request_super, info.icbi_super_email],
-    ["Foreman", info.icbi_foreman, info.icbi_foreman_email],
+    ...projectForemanContacts(info).map((foreman): [string, string, string] => ["Foreman", foreman.name, foreman.email]),
   ];
   const seen = new Set<string>();
   const out: { label: string; email: string }[] = [];
@@ -305,9 +356,19 @@ export function projectHasWallcovering(info: JobInfoData): boolean {
   return Boolean(info.has_wallcovering);
 }
 
+/** Foremen assigned on the project, including a legacy single foreman. */
+export function projectForemanContacts(info: JobInfoData | undefined): IcbiForeman[] {
+  const list = info?.icbi_foremen ?? [];
+  if (list.length) return list;
+  const name = info?.icbi_foreman?.trim() ?? "";
+  const email = info?.icbi_foreman_email?.trim() ?? "";
+  if (!name && !email) return [];
+  return [{ id: info?.staff_foreman_id?.trim() ?? "", name, email }];
+}
+
 /** Per-project foreman notification CC (Job setup → ICBI foreman email). */
 export function projectForemanEmail(info: JobInfoData | undefined): string {
-  return info?.icbi_foreman_email?.trim() ?? "";
+  return projectForemanContacts(info).map((foreman) => foreman.email.trim()).filter(Boolean).join(", ");
 }
 
 /** ICBI / Field Tools superintendent — not the GC's superintendent in GC Info. */
@@ -374,9 +435,11 @@ export function collectProjectIcbiStaffCc(projects: Pick<ProjectForm, "jobInfo">
   const emails = new Set<string>();
   for (const project of projects) {
     const superEmail = icbiSuperEmail(project.jobInfo);
-    const foremanEmail = projectForemanEmail(project.jobInfo);
     if (superEmail) emails.add(superEmail);
-    if (foremanEmail) emails.add(foremanEmail);
+    for (const foreman of projectForemanContacts(project.jobInfo)) {
+      const email = foreman.email.trim();
+      if (email) emails.add(email);
+    }
   }
   return [...emails];
 }

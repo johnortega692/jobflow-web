@@ -9,6 +9,8 @@ import {
   parseSheenSelection,
   primerOverrideAfterProductChange,
   searchPaintColors,
+  findCatalogPaintProduct,
+  paintProductTopcoat,
   sheensForPaintProduct,
   shouldSkipColorLookup,
   type PaintColorMatch,
@@ -24,6 +26,9 @@ import {
 import { paintItemProductVendor } from "../../lib/paintPackageLink";
 import { ColorLookupModal } from "./ColorLookupModal";
 import { PaintProductSelect, PaintSheenSelect } from "./PaintFieldSelects";
+
+const PAINT_ITEM_NOTE_DEFAULT =
+  "Sample is for color only. Clear sheen (Flat/Satin/Gloss) to be selected by Architect.";
 
 type Props = {
   item: PaintItem;
@@ -41,6 +46,8 @@ type Props = {
   dragging: boolean;
   dragOver: boolean;
   onChange: (patch: Partial<PaintItem>) => void;
+  onIncludeInPacket?: () => void;
+  inPacket?: boolean;
   onRemove: () => void;
   onDuplicate?: () => void;
   onDragStart: () => void;
@@ -54,14 +61,24 @@ function PaintRowMenu({
   index,
   total,
   tracked,
+  noted,
+  inPacket,
+  packetDisabled,
   onTrack,
+  onNote,
+  onIncludeInPacket,
   onDuplicate,
   onRemove,
 }: {
   index: number;
   total: number;
   tracked: boolean;
+  noted: boolean;
+  inPacket: boolean;
+  packetDisabled: boolean;
   onTrack: () => void;
+  onNote: () => void;
+  onIncludeInPacket?: () => void;
   onDuplicate?: () => void;
   onRemove: () => void;
 }) {
@@ -73,13 +90,13 @@ function PaintRowMenu({
   const place = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = 168;
-    const height = onDuplicate ? 132 : 96;
+    const width = 196;
+    const height = (onDuplicate ? 132 : 96) + 36 + (onIncludeInPacket ? 36 : 0);
     const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
     const below = rect.bottom + 6;
     const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
     setPos({ top, left });
-  }, [onDuplicate]);
+  }, [onDuplicate, onIncludeInPacket]);
 
   useEffect(() => {
     if (!open) return;
@@ -152,6 +169,53 @@ function PaintRowMenu({
             </svg>
             Track
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={noted ? "is-on" : undefined}
+            aria-pressed={noted}
+            title={noted ? "Note is shown under this color. Click to hide it." : "Show a note under this color."}
+            onClick={() => {
+              setOpen(false);
+              onNote();
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+              <path d="M14 3v6h6" />
+              <path d="M8 13h8" />
+              <path d="M8 17h5" />
+            </svg>
+            Note
+          </button>
+          {onIncludeInPacket ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={inPacket ? "is-on" : undefined}
+              aria-pressed={inPacket}
+              disabled={packetDisabled}
+              title={
+                packetDisabled
+                  ? "Choose a product on this row first."
+                  : inPacket
+                    ? "This product is in the packet. Click to refresh its colors, primer, and top coat."
+                    : "Add this product, its primer, and its top coat to the paint packet."
+              }
+              onClick={() => {
+                setOpen(false);
+                onIncludeInPacket();
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6" />
+                <path d="M12 18v-6" />
+                <path d="M9 15h6" />
+              </svg>
+              Add to packet
+            </button>
+          ) : null}
           {onDuplicate ? (
             <button
               type="button"
@@ -209,20 +273,24 @@ function PaintPrimerLine({
   item,
   products,
   index,
+  topcoatName,
   onChange,
 }: {
   item: PaintItem;
   products: PaintProduct[];
   index: number;
+  topcoatName: string;
   onChange: (patch: Partial<PaintItem>) => void;
 }) {
   const primer = useMemo(() => paintItemPrimerView(item, products), [item, products]);
   const primerGroups = useMemo(() => groupPrimersForSelect(primer.primers), [primer.primers]);
-  if (!primer.show) return null;
+  if (!primer.show && !topcoatName) return null;
   const tagLabel =
     primer.tag === "paired" ? "Paired" : primer.tag === "override" ? "Override" : primer.tag === "missing" ? "None set" : "";
   return (
     <div className="paint-primer-line">
+      {primer.show ? (
+        <>
       <span className="paint-primer-label">Primer</span>
       <select
         className={`paint-field-select paint-primer-select${primer.tag === "override" ? " paint-primer-select--override" : ""}`}
@@ -253,6 +321,9 @@ function PaintPrimerLine({
         <option value={PAINT_PRIMER_OVERRIDE_NONE}>None (self-priming)</option>
       </select>
       {tagLabel ? <span className={`paint-primer-tag paint-primer-tag--${primer.tag}`}>{tagLabel}</span> : null}
+        </>
+      ) : null}
+      {topcoatName ? <span className="paint-topcoat-line">Top coat: {topcoatName}</span> : null}
     </div>
   );
 }
@@ -271,6 +342,8 @@ export function PaintItemRow({
   dragging,
   dragOver,
   onChange,
+  onIncludeInPacket,
+  inPacket = false,
   onRemove,
   onDuplicate,
   onDragStart,
@@ -326,11 +399,24 @@ export function PaintItemRow({
     () => sheensForPaintProduct(products, item.product, sheenOptions),
     [item.product, products, sheenOptions],
   );
+  const topcoatName = useMemo(() => {
+    const catalog = findCatalogPaintProduct(catalogProducts ?? products, item.product, item.manufacturer);
+    return paintProductTopcoat(catalog, catalogProducts ?? products)?.product.trim() ?? "";
+  }, [catalogProducts, item.manufacturer, item.product, products]);
 
+  const noteOn = item.show_note === true;
+  const noteSeeded = useRef(false);
+  useEffect(() => {
+    if (!noteOn || noteSeeded.current) return;
+    noteSeeded.current = true;
+    if ((item.note ?? "").trim()) return;
+    onChange({ note: PAINT_ITEM_NOTE_DEFAULT });
+  }, [item.note, noteOn, onChange]);
   return (
     <>
+      <div className={`paint-item-block${item.pdf_hidden ? " paint-item-row--pdf-hidden" : ""}`}>
       <div
-        className={`paint-item-row${dragging ? " paint-item-row--dragging" : ""}${dragOver ? " paint-item-row--dragover" : ""}${item.pdf_hidden ? " paint-item-row--pdf-hidden" : ""}`}
+        className={`paint-item-row${dragging ? " paint-item-row--dragging" : ""}${dragOver ? " paint-item-row--dragover" : ""}`}
         data-index={index}
         role="row"
         onDragOver={onDragOver}
@@ -451,6 +537,7 @@ export function PaintItemRow({
             item={item}
             products={catalogProducts?.length ? catalogProducts : products}
             index={index}
+            topcoatName={topcoatName}
             onChange={onChange}
           />
         </div>
@@ -512,11 +599,34 @@ export function PaintItemRow({
             index={index}
             total={total}
             tracked={Boolean(item.special_order)}
+            noted={noteOn}
+            inPacket={inPacket}
+            packetDisabled={!item.product.trim() && !item.manufacturer.trim()}
             onTrack={() => onChange({ special_order: !item.special_order })}
+            onNote={() =>
+              onChange(
+                noteOn
+                  ? { show_note: false }
+                  : { show_note: true, note: (item.note ?? "").trim() ? item.note : PAINT_ITEM_NOTE_DEFAULT },
+              )
+            }
+            onIncludeInPacket={onIncludeInPacket}
             onDuplicate={onDuplicate}
             onRemove={onRemove}
           />
         </div>
+      </div>
+      {noteOn ? (
+        <label className="paint-item-note" style={{ gridColumn: "2 / -1" }}>
+          {item.label.trim() ? <span className="paint-item-note-label">{item.label.trim()}:</span> : null}
+          <input
+            value={item.note ?? ""}
+            placeholder={PAINT_ITEM_NOTE_DEFAULT}
+            onChange={(e) => onChange({ note: e.target.value })}
+            aria-label={`Note for row ${index + 1}`}
+          />
+        </label>
+      ) : null}
       </div>
 
       {lookupOpen && (

@@ -11,6 +11,7 @@ import { EmailAddressWarning } from "../EmailAddressWarning";
 import { useAuth } from "../../contexts/AuthContext";
 import { loadContactDirectory, lookupArchitect, lookupGeneralContractor, saveContactDirectory } from "../../lib/contactDirectory";
 import { splitArchitectDirectoryAddress } from "../../lib/jobAddressUtils";
+import { verifyJobAddress, type AddressCheck, type VerifiedAddress } from "../../lib/verifyJobAddress";
 import { gcCompanyName } from "../../lib/gcCompanyName";
 import { supabase } from "../../lib/supabase";
 import { jobArchitectAddressOneLine, jobCityZipCountyLine, normalizeJobInfo, parseProjectDataBlob, seedJobInfoTeamFromTracker, syncLegacyFieldOrderFields } from "../../lib/jobInfo";
@@ -163,6 +164,8 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
   const [activeTab, setActiveTab] = useState<JobSetupTab>(initialTab);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [addressChecking, setAddressChecking] = useState(false);
+  const [addressCheck, setAddressCheck] = useState<AddressCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
@@ -332,6 +335,46 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
 
   function setJobInfo(patch: Partial<JobInfoData>) {
     setProject((p) => ({ ...p, jobInfo: patchJobInfo(p.jobInfo, patch) }));
+  }
+
+  function applyVerifiedAddress(address: VerifiedAddress) {
+    setProject((p) => ({
+      ...p,
+      job_address: address.street,
+      jobInfo: patchJobInfo(p.jobInfo, {
+        job_city: address.city,
+        job_county: address.state,
+        job_zip: address.zip,
+      }),
+    }));
+    setAddressCheck({ status: "match", suggestions: [], message: "Address updated. Save job info to keep it." });
+  }
+
+  async function onVerifyAddress() {
+    const street = project.job_address.trim();
+    if (!street) {
+      setAddressCheck({ status: "none", suggestions: [], message: "Enter a street address first." });
+      return;
+    }
+    setAddressChecking(true);
+    setAddressCheck(null);
+    try {
+      const check = await verifyJobAddress({
+        street,
+        city: j.job_city,
+        state: j.job_county,
+        zip: j.job_zip,
+      });
+      setAddressCheck(check);
+    } catch (err) {
+      setAddressCheck({
+        status: "none",
+        suggestions: [],
+        message: err instanceof Error ? err.message : "Could not check that address.",
+      });
+    } finally {
+      setAddressChecking(false);
+    }
   }
 
   function applyGcFromDirectory(name: string) {
@@ -882,25 +925,76 @@ export function JobInfoSetupDrawer({ open, project: initial, projectId, onClose,
               <h4 className="job-info-subgroup-heading">Location</h4>
               <div className="job-info-grid">
                 <label className={fieldClass(!isBlank(project.job_address), "job-info-span-6")}>
-                  Job address
+                  <span className="job-address-label">
+                    <span>Job address</span>
+                    <button
+                      type="button"
+                      className="job-address-verify-btn"
+                      disabled={addressChecking || !project.job_address.trim()}
+                      onClick={() => void onVerifyAddress()}
+                    >
+                      {addressChecking ? "Checking…" : "Verify"}
+                    </button>
+                  </span>
                   <input
                     className={inputClass(project.job_address)}
                     value={project.job_address}
-                    onChange={(e) => setProject({ ...project, job_address: e.target.value })}
+                    onChange={(e) => {
+                      setAddressCheck(null);
+                      setProject({ ...project, job_address: e.target.value });
+                    }}
                   />
                 </label>
                 <label className={fieldClass(!isBlank(j.job_city), "job-info-span-2")}>
                   City
-                  <input className={inputClass(j.job_city)} value={j.job_city} onChange={(e) => setJobInfo({ job_city: e.target.value })} />
+                  <input
+                    className={inputClass(j.job_city)}
+                    value={j.job_city}
+                    onChange={(e) => {
+                      setAddressCheck(null);
+                      setJobInfo({ job_city: e.target.value });
+                    }}
+                  />
                 </label>
                 <label className={fieldClass(!isBlank(j.job_county), "job-info-span-2")}>
                   County / State
-                  <input className={inputClass(j.job_county)} value={j.job_county} onChange={(e) => setJobInfo({ job_county: e.target.value })} />
+                  <input
+                    className={inputClass(j.job_county)}
+                    value={j.job_county}
+                    onChange={(e) => {
+                      setAddressCheck(null);
+                      setJobInfo({ job_county: e.target.value });
+                    }}
+                  />
                 </label>
                 <label className={fieldClass(!isBlank(j.job_zip), "job-info-span-2")}>
                   Zip
-                  <input className={inputClass(j.job_zip)} value={j.job_zip} onChange={(e) => setJobInfo({ job_zip: e.target.value })} />
+                  <input
+                    className={inputClass(j.job_zip)}
+                    value={j.job_zip}
+                    onChange={(e) => {
+                      setAddressCheck(null);
+                      setJobInfo({ job_zip: e.target.value });
+                    }}
+                  />
                 </label>
+                {addressCheck ? (
+                  <div className="job-address-check" role="status">
+                    <p className={addressCheck.status === "match" ? "job-address-check-ok" : "job-address-check-note"}>
+                      {addressCheck.message}
+                    </p>
+                    {addressCheck.suggestions.map((address) => (
+                      <button
+                        key={address.label}
+                        type="button"
+                        className="job-address-suggestion"
+                        onClick={() => applyVerifiedAddress(address)}
+                      >
+                        {address.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
               <label className="checkbox-row job-info-wc-toggle job-info-switch job-info-nonfield">
                 <input

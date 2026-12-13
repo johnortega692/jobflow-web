@@ -1,6 +1,7 @@
 /** Vercel serverless — load a product image so the packet PDF can draw it. */
 
 import { lookup } from "node:dns/promises";
+import { lookupJobAddress } from "../server/verifyJobAddress.js";
 
 type VercelRequest = {
   method?: string;
@@ -161,6 +162,15 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const auth = req.headers?.authorization;
     await verifySupabaseUser(Array.isArray(auth) ? auth[0] : auth);
     const body = parseBody(req.body);
+    if (body.task === "verify-address") {
+      const check = await lookupJobAddress({
+        street: String(body.street ?? ""),
+        city: String(body.city ?? ""),
+        state: String(body.state ?? ""),
+        zip: String(body.zip ?? ""),
+      });
+      return res.status(200).json(check);
+    }
     const image = await fetchProductImage(String(body.url ?? ""));
     return res.status(200).json(image);
   } catch (error) {

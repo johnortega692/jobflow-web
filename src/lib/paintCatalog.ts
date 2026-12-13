@@ -12,8 +12,12 @@ export type PaintProduct = {
   id?: string;
   is_primer?: boolean;
   paired_primer_id?: string | null;
-  /** VOC in g/L when the catalog product has one. */
+  /** Clear or other finish applied over this color. Sheen on the color row is this product's sheen. */
+  paired_topcoat_id?: string | null;
+  /** VOC in g/L when the catalog product has one. Sheens without their own value use this. */
   voc?: string;
+  /** VOC in g/L for one sheen. An empty string is blank for that sheen. */
+  vocBySheen?: Record<string, string>;
 };
 
 export const PAINT_PRODUCTS_KEY = "paint_products";
@@ -105,7 +109,9 @@ type FieldToolsPaintProductRow = {
   sheens?: unknown;
   is_primer?: unknown;
   paired_primer_id?: unknown;
+  paired_topcoat_id?: unknown;
   voc?: unknown;
+  voc_by_sheen?: unknown;
 };
 
 function manufacturerFromFieldToolsVendor(raw: string): string {
@@ -122,6 +128,29 @@ function stringList(raw: unknown): string[] {
   return raw.map((item) => (typeof item === "string" ? item.trim() : "")).filter(Boolean);
 }
 
+function vocBySheenFromRaw(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const sheen = key.trim();
+    if (!sheen || typeof value !== "string") continue;
+    out[sheen] = value.trim();
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** VOC in g/L for a sheen. A saved sheen value wins, including a blank. Otherwise the product VOC. */
+export function catalogVocForSheen(product: PaintProduct, sheen: string): string {
+  const wanted = sheen.trim().toLowerCase();
+  const map = product.vocBySheen;
+  if (wanted && map) {
+    for (const [key, value] of Object.entries(map)) {
+      if (key.trim().toLowerCase() === wanted) return value.trim();
+    }
+  }
+  return product.voc?.trim() ?? "";
+}
+
 function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintProduct[] {
   const out: PaintProduct[] = [];
   const seen = new Set<string>();
@@ -136,8 +165,13 @@ function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintPro
       typeof row.paired_primer_id === "string" && row.paired_primer_id.trim()
         ? row.paired_primer_id.trim()
         : null;
+    const topcoat =
+      typeof row.paired_topcoat_id === "string" && row.paired_topcoat_id.trim()
+        ? row.paired_topcoat_id.trim()
+        : null;
     const isPrimer = row.is_primer === true;
     const voc = typeof row.voc === "string" ? row.voc.trim() : "";
+    const vocBySheen = vocBySheenFromRaw(row.voc_by_sheen);
     const vendorList = vendors.length ? vendors : category ? [category] : [""];
     for (const vendor of vendorList) {
       const manufacturer = manufacturerFromFieldToolsVendor(vendor);
@@ -151,7 +185,9 @@ function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintPro
         ...(id ? { id } : {}),
         is_primer: isPrimer,
         paired_primer_id: paired,
+        paired_topcoat_id: topcoat,
         ...(voc ? { voc } : {}),
+        ...(vocBySheen ? { vocBySheen } : {}),
       });
     }
   }
@@ -312,6 +348,59 @@ export async function savePaintProductVoc(productId: string, voc: string): Promi
   return null;
 }
 
+/** VOC in g/L for one sheen of a Field Tools paint product. Blank clears that sheen. */
+export async function savePaintProductSheenVoc(
+  productId: string,
+  sheen: string,
+  voc: string,
+): Promise<string | null> {
+  const id = productId.trim();
+  const finish = sheen.trim();
+  if (!id) return "This product is not in Field Tools.";
+  if (!finish) return savePaintProductVoc(id, voc);
+  const next = voc.trim();
+  const { error } = await supabase.rpc(
+    "save_paint_product_sheen_voc" as never,
+    { p_id: id, p_sheen: finish, p_voc: next } as never,
+  );
+  if (error) return error.message;
+  if (fieldToolsCatalogCache) {
+    fieldToolsCatalogCache = {
+      ...fieldToolsCatalogCache,
+      products: fieldToolsCatalogCache.products.map((product) =>
+        product.id === id
+          ? { ...product, vocBySheen: { ...product.vocBySheen, [finish]: next } }
+          : product,
+      ),
+    };
+  }
+  return null;
+}
+
+/** Link or clear the top coat for a Field Tools paint product. Blank clears it. */
+export async function savePaintProductTopcoat(
+  productId: string,
+  topcoatId: string,
+): Promise<string | null> {
+  const id = productId.trim();
+  if (!id) return "This product is not in Field Tools.";
+  const next = topcoatId.trim();
+  const { error } = await supabase.rpc(
+    "save_paint_product_topcoat" as never,
+    { p_id: id, p_topcoat_id: next || null } as never,
+  );
+  if (error) return error.message;
+  if (fieldToolsCatalogCache) {
+    fieldToolsCatalogCache = {
+      ...fieldToolsCatalogCache,
+      products: fieldToolsCatalogCache.products.map((product) =>
+        product.id === id ? { ...product, paired_topcoat_id: next || null } : product,
+      ),
+    };
+  }
+  return null;
+}
+
 export type PaintCatalogSettingsDraft = {
   products: PaintProduct[];
   sheens: string[];
@@ -344,7 +433,36 @@ export function paintProductSelectLabel(product: PaintProduct): string {
   return `${product.product} (${mfr})`;
 }
 
-/** Allowed sheens for a product. Empty product sheens means every catalog sheen. */
+export const PAINT_SHEEN_TBD = "TBD";
+
+/** Top coat linked on the catalog product, when that other product is in the list. */
+export function paintProductTopcoat(
+  product: PaintProduct | undefined,
+  products: PaintProduct[],
+): PaintProduct | undefined {
+  const id = product?.paired_topcoat_id?.trim();
+  if (!id) return undefined;
+  return products.find((row) => row.id === id && row.id !== product?.id);
+}
+
+/** Sheen choices for a color that takes a clear. TBD is the choice when the architect has not picked. */
+export function topcoatSheenChoices(
+  product: PaintProduct | undefined,
+  products: PaintProduct[],
+): string[] | null {
+  const topcoat = paintProductTopcoat(product, products);
+  if (!topcoat) return null;
+  const options = [PAINT_SHEEN_TBD];
+  for (const sheen of topcoat.sheens ?? []) {
+    const name = sheen.trim();
+    if (!name || name.toLowerCase() === "tbd") continue;
+    if (options.some((option) => option.toLowerCase() === name.toLowerCase())) continue;
+    options.push(name);
+  }
+  return options;
+}
+
+/** Allowed sheens for a product. Empty product sheens means every catalog sheen. A linked top coat replaces that list with TBD and the clear's sheens. */
 export function sheensForPaintProduct(
   products: PaintProduct[],
   productName: string,
@@ -353,6 +471,8 @@ export function sheensForPaintProduct(
   const name = productName.trim().toLowerCase();
   if (!name) return allSheens;
   const match = products.find((p) => p.product.trim().toLowerCase() === name);
+  const clearSheens = topcoatSheenChoices(match, products);
+  if (clearSheens) return clearSheens;
   const allowed = (match?.sheens ?? []).map((s) => s.trim()).filter(Boolean);
   if (!allowed.length) return allSheens;
   const allowedLower = new Set(allowed.map((s) => s.toLowerCase()));
@@ -433,9 +553,14 @@ export function parseSheenSelection(raw: string, catalogSheens: string[] = []): 
   return chunks.length ? chunks : [text];
 }
 
-/** Store multiple sheens in Field Tools-readable form: "Flat and Satin" / "Flat, Satin and Gloss". */
+function dropNoSheenWhenTbd(parts: string[]): string[] {
+  if (!parts.some((part) => part.trim().toLowerCase() === "tbd")) return parts;
+  return parts.filter((part) => part.trim().toLowerCase() !== "no sheen");
+}
+
+/** Store multiple sheens in Field Tools-readable form: "Flat and Satin" / "Flat, Satin and Gloss". TBD replaces No Sheen. */
 export function formatSheenSelection(parts: string[]): string {
-  const cleaned = parts.map((part) => part.trim()).filter(Boolean);
+  const cleaned = dropNoSheenWhenTbd(parts.map((part) => part.trim()).filter(Boolean));
   if (!cleaned.length) return "";
   if (cleaned.length === 1) return cleaned[0]!;
   if (cleaned.length === 2) return `${cleaned[0]} and ${cleaned[1]}`;
@@ -474,7 +599,7 @@ const SHEEN_COMPACT_LABELS: Record<string, string> = {
 
 /** Map a stored sheen value to a compact select label (compounds joined with " · "). */
 export function compactSheenLabel(sheen: string, catalogSheens: string[] = []): string {
-  const parts = parseSheenSelection(sheen, catalogSheens);
+  const parts = dropNoSheenWhenTbd(parseSheenSelection(sheen, catalogSheens));
   if (!parts.length) return "";
   return parts.map((part) => SHEEN_COMPACT_LABELS[part] ?? part).join(" · ");
 }
@@ -990,7 +1115,7 @@ export function paintItemPrimerView(item: PaintPrimerItemRef, products: PaintPro
   return {
     show: true,
     selectValue,
-    firstLabel: pairedName ? `${pairedName} (paired)` : "No paired primer",
+    firstLabel: pairedName || "No paired primer",
     primers,
     tag,
     missing: effect.missing,

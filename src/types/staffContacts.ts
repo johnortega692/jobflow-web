@@ -3,6 +3,7 @@ export type StaffContact = {
   id: string;
   name: string;
   email: string;
+  role?: string;
 };
 
 /** Office PM roster (Settings → Project staff). Supers/foremen live in Field Tools profiles. */

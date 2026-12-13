@@ -41,6 +41,8 @@ export type SubmittalPdfFloorSection = {
   rowPadLeft?: number[];
   /** Column indexes whose text wraps instead of being cut off. */
   wrapColumns?: number[];
+  /** Note printed under the matching body row. Blank entries are skipped. */
+  rowNotes?: string[];
 };
 
 export type TradeSubmittalPdfOptions = {
@@ -227,7 +229,11 @@ export async function buildTradeSubmittalPdfBytes(
         section.rows,
         9,
         PDF_MARGIN_X,
-        { rowPadLeft: section.rowPadLeft, wrapColumns: section.wrapColumns },
+        {
+          rowPadLeft: section.rowPadLeft,
+          wrapColumns: section.wrapColumns,
+          rowNotes: section.rowNotes,
+        },
       );
     }
   }

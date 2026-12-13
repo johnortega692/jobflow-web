@@ -1,6 +1,8 @@
 import {
+  catalogVocForSheen,
   effectivePaintPrimer,
   findCatalogPaintProduct,
+  paintProductTopcoat,
   type PaintProduct,
 } from "./paintCatalog";
 import { paintManufacturerFullName } from "./paintManufacturerName";
@@ -100,8 +102,9 @@ function norm(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function productVoc(products: PaintProduct[], name: string, manufacturer: string): string {
-  return findCatalogPaintProduct(products, name, manufacturer)?.voc?.trim() ?? "";
+function productVoc(products: PaintProduct[], name: string, manufacturer: string, sheen = ""): string {
+  const product = findCatalogPaintProduct(products, name, manufacturer);
+  return product ? catalogVocForSheen(product, sheen) : "";
 }
 
 function sectionMatchesProduct(section: SdsSection, name: string): boolean {
@@ -359,7 +362,7 @@ export function buildPaintSystemSchedule(
       use: row.role === "primer" ? `Primer for ${row.finishes.join(", ") || "finish"}` : "Finish",
       tds: hasKind(sections, row.product, "product_data", row.sheen),
       sds: hasKind(sections, row.product, "sds", row.sheen),
-      voc: productVoc(products, row.product, row.manufacturer),
+      voc: productVoc(products, row.product, row.manufacturer, row.sheen),
       manufacturer: row.manufacturer,
     })),
     orderedSections,
@@ -384,6 +387,8 @@ export function paintPackageGroupsFromSchedule(
 
   const ordered: PaintPackageGroup[] = [];
   const primerAt = new Map<string, number>();
+  const colorAt = new Map<string, number>();
+  const topcoatAt = new Map<string, number>();
   const catalogSheens = catalogSheenNames(products);
 
   const belongsToGroup = (item: PaintItem, group: PaintPackageGroup) => {
@@ -429,10 +434,78 @@ export function paintPackageGroupsFromSchedule(
         primerFor: finishName,
       });
     }
-    ordered.push(group);
+    pushColorAndTopcoat(ordered, colorAt, topcoatAt, group, products);
   }
 
   return ordered;
+}
+
+/** Packet sections for one schedule product: its finishes, the primer it uses, and its top coat. */
+export function paintPackageGroupsForItem(
+  item: PaintItem,
+  items: PaintItem[],
+  specForItem: (item: PaintItem) => string,
+  products: PaintProduct[],
+): PaintPackageGroup[] {
+  const product = item.product.trim();
+  if (!product && !item.manufacturer.trim()) return [];
+  const spec = specForItem(item).trim().toLowerCase();
+  const related = items.filter(
+    (row) => row.product.trim().toLowerCase() === product.toLowerCase() && specForItem(row).trim().toLowerCase() === spec,
+  );
+  return paintPackageGroupsFromSchedule(related.length ? related : [item], specForItem, products);
+}
+
+function pushColorAndTopcoat(
+  ordered: PaintPackageGroup[],
+  colorAt: Map<string, number>,
+  topcoatAt: Map<string, number>,
+  group: PaintPackageGroup,
+  products: PaintProduct[],
+): void {
+  const catalog = findCatalogPaintProduct(products, group.product, group.manufacturer);
+  const topcoat = paintProductTopcoat(catalog, products);
+  if (!topcoat) {
+    ordered.push(group);
+    return;
+  }
+  const own = (catalog?.sheens ?? []).map((sheen) => sheen.trim()).filter(Boolean);
+  const colorSheen = own[0] ?? "";
+  const colorKey = `finish|${norm(group.manufacturer)}|${norm(group.product)}|${norm(colorSheen)}|${norm(group.specSection)}`;
+  const colorExisting = colorAt.get(colorKey);
+  if (colorExisting !== undefined) {
+    ordered[colorExisting]!.marks.push(...group.marks);
+  } else {
+    colorAt.set(colorKey, ordered.length);
+    ordered.push({ ...group, key: colorKey, sheen: colorSheen });
+  }
+  const chosen = group.sheen.trim();
+  const clearNames = new Set((topcoat.sheens ?? []).map((sheen) => sheen.trim().toLowerCase()));
+  const topcoatSheen =
+    chosen && chosen.toLowerCase() !== "no sheen" && (chosen.toLowerCase() === "tbd" || clearNames.has(chosen.toLowerCase()))
+      ? chosen
+      : "TBD";
+  const coatKey = `topcoat|${topcoat.id}|${norm(topcoatSheen)}|${norm(group.specSection)}`;
+  const coatExisting = topcoatAt.get(coatKey);
+  if (coatExisting !== undefined) {
+    const row = ordered[coatExisting]!;
+    row.marks.push(...group.marks);
+    const listed = (row.topcoatFor ?? "").split(", ").map((name) => norm(name));
+    if (group.product.trim() && !listed.includes(norm(group.product))) {
+      row.topcoatFor = row.topcoatFor ? `${row.topcoatFor}, ${group.product.trim()}` : group.product.trim();
+    }
+    return;
+  }
+  topcoatAt.set(coatKey, ordered.length);
+  ordered.push({
+    key: coatKey,
+    manufacturer: paintManufacturerFullName(topcoat.manufacturer),
+    product: topcoat.product.trim(),
+    sheen: topcoatSheen,
+    specSection: group.specSection,
+    marks: [...group.marks],
+    topcoatFor: group.product.trim(),
+  });
 }
 
 /** One line for a package section: the primer the schedule prints with this finish. */

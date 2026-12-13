@@ -34,7 +34,10 @@ export function PaintSheenSelect({
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
-  const selected = useMemo(() => parseSheenSelection(value, options), [options, value]);
+  const selected = useMemo(
+    () => parseSheenSelection(formatSheenSelection(parseSheenSelection(value, options)), options),
+    [options, value],
+  );
   const selectedSet = useMemo(
     () => new Set(selected.map((sheen) => sheen.toLowerCase())),
     [selected],

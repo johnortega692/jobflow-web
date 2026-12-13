@@ -25,6 +25,12 @@ type Props = {
   onSave: (next: ProjectBillingData) => Promise<boolean>;
   /** Button label. What-if uses this so the week stays on the copy. */
   commitLabel?: string;
+  /** What-if day picks. Each work day gets an on/off toggle above its date. */
+  dayApply?: {
+    isOn: (iso: string) => boolean;
+    hasHours: (iso: string) => boolean;
+    onToggle: (iso: string) => void;
+  };
 };
 
 type DraftByPhase = Record<string, string[]>;
@@ -89,6 +95,28 @@ function formatHours(hours: number): string {
   return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
 }
 
+function readWeekDraft(
+  billing: ProjectBillingData,
+  phases: ManpowerPhase[],
+  weekStartIso: string,
+): { draft: DraftByPhase; held: Record<number, Record<string, string>> } {
+  const cols = weekDayColumnLabels(weekStartIso);
+  const saved = savedBlocks(billing, weekStartIso);
+  const draft: DraftByPhase = {};
+  const held: Record<number, Record<string, string>> = {};
+  for (const phase of phases) {
+    const crew = hoursToCrewDraft(cellDayHours(billing.manpowerCells, phase.id, weekStartIso));
+    cols.forEach((col, index) => {
+      if (!saved.has(col.iso)) return;
+      held[index] = held[index] ?? {};
+      held[index][phase.id] = crew[index] ?? "";
+      crew[index] = "";
+    });
+    draft[phase.id] = crew;
+  }
+  return { draft, held };
+}
+
 export function ManpowerWeekDetailModal({
   weekStartIso,
   billing,
@@ -97,6 +125,7 @@ export function ManpowerWeekDetailModal({
   onClose,
   onSave,
   commitLabel = "Save week",
+  dayApply,
 }: Props) {
   const dayCols = useMemo(() => weekDayColumnLabels(weekStartIso), [weekStartIso]);
   const weekLabel = weekColumnLabel(weekStartIso);
@@ -138,24 +167,23 @@ export function ManpowerWeekDetailModal({
     dragOrigin.current = null;
   }
   const [draft, setDraft] = useState<DraftByPhase>(() => {
-    const cols = weekDayColumnLabels(weekStartIso);
-    const saved = savedBlocks(billing, weekStartIso);
-    const initial: DraftByPhase = {};
-    const held: Record<number, Record<string, string>> = {};
-    for (const phase of phases) {
-      const crew = hoursToCrewDraft(cellDayHours(billing.manpowerCells, phase.id, weekStartIso));
-      cols.forEach((col, index) => {
-        if (!saved.has(col.iso)) return;
-        held[index] = held[index] ?? {};
-        held[index][phase.id] = crew[index] ?? "";
-        crew[index] = "";
-      });
-      initial[phase.id] = crew;
-    }
-    heldDays.current = held;
-    return initial;
+    const next = readWeekDraft(billing, phases, weekStartIso);
+    heldDays.current = next.held;
+    return next.draft;
   });
   const [blocked, setBlocked] = useState<Map<string, DayBlock>>(() => savedBlocks(billing, weekStartIso));
+  const billingRef = useRef(billing);
+  const phasesRef = useRef(phases);
+  billingRef.current = billing;
+  phasesRef.current = phases;
+  const applyKey = dayApply ? dayCols.map((col) => (dayApply.isOn(col.iso) ? "1" : "0")).join("") : "";
+
+  useEffect(() => {
+    if (!applyKey) return;
+    const next = readWeekDraft(billingRef.current, phasesRef.current, weekStartIso);
+    heldDays.current = next.held;
+    setDraft(next.draft);
+  }, [applyKey, weekStartIso]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -310,6 +338,22 @@ export function ManpowerWeekDetailModal({
                   const kind = blocked.get(col.iso) ?? null;
                   return (
                     <th key={col.iso} className={`billing-week-detail-day-col num${kind ? ` is-${kind}` : ""}`}>
+                      {dayApply ? (
+                        <button
+                          type="button"
+                          className={`lp-what-if-week-toggle${dayApply.isOn(col.iso) ? " is-on" : ""}`}
+                          aria-pressed={dayApply.isOn(col.iso)}
+                          aria-label={
+                            dayApply.isOn(col.iso)
+                              ? `Leave ${col.weekday} ${col.dateLabel} on the plan`
+                              : `Apply crew to ${col.weekday} ${col.dateLabel}`
+                          }
+                          disabled={!dayApply.hasHours(col.iso)}
+                          onClick={() => dayApply.onToggle(col.iso)}
+                        >
+                          {dayApply.isOn(col.iso) ? "On" : "Off"}
+                        </button>
+                      ) : null}
                       <span className="billing-week-detail-weekday">{col.weekday}</span>
                       <span className="billing-week-detail-date muted">{col.dateLabel}</span>
                       <select

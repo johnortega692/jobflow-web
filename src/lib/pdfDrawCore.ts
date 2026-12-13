@@ -248,6 +248,8 @@ export type PdfTableDrawOptions = {
   rowPadLeft?: number[];
   /** Column indexes whose body text wraps onto extra lines instead of being cut off. */
   wrapColumns?: number[];
+  /** Optional note drawn under each body row, aligned to the Color column when that header exists. */
+  rowNotes?: string[];
 };
 
 /** Min points for an auto-sized column — keeps a short header from collapsing too narrow. */
@@ -390,7 +392,12 @@ export function drawDataTable(
     });
     const lineCount = Math.max(1, ...cellLines.map((lines) => lines.length));
     const thisRowHeight = lineCount === 1 ? rowHeight : lineCount * lineGap + padY * 2;
-    newPageIfNeeded(thisRowHeight);
+    const note = (options.rowNotes?.[ri] ?? "").replace(/\s+/g, " ").trim();
+    const noteSize = Math.max(8, fontSize - 1);
+    const noteLines = note ? wrapLines(note, font, noteSize, Math.max(40, usable - 16)) : [];
+    const noteGap = noteSize + 2;
+    const noteHeight = noteLines.length ? noteLines.length * noteGap + padY * 2 : 0;
+    newPageIfNeeded(thisRowHeight + noteHeight);
     if (ri % 2 === 1) {
       page.drawRectangle({ x: margin, y: y - thisRowHeight, width: usable, height: thisRowHeight, color: ROW_ALT });
     }
@@ -428,6 +435,36 @@ export function drawDataTable(
       });
     }
     y -= thisRowHeight;
+    if (noteHeight) {
+      const noteTop = y;
+      if (ri % 2 === 1) {
+        page.drawRectangle({
+          x: margin,
+          y: noteTop - noteHeight,
+          width: usable,
+          height: noteHeight,
+          color: ROW_ALT,
+        });
+      }
+      page.drawRectangle({
+        x: margin,
+        y: noteTop - noteHeight,
+        width: usable,
+        height: noteHeight,
+        borderColor: BORDER,
+        borderWidth: 0.25,
+      });
+      noteLines.forEach((line, lineIndex) => {
+        page.drawText(line, {
+          x: margin + 8,
+          y: noteTop - padY - noteSize - lineIndex * noteGap,
+          size: noteSize,
+          font,
+          color: TEXT,
+        });
+      });
+      y -= noteHeight;
+    }
   });
 
   return { doc, page, y: y - 8, font, bold };

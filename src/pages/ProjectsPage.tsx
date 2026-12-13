@@ -49,6 +49,7 @@ import {
   jobInfoPatchFromStaffSelection,
   loadProjectStaffSettings,
 } from "../lib/projectStaffSettings";
+import { icbiForemanPatch } from "../lib/jobInfo";
 import {
   findStaffContactByName,
   jobInfoPatchFromProfilePm,
@@ -136,7 +137,7 @@ export function ProjectsPage() {
   const [icbiIsGc, setIcbiIsGc] = useState(false);
   const [customGcStartup, setCustomGcStartup] = useState(false);
   const [superId, setSuperId] = useState("");
-  const [foremanId, setForemanId] = useState("");
+  const [foremanIds, setForemanIds] = useState<string[]>([]);
   const [pmId, setPmId] = useState("");
   const [staffSupers, setStaffSupers] = useState<{ id: string; name: string; email: string }[]>([]);
   const [staffForemen, setStaffForemen] = useState<{ id: string; name: string; email: string }[]>([]);
@@ -416,7 +417,7 @@ export function ProjectsPage() {
     setIcbiIsGc(false);
     setCustomGcStartup(false);
     setSuperId("");
-    setForemanId("");
+    setForemanIds([]);
     setPmId("");
     pmDefaultedRef.current = false;
   }
@@ -444,12 +445,19 @@ export function ProjectsPage() {
     const { data: userData } = await supabase.auth.getUser();
     const userId = userData.user?.id ?? null;
     const superContact = findStaffContact(staffSupers, superId);
-    const foremanContact = findStaffContact(staffForemen, foremanId);
     const pmContact = findStaffContact(staffPms, pmId);
+    const selectedForemen = staffForemen.filter((contact) => foremanIds.includes(contact.id));
     const jobInfo = {
       ...defaultJobInfo(),
       icbi_is_gc: icbiIsGc,
-      ...jobInfoPatchFromStaffSelection(superContact, foremanContact, pmContact),
+      ...jobInfoPatchFromStaffSelection(superContact, undefined, pmContact),
+      ...icbiForemanPatch(
+        selectedForemen.map((contact) => ({
+          id: contact.id,
+          name: contact.name,
+          email: contact.email,
+        })),
+      ),
       ...(!pmContact ? jobInfoPatchFromProfilePm(profile, staffPms, jobRole) : {}),
     };
     const billing = defaultProjectBilling();
@@ -546,17 +554,31 @@ export function ProjectsPage() {
                   : "Add supers in Field Tools admin (Field app)."
               }
             />
-            <StaffContactSelect
-              label="Foreman"
-              contacts={staffForemen}
-              value={foremanId}
-              onChange={setForemanId}
-              emptyHint={
-                staffLoading
-                  ? "Loading staff list…"
-                  : "Add foremen in Field Tools admin (Field app)."
-              }
-            />
+            <fieldset className="job-foreman-picks">
+              <legend>Foremen</legend>
+              {staffForemen.length ? (
+                staffForemen.map((contact) => (
+                  <label key={contact.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={foremanIds.includes(contact.id)}
+                      onChange={(e) =>
+                        setForemanIds((ids) =>
+                          e.target.checked ? [...ids, contact.id] : ids.filter((id) => id !== contact.id),
+                        )
+                      }
+                    />
+                    {contact.name}
+                    {contact.role ? <span className="muted"> {contact.role.charAt(0).toUpperCase() + contact.role.slice(1)}</span> : null}
+                    {contact.email ? <span className="muted"> {contact.email}</span> : null}
+                  </label>
+                ))
+              ) : (
+                <span className="muted small">
+                  {staffLoading ? "Loading staff list…" : "Add foremen in Field Tools admin (Field app)."}
+                </span>
+              )}
+            </fieldset>
           </div>
           <label className="checkbox-row">
             <input

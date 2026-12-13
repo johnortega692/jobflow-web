@@ -15,6 +15,8 @@ import {
 import type { CalculatorLaborRate } from "../../lib/manpowerCalculator";
 import { defaultProjectBilling, phaseColorAtIndex, type ManpowerPhase, type ProjectBillingData } from "../../types/projectBilling";
 import { ManpowerWeekDetailModal } from "./ManpowerWeekDetailModal";
+import { WeeklyHoursPrintDialog } from "./WeeklyHoursPrintDialog";
+import type { WeeklyPrintLayout, WeeklyPrintMeasure } from "../../lib/weeklyHoursPrint";
 
 export type WhatIfPhase = {
   id: string;
@@ -42,6 +44,18 @@ type Props = {
   rainDays?: string[];
   delayDays?: string[];
   onClose: () => void;
+  onPrintWeekly?: (
+    measure: WeeklyPrintMeasure,
+    layout: WeeklyPrintLayout,
+    hideEquipmentPricing: boolean,
+    source: {
+      weekStarts: string[];
+      cells: WhatIfCell[];
+      holidays: string[];
+      rainDays: string[];
+      delayDays: string[];
+    },
+  ) => Promise<void>;
 };
 
 function cloneCells(source: WhatIfCell[]): WhatIfCell[] {
@@ -65,6 +79,27 @@ function unscaleCell(cell: WhatIfCell, scale: number): WhatIfCell {
     hours: cell.hours > 0 ? cell.hours / divisor : 0,
     ...(cell.dayHours ? { dayHours: cell.dayHours.map((hours) => (hours > 0 ? hours / divisor : 0)) } : {}),
   };
+}
+
+function scaleCellByDays(cell: WhatIfCell, scales: number[]): WhatIfCell {
+  if (!cell.dayHours || cell.dayHours.length !== 7) return scaleCell(cell, scales[0] ?? 1);
+  const dayHours = cell.dayHours.map((hours, index) => {
+    const scale = scales[index] ?? 1;
+    return hours > 0 ? hours * (scale > 0 ? scale : 1) : 0;
+  });
+  const hours = dayHours.reduce((sum, value) => sum + (value > 0 ? value : 0), 0);
+  return { ...cell, hours, dayHours };
+}
+
+function unscaleCellByDays(cell: WhatIfCell, scales: number[]): WhatIfCell {
+  if (!cell.dayHours || cell.dayHours.length !== 7) return unscaleCell(cell, scales[0] ?? 1);
+  const dayHours = cell.dayHours.map((hours, index) => {
+    const scale = scales[index] ?? 1;
+    const divisor = scale > 0 ? scale : 1;
+    return hours > 0 ? hours / divisor : 0;
+  });
+  const hours = dayHours.reduce((sum, value) => sum + (value > 0 ? value : 0), 0);
+  return { phaseId: cell.phaseId, weekStartIso: cell.weekStartIso, hours, dayHours };
 }
 
 function withWeeks(columns: string[], needed: string[]): string[] {
@@ -132,6 +167,7 @@ export function LaborWhatIfDialog({
   rainDays: rainSource = [],
   delayDays: delaySource = [],
   onClose,
+  onPrintWeekly,
 }: Props) {
   const journeymanRate = journeymanRateFromClasses(rates);
   const planJourneymen = useMemo(() => typicalPlanCrew(cells, weekStarts), [cells, weekStarts]);
@@ -141,6 +177,9 @@ export function LaborWhatIfDialog({
   const [daysText, setDaysText] = useState<string | null>(null);
   const [spanMode, setSpanMode] = useState<CrewSpan>("job");
   const [spanText, setSpanText] = useState<string | null>(null);
+  const [onlyApprentices, setOnlyApprentices] = useState(false);
+  const [offWeeks, setOffWeeks] = useState<string[]>([]);
+  const [offDays, setOffDays] = useState<string[]>([]);
   const [view, setView] = useState<"weekly" | "monthly">("weekly");
   const [baseCells, setBaseCells] = useState(() => cloneCells(cells.filter((cell) => weekStarts.includes(cell.weekStartIso))));
   const [weeks, setWeeks] = useState(() => weekStarts.slice());
@@ -148,6 +187,9 @@ export function LaborWhatIfDialog({
   const [rainDays, setRainDays] = useState(() => rainSource.slice());
   const [delayDays, setDelayDays] = useState(() => delaySource.slice());
   const [detailWeek, setDetailWeek] = useState<string | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
+  const [printBusy, setPrintBusy] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
   const [weekMenu, setWeekMenu] = useState<{ week: string; top: number; left: number } | null>(null);
   const [place, setPlace] = useState({ x: 0, y: 0 });
   const dragOrigin = useRef<{ pointerX: number; pointerY: number; x: number; y: number } | null>(null);
@@ -190,6 +232,7 @@ export function LaborWhatIfDialog({
         : spanText === null
           ? planDays
           : countValue(spanText);
+  const apprenticesOnly = spanMode !== "job" && onlyApprentices;
   const result = crewSpanWhatIf({
     weekHours: planWeekTotals,
     planRate: journeymanRate,
@@ -199,6 +242,20 @@ export function LaborWhatIfDialog({
     planJourneymen,
     span: spanMode,
     amount: spanAmount,
+    apprenticesOnly,
+    weekOn:
+      spanMode === "weeks"
+        ? weeks.map((week, index) => (planWeekTotals[index] ?? 0) > 0 && !offWeeks.includes(week))
+        : undefined,
+    dayHours: spanMode === "days" ? weeks.map((week) => dayHoursForWeek(week)) : undefined,
+    dayOn:
+      spanMode === "days"
+        ? weeks.map((week) => {
+            const hours = dayHoursForWeek(week);
+            const isos = weekDayIsos(week);
+            return hours.map((value, index) => value > 0 && !offDays.includes(isos[index] ?? ""));
+          })
+        : undefined,
   });
   const weekScales = result ? result.weeks.map((week) => week.scale) : planWeekTotals.map(() => 1);
   const weekLabor = result
@@ -228,10 +285,30 @@ export function LaborWhatIfDialog({
   const monthCount = months.length;
   const weekTotals = result ? result.weeks.map((week) => week.hours) : planWeekTotals;
   const shownCells = baseCells.map((cell) => {
+    if (spanMode === "days") return scaleCellByDays(cell, dayScalesForWeek(cell.weekStartIso));
     const index = weeks.indexOf(cell.weekStartIso);
     const scale = index >= 0 ? (weekScales[index] ?? 1) : 1;
     return scaleCell(cell, scale > 0 ? scale : 1);
   });
+
+  async function printScenario(measure: WeeklyPrintMeasure, layout: WeeklyPrintLayout, hideEquipmentPricing: boolean) {
+    if (!onPrintWeekly) return;
+    setPrintBusy(true);
+    setPrintError(null);
+    try {
+      await onPrintWeekly(measure, layout, hideEquipmentPricing, {
+        weekStarts: weeks,
+        cells: shownCells,
+        holidays,
+        rainDays,
+        delayDays,
+      });
+    } catch (error) {
+      setPrintError(error instanceof Error ? error.message : "Could not save the weekly hours.");
+    } finally {
+      setPrintBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!weekMenu) return;
@@ -279,10 +356,47 @@ export function LaborWhatIfDialog({
     });
     setBaseCells(nextCells);
     setWeeks((columns) => withWeeks(columns, nextCells.map((cell) => cell.weekStartIso)));
+    setOffWeeks((current) => current.map((week) => (week >= fromWeek ? addWeeksIso(week, 1) : week)));
+    setOffDays((current) => current.map((day) => (day >= fromWeek ? addWeeksIso(day, 1) : day)));
   }
 
   function clearWeek(week: string) {
     setBaseCells((current) => current.filter((cell) => cell.weekStartIso !== week));
+    setOffWeeks((current) => current.filter((item) => item !== week));
+    const clearedDays = new Set(weekDayIsos(week));
+    setOffDays((current) => current.filter((day) => !clearedDays.has(day)));
+  }
+
+  function dayHoursForWeek(week: string): number[] {
+    const weekCells = baseCells.filter((cell) => cell.weekStartIso === week);
+    const hasDay = weekCells.some((cell) => cell.dayHours?.some((hours) => hours > 0));
+    if (hasDay) {
+      const days = [0, 0, 0, 0, 0, 0, 0];
+      for (const cell of weekCells) {
+        cell.dayHours?.forEach((hours, index) => {
+          if (index < 7 && hours > 0) days[index] = (days[index] ?? 0) + hours;
+        });
+      }
+      return days;
+    }
+    const total = weekCells.reduce((sum, cell) => sum + (cell.hours > 0 ? cell.hours : 0), 0);
+    return [total, 0, 0, 0, 0, 0, 0];
+  }
+
+  function dayScalesForWeek(week: string): number[] {
+    const spanHeads = (apprenticesOnly ? planJourneymen : journeymen) + apprentices;
+    const crewScale = planJourneymen > 0 && spanHeads > 0 ? spanHeads / planJourneymen : 1;
+    const hours = dayHoursForWeek(week);
+    const isos = weekDayIsos(week);
+    return hours.map((value, index) => (value > 0 && !offDays.includes(isos[index] ?? "") ? crewScale : 1));
+  }
+
+  function toggleAppliedDay(iso: string) {
+    setOffDays((current) => (current.includes(iso) ? current.filter((day) => day !== iso) : [...current, iso]));
+  }
+
+  function toggleAppliedWeek(week: string) {
+    setOffWeeks((current) => (current.includes(week) ? current.filter((item) => item !== week) : [...current, week]));
   }
 
   function moveCell(phaseId: string, fromWeek: string, toWeek: string) {
@@ -327,7 +441,9 @@ export function LaborWhatIfDialog({
       const kept = current.filter((cell) => cell.weekStartIso !== detailWeek);
       const edited = next.manpowerCells
         .filter((cell) => cell.weekStartIso === detailWeek && cell.hours > 0)
-        .map((cell) => unscaleCell(cell, divisor));
+        .map((cell) =>
+          spanMode === "days" ? unscaleCellByDays(cell, dayScalesForWeek(detailWeek)) : unscaleCell(cell, divisor),
+        );
       return [...kept, ...edited];
     });
     setHolidays(next.holidays);
@@ -378,9 +494,23 @@ export function LaborWhatIfDialog({
           <h2 id="lp-what-if-title" className="billing-card-title">
             What-if
           </h2>
-          <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
-            Close
-          </button>
+          <div className="row-gap">
+            {onPrintWeekly ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                onClick={() => {
+                  setPrintError(null);
+                  setPrintOpen(true);
+                }}
+              >
+                Print
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
         <p className="muted small billing-manpower-caption">
           Try a crew change against the plan ({planJourneymen} {planJourneymen === 1 ? "journeyman" : "journeymen"}, {formatCount(planHours)} hrs). The labor projection stays as it is.
@@ -392,7 +522,8 @@ export function LaborWhatIfDialog({
             { id: "add", label: "Add an apprentice", journeymen: planJourneymen, apprentices: 1 },
             { id: "swap", label: "Swap 1 JM for apprentice", journeymen: Math.max(0, planJourneymen - 1), apprentices: 1 },
           ].map((preset) => {
-            const selected = journeymen === preset.journeymen && apprentices === preset.apprentices;
+            const selected =
+              !apprenticesOnly && journeymen === preset.journeymen && apprentices === preset.apprentices;
             return (
               <button
                 key={preset.id}
@@ -402,6 +533,7 @@ export function LaborWhatIfDialog({
                 onClick={() => {
                   setJourneymen(preset.journeymen);
                   setApprentices(preset.apprentices);
+                  setOnlyApprentices(false);
                   if (preset.id === "plan") {
                     setDaysText(null);
                     setSpanText(null);
@@ -418,11 +550,21 @@ export function LaborWhatIfDialog({
           <div className="lp-what-if-stepper">
             <span>Journeymen</span>
             <div className="lp-what-if-stepper-controls">
-              <button type="button" aria-label="Fewer journeymen" onClick={() => setJourneymen((count) => Math.max(0, count - 1))}>
+              <button
+                type="button"
+                aria-label="Fewer journeymen"
+                disabled={apprenticesOnly}
+                onClick={() => setJourneymen((count) => Math.max(0, count - 1))}
+              >
                 −
               </button>
-              <span className="lp-what-if-count">{journeymen}</span>
-              <button type="button" aria-label="More journeymen" onClick={() => setJourneymen((count) => count + 1)}>
+              <span className="lp-what-if-count">{apprenticesOnly ? planJourneymen : journeymen}</span>
+              <button
+                type="button"
+                aria-label="More journeymen"
+                disabled={apprenticesOnly}
+                onClick={() => setJourneymen((count) => count + 1)}
+              >
                 +
               </button>
             </div>
@@ -449,25 +591,21 @@ export function LaborWhatIfDialog({
               onChange={(event) => setApprenticeRate(event.target.value)}
             />
           </label>
+          {spanMode === "job" ? (
           <label>
-            {spanMode === "weeks" ? "Weeks" : spanMode === "days" ? "Days" : "Days the job takes"}
+            Days the job takes
             <input
               type="number"
               min={0}
-              step={spanMode === "weeks" ? 1 : 0.5}
-              max={spanMode === "weeks" ? plannedWeekCount : undefined}
+              step={0.5}
               value={
                 spanMode === "job"
                   ? daysText === null
                     ? String(Math.round(planDays * 10000) / 10000)
                     : daysText
-                  : spanMode === "weeks"
-                    ? spanText === null
-                      ? String(plannedWeekCount)
-                      : spanText
-                    : spanText === null
-                      ? String(Math.round(planDays * 10000) / 10000)
-                      : spanText
+                  : spanText === null
+                    ? String(Math.round(planDays * 10000) / 10000)
+                    : spanText
               }
               onChange={(event) => {
                 if (spanMode === "job") setDaysText(event.target.value);
@@ -475,6 +613,7 @@ export function LaborWhatIfDialog({
               }}
             />
           </label>
+          ) : null}
           <div className="lp-what-if-span">
             <span>Apply this crew for</span>
             <div role="group" aria-label="How long this crew works">
@@ -493,17 +632,32 @@ export function LaborWhatIfDialog({
                   onClick={() => {
                     setSpanMode(id);
                     setSpanText(null);
+                    if (id === "weeks") setView("weekly");
                   }}
                 >
                   {label}
                 </button>
               ))}
             </div>
+            {spanMode !== "job" ? (
+              <button
+                type="button"
+                className={`lp-what-if-preset${onlyApprentices ? " is-selected" : ""}`}
+                aria-pressed={onlyApprentices}
+                onClick={() => setOnlyApprentices((on) => !on)}
+              >
+                Only apprentices
+              </button>
+            ) : null}
             <span className="muted small">
               {spanMode === "weeks"
-                ? "The first weeks use this crew. Later weeks stay on the plan crew."
+                ? onlyApprentices
+                  ? "Turn a week on above its date. On weeks keep the plan journeymen and add the apprentices."
+                  : "Turn a week on above its date. On weeks use this crew. Off weeks stay on the plan."
                 : spanMode === "days"
-                  ? "The first days use this crew. The rest of the plan stays as it is."
+                  ? onlyApprentices
+                    ? "Open Plan week and turn a day on above its date. On days keep the plan journeymen and add the apprentices."
+                    : "Open Plan week and turn a day on above its date. On days use this crew. Off days stay on the plan."
                   : "Journeymen and apprentices work every week of the job."}
             </span>
           </div>
@@ -585,14 +739,31 @@ export function LaborWhatIfDialog({
                   <thead>
                     <tr>
                       <th className="billing-manpower-sticky billing-manpower-phase-col">Cost code</th>
-                      {weeks.map((week) => {
+                      {weeks.map((week, index) => {
                         const marks = weekBlockMarks(week, holidays, rainDays, delayDays);
+                        const weekOn = (planWeekTotals[index] ?? 0) > 0 && !offWeeks.includes(week);
                         return (
                         <th
                           key={week}
                           className={`billing-manpower-week-col num${week === currentWeek ? " billing-manpower-week-col--current" : ""}`}
                         >
-                          <div className="billing-week-head">
+                          <div className={`billing-week-head${spanMode === "weeks" ? " is-toggle" : ""}`}>
+                            {spanMode === "weeks" ? (
+                              <button
+                                type="button"
+                                className={`lp-what-if-week-toggle${weekOn ? " is-on" : ""}`}
+                                aria-pressed={weekOn}
+                                aria-label={
+                                  weekOn
+                                    ? `Leave the week of ${weekColumnLabel(week)} on the plan`
+                                    : `Apply crew to the week of ${weekColumnLabel(week)}`
+                                }
+                                disabled={!((planWeekTotals[index] ?? 0) > 0)}
+                                onClick={() => toggleAppliedWeek(week)}
+                              >
+                                {weekOn ? "On" : "Off"}
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               className={`billing-manpower-header-pill${week === currentWeek ? " billing-manpower-header-pill--current" : ""}`}
@@ -887,6 +1058,16 @@ export function LaborWhatIfDialog({
         </div>
       ) : null}
     </div>
+    {printOpen && onPrintWeekly ? (
+      <WeeklyHoursPrintDialog
+        busy={printBusy}
+        error={printError}
+        onClose={() => {
+          if (!printBusy) setPrintOpen(false);
+        }}
+        onPrint={(measure, layout, hideEquipmentPricing) => void printScenario(measure, layout, hideEquipmentPricing)}
+      />
+    ) : null}
     {detailWeek && detailBilling ? (
       <ManpowerWeekDetailModal
         key={detailWeek}
@@ -897,6 +1078,21 @@ export function LaborWhatIfDialog({
         commitLabel="Apply to what-if"
         onClose={() => setDetailWeek(null)}
         onSave={applyPlanWeek}
+        dayApply={
+          spanMode === "days"
+            ? {
+                isOn: (iso) => {
+                  const index = weekDayIsos(detailWeek).indexOf(iso);
+                  return (dayHoursForWeek(detailWeek)[index] ?? 0) > 0 && !offDays.includes(iso);
+                },
+                hasHours: (iso) => {
+                  const index = weekDayIsos(detailWeek).indexOf(iso);
+                  return (dayHoursForWeek(detailWeek)[index] ?? 0) > 0;
+                },
+                onToggle: toggleAppliedDay,
+              }
+            : undefined
+        }
       />
     ) : null}
     </>

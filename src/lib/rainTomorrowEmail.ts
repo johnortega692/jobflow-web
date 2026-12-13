@@ -6,7 +6,7 @@ import {
   icbiProjectManager,
   icbiSuperEmail,
   icbiSuperintendent,
-  projectForemanEmail,
+  projectForemanContacts,
 } from "./jobInfo.js";
 import {
   dailyOutlook,
@@ -113,7 +113,7 @@ function projectCrew(project: ProjectForm): CrewContact[] {
   const seen = new Set<string>();
   addCrew(crew, seen, icbiPmEmail(info), icbiProjectManager(info));
   addCrew(crew, seen, icbiSuperEmail(info), icbiSuperintendent(info));
-  addCrew(crew, seen, projectForemanEmail(info), info?.icbi_foreman ?? "");
+  for (const foreman of projectForemanContacts(info)) addCrew(crew, seen, foreman.email, foreman.name);
   return crew;
 }
 

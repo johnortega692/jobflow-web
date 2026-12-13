@@ -3,6 +3,7 @@ import {
   contractAmountForTrade,
   jobFullAddressOneLine,
   normalizeTransmittalContract,
+  projectForemanContacts,
   transmittalPrintInfo,
   type TransmittalContract,
 } from "./jobInfo";
@@ -166,6 +167,10 @@ export function resolveExcelFieldValue(
       return project.owner.trim();
     case "signature_print_name":
       return extras.signaturePrintName?.trim() ?? "";
+    case "icbi_foreman":
+      return projectForemanContacts(j)[0]?.name.trim() ?? "";
+    case "icbi_foreman_email":
+      return projectForemanContacts(j)[0]?.email.trim() ?? "";
     default:
       break;
   }

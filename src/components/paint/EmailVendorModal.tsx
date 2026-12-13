@@ -149,7 +149,9 @@ export function EmailVendorModal({
       const addr = email.trim();
       if (addr && !list.includes(addr)) list.push(addr);
     };
-    if (includeForemanCc) pushUnique(foremanEmail);
+        if (includeForemanCc) {
+          for (const email of foremanEmail.split(/[,;]/)) pushUnique(email);
+        }
     if (includeStaffSuperCc) pushUnique(staffSuperEmail);
     if (includeSuperCc) pushUnique(superEmail);
     return list;

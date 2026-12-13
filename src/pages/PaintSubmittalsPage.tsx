@@ -38,8 +38,15 @@ import { syncApprovedBrushoutPrimers } from "../lib/approvedBrushouts";
 import { paintItemsFromExtractedRows, type ExtractedPaintRow } from "../lib/paintImageImport";
 import { icbiProjectManager, icbiSuperEmail, icbiSuperintendent, jobArchitectAddressOneLine, jobFullAddressOneLine, projectPrintInfo } from "../lib/jobInfo";
 import { downloadPaintSubmittal } from "../lib/paintSubmittalPrint";
-import { paintPackageGaps, paintSchedulePackageWarning } from "../lib/paintPackageLink";
-import { paintPackageGroupsFromSchedule } from "../lib/paintSystemSchedule";
+import {
+  applyPaintPackageChoices,
+  paintPackageGaps,
+  paintPackageImportSummary,
+  paintSchedulePackageWarning,
+  suggestPaintPackageTargets,
+} from "../lib/paintPackageLink";
+import { paintPackageGroupsForItem, paintPackageGroupsFromSchedule } from "../lib/paintSystemSchedule";
+import { sortSdsSectionsBySpec } from "../lib/sdsSectionModel";
 import { formatSubmittalNumberDisplay } from "../lib/printCore";
 import { paintSubmittalFilename } from "../lib/pdfFilenames";
 import { applyApprovedPaintVendor, patchPaintTrackerSubmittalOrdered, paintVendorSnapshot, reloadProject, removePaintSpecialOrderFromTracker, resolvePaintTracker, updatePaintTrackerFromSpecialOrders } from "../lib/fieldTrackerProject";
@@ -75,6 +82,7 @@ import {
   type PaintItem,
   type PaintItemSpecScope,
   type PaintSubmittalData,
+  type SdsPacketData,
   type SubmittalHistoryEntry,
   type TradeSubmittalType,
 } from "../types/tradeDocuments";
@@ -129,7 +137,7 @@ export function PaintSubmittalsPage() {
   const { isDirty, syncBaseline, readBaseline } = useTradeDraftDirty(dirtyState, !loading);
 
   const persist = useCallback(
-    async (nextDraft: PaintSubmittalData, nextHistory = history) => {
+    async (nextDraft: PaintSubmittalData, nextHistory = history, nextPacket?: SdsPacketData) => {
       const previousItems = normalizePaintSubmittal(tradeData.paint_submittal).items;
       const snapshot = await paintVendorSnapshot(projectId);
       const paint_vendor = snapshot?.paint_vendor ?? nextDraft.paint_vendor;
@@ -138,6 +146,7 @@ export function PaintSubmittalsPage() {
         ...(snapshot ? { paint_tracker: snapshot.paint_tracker } : {}),
         paint_submittal: { ...nextDraft, paint_vendor },
         paint_submittal_history: stampPaintPacketTracking(nextHistory, nextDraft),
+        ...(nextPacket ? { sds_packet: nextPacket } : {}),
       });
       if (ok) {
         const nextSubmittal = { ...nextDraft, paint_vendor };
@@ -553,6 +562,10 @@ export function PaintSubmittalsPage() {
               clearDragState();
             }}
             onDragEnd={clearDragState}
+            inPacket={productPacket.sections.some(
+              (section) => section.product.trim().toLowerCase() === item.product.trim().toLowerCase(),
+            )}
+            onIncludeInPacket={() => void includeItemInPacket(index)}
             onDuplicate={() =>
               updateDraft((d) => {
                 const source = d.items[index];
@@ -612,6 +625,38 @@ export function PaintSubmittalsPage() {
     }
     const updated = await reloadProject(projectId);
     if (updated) setProject(updated);
+  }
+
+  async function includeItemInPacket(index: number) {
+    const item = draft.items[index];
+    const name = item?.product.trim() ?? "";
+    if (!item || !name) {
+      setStatus("Choose a product on this row, then add it to the packet.");
+      return;
+    }
+    const lead = leadSpecSection(draft);
+    const secondary = draft.spec_sections?.[1]?.trim() ?? "";
+    const groups = paintPackageGroupsForItem(
+      item,
+      draft.items,
+      (row) => (paintItemSpecScope(row) === "secondary" && secondary ? secondary : lead),
+      catalogProducts,
+    );
+    if (!groups.length) {
+      setStatus(`${name} has nothing to add to the packet.`);
+      return;
+    }
+    const packet = normalizeSdsPacket(tradeData.sds_packet);
+    const merged = applyPaintPackageChoices(
+      packet.sections,
+      groups,
+      suggestPaintPackageTargets(groups, packet.sections),
+    );
+    const ok = await persist(draft, history, {
+      ...packet,
+      sections: sortSdsSectionsBySpec(merged.sections),
+    });
+    if (ok) setStatus(`${name}. ${paintPackageImportSummary(merged.added, merged.updated)}`);
   }
 
   function patchItem(index: number, patch: Partial<PaintItem>) {

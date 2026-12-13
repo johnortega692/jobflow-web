@@ -62,6 +62,10 @@ export type PaintItem = {
   pdf_hidden?: boolean;
   /** PM special order. Stays on this paint package and gets a Material Tracker procurement row. */
   special_order?: boolean;
+  /** Printed under this color when show_note is on. */
+  note?: string;
+  /** When true, the note is shown under this color row. */
+  show_note?: boolean;
 };
 
 /** Stored primer_override_id when the finish is explicitly self-priming. */
@@ -1043,6 +1047,8 @@ export function emptyPaintItem(): PaintItem {
     primer_override_id: null,
     pdf_hidden: false,
     special_order: false,
+    note: "",
+    show_note: false,
   };
 }
 
@@ -1465,6 +1471,8 @@ export function normalizePaintSubmittal(raw: Partial<PaintSubmittalData> | null 
     primer_override_id: normalizePrimerOverrideId(i.primer_override_id),
     pdf_hidden: i.pdf_hidden === true,
     special_order: i.special_order === true,
+    note: typeof i.note === "string" ? i.note : "",
+    show_note: i.show_note === true,
   }));
   const auto_label =
     typeof raw.auto_label === "boolean" ? raw.auto_label : paintItemsSuggestAutoLabel(items);

@@ -10,6 +10,7 @@ import {
   hasDistinctWcContract,
   icbiSuperEmail,
   icbiSuperintendent,
+  projectForemanContacts,
   jobFullAddressOneLine,
   normalizeBillingDueDay,
   projectTeamName,
@@ -269,9 +270,15 @@ export function ProjectDashboardHeader({
             {(icbiSuperintendent(j) || icbiSuperEmail(j)) && (
               <GcContactLine label="ICBI Super" name={icbiSuperintendent(j)} phone="" email={icbiSuperEmail(j)} />
             )}
-            {(j.icbi_foreman.trim() || j.icbi_foreman_email.trim()) && (
-              <GcContactLine label="Foreman" name={j.icbi_foreman} phone="" email={j.icbi_foreman_email} />
-            )}
+            {projectForemanContacts(j).map((foreman, index) => (
+              <GcContactLine
+                key={foreman.id || `${foreman.name}-${index}`}
+                label="Foreman"
+                name={foreman.name}
+                phone=""
+                email={foreman.email}
+              />
+            ))}
           </div>
         )}
 

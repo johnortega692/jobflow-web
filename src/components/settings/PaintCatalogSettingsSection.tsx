@@ -2,10 +2,13 @@ import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import {
+  catalogVocForSheen,
   loadPaintCatalogSettingsDraft,
   paintProductIsHidden,
   paintProductSelectLabel,
   saveHiddenPaintProductNames,
+  savePaintProductSheenVoc,
+  savePaintProductTopcoat,
   savePaintProductVoc,
   type PaintProduct,
 } from "../../lib/paintCatalog";
@@ -87,7 +90,9 @@ function downloadPaintProductsCsv(
       product.manufacturer.trim(),
       sheenSlotLabel(slot.sheen),
       product.is_primer ? "Yes" : "",
-      product.voc?.trim() ?? "",
+      slot.sheen || !productSheenSlots(product).some(Boolean)
+        ? catalogVocForSheen(product, slot.sheen)
+        : "",
       paintProductIsHidden(product.product, hiddenProducts) ? "Yes" : "",
       slot.productData ? sheetNames(libraryRows, product, "product_data", slot.sheen) : "",
       sheetNames(libraryRows, product, "sds", slot.sheen),
@@ -251,6 +256,35 @@ const CATALOG_TABS: { id: CatalogTab; label: string }[] = [
 type TrackData = {
   hiddenProducts: string[];
 };
+
+function CatalogVocInput({
+  product,
+  sheen,
+  onDraft,
+  onCommit,
+}: {
+  product: PaintProduct;
+  sheen: string;
+  onDraft: (voc: string) => void;
+  onCommit: (voc: string) => void;
+}) {
+  const finish = sheen.trim();
+  return (
+    <input
+      className="paint-catalog-voc"
+      value={catalogVocForSheen(product, sheen)}
+      placeholder="g/L"
+      aria-label={finish ? `VOC for ${product.product}, ${finish}` : `VOC for ${product.product}`}
+      title={product.id ? "VOC in g/L." : "This product is not in Field Tools."}
+      disabled={!product.id}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      onChange={(e) => onDraft(e.target.value)}
+      onBlur={(e) => onCommit(e.target.value)}
+    />
+  );
+}
 
 export function PaintCatalogSettingsSection({
   readOnly = false,
@@ -569,31 +603,27 @@ export function PaintCatalogSettingsSection({
                               <span className="paint-catalog-product-title">{p.product}</span>
                               {p.manufacturer ? <span className="paint-catalog-mfr">{p.manufacturer}</span> : null}
                             </span>
-                            <input
-                              className="paint-catalog-voc"
-                              value={p.voc ?? ""}
-                              placeholder="g/L"
-                              aria-label={`VOC for ${p.product}`}
-                              title={p.id ? "VOC in g/L. This saves on the paint product." : "This product is not in Field Tools."}
-                              disabled={!p.id}
-                              onClick={(e) => e.stopPropagation()}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              onKeyDown={(e) => e.stopPropagation()}
-                              onChange={(e) => {
-                                const voc = e.target.value;
-                                setProducts((list) =>
-                                  list.map((product) =>
-                                    product.id && product.id === p.id ? { ...product, voc } : product,
-                                  ),
-                                );
-                              }}
-                              onBlur={(e) => {
-                                if (!p.id) return;
-                                void savePaintProductVoc(p.id, e.target.value).then((err) => {
-                                  if (err) setError(err);
-                                });
-                              }}
-                            />
+                            {productSheenSlots(p).some(Boolean) ? (
+                              <span className="paint-catalog-voc-note">Per sheen</span>
+                            ) : (
+                              <CatalogVocInput
+                                product={p}
+                                sheen=""
+                                onDraft={(voc) =>
+                                  setProducts((list) =>
+                                    list.map((product) =>
+                                      product.id && product.id === p.id ? { ...product, voc } : product,
+                                    ),
+                                  )
+                                }
+                                onCommit={(voc) => {
+                                  if (!p.id) return;
+                                  void savePaintProductVoc(p.id, voc).then((err) => {
+                                    if (err) setError(err);
+                                  });
+                                }}
+                              />
+                            )}
                             <span className={`paint-catalog-coverage${coverage.dataHave < coverage.dataTotal ? " is-short" : ""}`}>
                               Data {coverage.dataHave}/{coverage.dataTotal}
                             </span>
@@ -618,6 +648,46 @@ export function PaintCatalogSettingsSection({
                               </label>
                             </span>
                           </div>
+                          {open ? (
+                            <label
+                              className="paint-catalog-topcoat"
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                            >
+                              <span>Top coat</span>
+                              <select
+                                value={p.paired_topcoat_id ?? ""}
+                                aria-label={`Top coat for ${p.product}`}
+                                disabled={!p.id || readOnly}
+                                onChange={(e) => {
+                                  const topcoatId = e.target.value;
+                                  if (!p.id) return;
+                                  setProducts((list) =>
+                                    list.map((product) =>
+                                      product.id === p.id
+                                        ? { ...product, paired_topcoat_id: topcoatId || null }
+                                        : product,
+                                    ),
+                                  );
+                                  void savePaintProductTopcoat(p.id, topcoatId).then((err) => {
+                                    if (err) setError(err);
+                                  });
+                                }}
+                              >
+                                <option value="">None</option>
+                                {products
+                                  .filter((product, index, list) => {
+                                    if (!product.id || product.id === p.id) return false;
+                                    return list.findIndex((row) => row.id === product.id) === index;
+                                  })
+                                  .map((product) => (
+                                    <option key={product.id} value={product.id}>
+                                      {paintProductSelectLabel(product)}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          ) : null}
                           {open
                             ? catalogSheetRows(p).map((slot) => (
                                 <div
@@ -625,7 +695,32 @@ export function PaintCatalogSettingsSection({
                                   className="paint-catalog-sheen-row"
                                 >
                                   <span className="paint-catalog-sheen-label">{sheenSlotLabel(slot.sheen)}</span>
-                                  <span />
+                                  {slot.sheen ? (
+                                    <CatalogVocInput
+                                      product={p}
+                                      sheen={slot.sheen}
+                                      onDraft={(voc) =>
+                                        setProducts((list) =>
+                                          list.map((product) =>
+                                            product.id && product.id === p.id
+                                              ? {
+                                                  ...product,
+                                                  vocBySheen: { ...product.vocBySheen, [slot.sheen]: voc },
+                                                }
+                                              : product,
+                                          ),
+                                        )
+                                      }
+                                      onCommit={(voc) => {
+                                        if (!p.id) return;
+                                        void savePaintProductSheenVoc(p.id, slot.sheen, voc).then((err) => {
+                                          if (err) setError(err);
+                                        });
+                                      }}
+                                    />
+                                  ) : (
+                                    <span />
+                                  )}
                                   {slot.productData ? (
                                     <ProductSheetCell
                                       product={p}

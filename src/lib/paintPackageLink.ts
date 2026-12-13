@@ -19,6 +19,8 @@ export type PaintPackageGroup = {
   marks: ScheduleMark[];
   /** Finish products this primer is for. Blank on a finish group. */
   primerFor?: string;
+  /** Color product this top coat covers. Blank on a finish group. */
+  topcoatFor?: string;
 };
 
 export type PaintPackageMerge = {

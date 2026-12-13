@@ -1,3 +1,4 @@
+import { icbiForemanPatch } from "./jobInfo";
 import { loadOrgSettingsBlob, saveOrgSettingsPatch } from "./orgSettings";
 import type { JobInfoData } from "../types/jobInfo";
 import type { ProjectStaffSettings, StaffContact } from "../types/staffContacts";
@@ -78,9 +79,16 @@ export function jobInfoPatchFromStaffSelection(
     patch.icbi_super_email = superContact.email.trim();
   }
   if (foremanContact) {
-    patch.staff_foreman_id = foremanContact.id;
-    patch.icbi_foreman = foremanContact.name.trim();
-    patch.icbi_foreman_email = foremanContact.email.trim();
+    Object.assign(
+      patch,
+      icbiForemanPatch([
+        {
+          id: foremanContact.id,
+          name: foremanContact.name.trim(),
+          email: foremanContact.email.trim(),
+        },
+      ]),
+    );
   }
   if (pmContact) {
     patch.staff_pm_id = pmContact.id;

@@ -54,7 +54,7 @@ const STATE_NAME_TO_ABBREV: Record<string, string> = {
   "district of columbia": "DC",
 };
 
-function stateTokenToAbbrev(token: string): string {
+export function usStateAbbrev(token: string): string {
   const t = token.trim().replace(/\.$/, "");
   if (!t) return "";
   if (t.length === 2) return t.toUpperCase();
@@ -74,7 +74,7 @@ export function parseCityStateZipLine(text: string): [city: string, zip: string,
 
   const cityCommaState = before.match(/^(.+?),\s*([A-Za-z][A-Za-z.]+)\s*$/);
   if (cityCommaState) {
-    return [cityCommaState[1]!.trim(), zip, stateTokenToAbbrev(cityCommaState[2]!)];
+    return [cityCommaState[1]!.trim(), zip, usStateAbbrev(cityCommaState[2]!)];
   }
 
   const cityState = before.match(/^(.+?)\s+([A-Za-z]{2})\.?\s*$/);

@@ -212,6 +212,86 @@ test("a full week or day span matches the whole job", () => {
   assert.equal(days.cost, job.cost);
 });
 
+test("picked weeks get the crew and the others stay on the plan", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80, 40],
+    planRate: 40,
+    journeymen: 4,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "weeks",
+    amount: 1,
+    weekOn: [false, true, false],
+  });
+  assert.ok(result);
+  assert.equal(result.weeks[0]?.hours, 40);
+  assert.equal(result.weeks[1]?.hours, 100);
+  assert.equal(result.weeks[2]?.hours, 40);
+  assert.equal(result.hours, 180);
+});
+
+test("picked days get the crew and the other days stay on the plan", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 4,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "days",
+    amount: 1,
+    dayHours: [
+      [8, 8, 8, 8, 8, 0, 0],
+      [16, 16, 16, 16, 16, 0, 0],
+    ],
+    dayOn: [
+      [false, false, true, false, false, false, false],
+      [false, false, false, false, false, false, false],
+    ],
+  });
+  assert.ok(result);
+  assert.equal(result.weeks[0]?.hours, 42);
+  assert.equal(result.weeks[1]?.hours, 80);
+  assert.equal(result.hours, 122);
+});
+
+test("only apprentices keeps the plan journeymen and adds apprentices", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 0,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "weeks",
+    amount: 1,
+    apprenticesOnly: true,
+  });
+  assert.ok(result);
+  assert.equal(result.weeks[0]?.hours, 50);
+  assert.equal(result.weeks[0]?.cost, 1840);
+  assert.equal(result.weeks[1]?.hours, 80);
+  assert.equal(result.cost, 1840 + 3200);
+});
+
+test("only apprentices on the first day leaves the rest of the week on the plan", () => {
+  const result = crewSpanWhatIf({
+    weekHours: [40, 80],
+    planRate: 40,
+    journeymen: 2,
+    apprentices: 1,
+    apprenticeRate: 24,
+    planJourneymen: 4,
+    span: "days",
+    amount: 1,
+    apprenticesOnly: true,
+  });
+  assert.ok(result);
+  assert.equal(result.weeks[0]?.hours, 48);
+  assert.equal(result.weeks[1]?.hours, 80);
+});
+
 test("an empty crew has no span result", () => {
   assert.equal(
     crewSpanWhatIf({
