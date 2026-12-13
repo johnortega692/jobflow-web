@@ -19,6 +19,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLetterhead } from "../contexts/LetterheadContext";
 import { gcCompanyName } from "../lib/gcCompanyName";
 import { defaultJobInfo } from "../types/jobInfo";
+import type { StaffContact } from "../types/staffContacts";
 import { defaultProjectBilling } from "../types/projectBilling";
 import { loadFieldToolsStaffForJobflow } from "../lib/fieldToolsStaff";
 import {
@@ -140,7 +141,7 @@ export function ProjectsPage() {
   const [foremanIds, setForemanIds] = useState<string[]>([]);
   const [pmId, setPmId] = useState("");
   const [staffSupers, setStaffSupers] = useState<{ id: string; name: string; email: string }[]>([]);
-  const [staffForemen, setStaffForemen] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [staffForemen, setStaffForemen] = useState<StaffContact[]>([]);
   const [staffPms, setStaffPms] = useState<{ id: string; name: string; email: string }[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [fieldStaffError, setFieldStaffError] = useState<string | null>(null);
