@@ -3,7 +3,16 @@ import type { PaintTrackerState } from "../types/fieldTracker.js";
 import { embedLogoUrlInHtml } from "./emailImageEmbed.js";
 import { JOBFLOW_SCHEDULE_FROM_NAME } from "./jobflowScheduleFrom.js";
 import { gcCompanyName } from "./gcCompanyName.js";
-import { formatGcSuperFieldDisplay, gcSuperintendentContact, projectTeamName } from "./jobInfo.js";
+import {
+  effectivePaintPrimer,
+  findCatalogPaintProduct,
+  formatSheenSelection,
+  paintProductTopcoat,
+  parseSheenSelection,
+  type PaintProduct,
+} from "./paintCatalog.js";
+import { formatGcSuperFieldDisplay, gcSuperintendentContact, jobFullAddressOneLine, projectTeamName } from "./jobInfo.js";
+import type { PaintItem } from "../types/tradeDocuments.js";
 import { createBrowserScheduleEmailPoster } from "./scheduleEmailSend.js";
 
 export type PaintNotificationJobData = {
@@ -32,6 +41,104 @@ export type TrackerNotificationRecipients = {
 
 export type PaintTrackerNotificationKind = "approval" | "revision" | "match_existing";
 
+export type PaintApprovalOrderColor = {
+  label: string;
+  color: string;
+  sheen: string;
+  tracked: boolean;
+};
+
+export type PaintApprovalOrderGroup = {
+  product: string;
+  primer: string;
+  topcoat: string;
+  colors: PaintApprovalOrderColor[];
+};
+
+/** Products on the paint schedule, with each color, for the approval email. */
+export function buildPaintApprovalOrderGroups(
+  items: PaintItem[],
+  products: PaintProduct[] = [],
+): PaintApprovalOrderGroup[] {
+  const groups: PaintApprovalOrderGroup[] = [];
+  const indexByKey = new Map<string, number>();
+
+  for (const item of items) {
+    const product = item.product.trim();
+    const color = item.color.trim();
+    if (!product && !color) continue;
+    const catalog = products.length ? findCatalogPaintProduct(products, product, item.manufacturer) : undefined;
+    const primerEffect = products.length ? effectivePaintPrimer(item, products) : undefined;
+    const primer = primerEffect && !primerEffect.selfPriming ? primerEffect.primerName.trim() : "";
+    const topcoat = paintProductTopcoat(catalog, products)?.product.trim() ?? "";
+    const key = `${product.toLowerCase()}|${primer.toLowerCase()}|${topcoat.toLowerCase()}`;
+    let index = indexByKey.get(key);
+    if (index == null) {
+      index = groups.length;
+      indexByKey.set(key, index);
+      groups.push({
+        product: product || "No product",
+        primer,
+        topcoat,
+        colors: [],
+      });
+    }
+    groups[index]!.colors.push({
+      label: item.label.trim(),
+      color,
+      sheen: formatSheenSelection(parseSheenSelection(item.sheen)),
+      tracked: item.special_order === true,
+    });
+  }
+
+  return groups;
+}
+
+function orderColorLine(color: PaintApprovalOrderColor): string {
+  const detail = [color.color, color.sheen].filter(Boolean).join(", ");
+  const label = color.label.trim();
+  const main = label && detail ? `${label} — ${detail}` : label || detail || "Color";
+  return color.tracked ? `${main} · Track` : main;
+}
+
+function paintApprovalOrderHtml(note: string, groups: PaintApprovalOrderGroup[]): string {
+  const noteBlock = note.trim()
+    ? `<div style="background-color: #fff8e1; border-left: 4px solid #f9a825; padding: 12px 14px; border-radius: 4px; margin: 0 0 14px 0;">
+        <p style="margin: 0; color: #333; white-space: pre-wrap;">${escHtml(note.trim())}</p>
+      </div>`
+    : "";
+
+  const body = groups.length
+    ? groups
+        .map((group) => {
+          const tracked = group.colors.some((color) => color.tracked);
+          const extras = [
+            group.primer ? `Primer: ${group.primer}` : "",
+            group.topcoat ? `Top coat: ${group.topcoat}` : "",
+          ].filter(Boolean);
+          const extraLine = extras.length
+            ? `<p style="margin: 0 0 4px 0; color: #666; font-size: 13px;">${escHtml(extras.join(" · "))}</p>`
+            : "";
+          const colors = group.colors
+            .map(
+              (color) =>
+                `<li style="margin: 0 0 4px 0; color: ${color.tracked ? "#e65100" : "#333"};${color.tracked ? " font-weight: bold;" : ""}">${escHtml(orderColorLine(color))}</li>`,
+            )
+            .join("");
+          return `<div style="margin: 0 0 14px 0;">
+            <p style="margin: 0 0 4px 0; color: #333; font-weight: bold;">${escHtml(group.product)}${tracked ? ' <span style="color: #e65100;">· Track</span>' : ""}</p>
+            ${extraLine}
+            <ul style="margin: 0; padding-left: 18px;">${colors}</ul>
+          </div>`;
+        })
+        .join("")
+    : `<p style="margin: 0; color: #666;">No products are on the paint schedule.</p>`;
+
+  return `<h2 style="margin: 24px 0 12px 0; font-size: 20px; color: #333;">Products to order</h2>
+    ${noteBlock}
+    ${body}`;
+}
+
 function escHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -59,10 +166,7 @@ export function projectToPaintNotificationJobData(
   tracker: PaintTrackerState,
 ): PaintNotificationJobData {
   const j = project.jobInfo;
-  const address = [project.job_address, project.job_address2, j.job_city, j.job_zip]
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(", ");
+  const address = jobFullAddressOneLine(project, j);
   const gcSuper = gcSuperintendentContact(j);
 
   return {
@@ -126,6 +230,7 @@ export function buildPaintRevisionSubject(
 export function buildPaintApprovalEmailHtml(
   jobData: PaintNotificationJobData,
   branding: TrackerNotificationBranding,
+  order: { note: string; groups: PaintApprovalOrderGroup[] } = { note: "", groups: [] },
 ): string {
   const startDateDisplay = formatDisplayDate(jobData.startDate);
   const companyName = escHtml(branding.companyName.trim() || "JobFlow");
@@ -209,6 +314,7 @@ export function buildPaintApprovalEmailHtml(
                       </tr>
                       ${nightsRow}
                     </table>
+                    ${paintApprovalOrderHtml(order.note, order.groups)}
                   </td>
                 </tr>
                 <tr>
@@ -527,8 +633,10 @@ export async function sendPaintTrackerNotifications(options: {
   companyAddress: string;
   fromName?: string;
   /** Field Request Order URL — Gmail fallback if Resend is not configured. */
-  gasUrl?: string;
+    gasUrl?: string;
   logoUrl?: string;
+  /** Paint schedule snapshot for the approval email. */
+  orderGroups?: PaintApprovalOrderGroup[];
 }): Promise<PaintTrackerNotificationKind[]> {
   const {
     kinds,
@@ -542,6 +650,7 @@ export async function sendPaintTrackerNotifications(options: {
     fromName = JOBFLOW_SCHEDULE_FROM_NAME,
     gasUrl = "",
     logoUrl = "",
+    orderGroups = [],
   } = options;
 
   const jobNumber = project.job_number.trim();
@@ -567,7 +676,10 @@ export async function sendPaintTrackerNotifications(options: {
     let html: string;
     if (kind === "approval") {
       subject = buildPaintApprovalSubject(jobData);
-      html = buildPaintApprovalEmailHtml(jobData, branding);
+      html = buildPaintApprovalEmailHtml(jobData, branding, {
+        note: tracker.orderNote,
+        groups: orderGroups,
+      });
     } else if (kind === "revision") {
       subject = buildPaintRevisionSubject(jobData, primaryName);
       html = buildPaintRevisionEmailHtml(jobData, branding);

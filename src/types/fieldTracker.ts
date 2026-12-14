@@ -8,6 +8,8 @@ export type PaintTrackerState = {
   revision: boolean;
   revisionNotes: string;
   approved: boolean;
+  /** PM note included above the product list on the approval email. */
+  orderNote: string;
   nightsWeekends: boolean;
   noPaint: boolean;
   fsi: boolean;
@@ -130,6 +132,7 @@ export const defaultPaintTrackerState = (): PaintTrackerState => ({
   revision: false,
   revisionNotes: "",
   approved: false,
+  orderNote: "",
   nightsWeekends: false,
   noPaint: false,
   fsi: false,
@@ -150,6 +153,7 @@ export function normalizePaintTrackerState(raw: unknown): PaintTrackerState {
     revision: Boolean(o.revision),
     revisionNotes: String(o.revisionNotes ?? ""),
     approved: Boolean(o.approved),
+    orderNote: String(o.orderNote ?? ""),
     nightsWeekends: Boolean(o.nightsWeekends),
     noPaint: Boolean(o.noPaint),
     fsi: Boolean(o.fsi),

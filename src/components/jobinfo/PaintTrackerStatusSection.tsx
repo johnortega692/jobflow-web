@@ -14,6 +14,7 @@ import { paintTrackerJobLabel, resolveProjectPaintNotificationRecipients } from 
 import { JOBFLOW_SCHEDULE_FROM_NAME } from "../../lib/jobflowScheduleFrom";
 import { loadPaintUserSettings } from "../../lib/paintUserSettings";
 import {
+  buildPaintApprovalOrderGroups,
   detectPaintTrackerNotificationKinds,
   sendPaintTrackerNotifications,
   type PaintTrackerNotificationKind,
@@ -22,7 +23,8 @@ import {
   applyPaintTrackerRevisionPatch,
   validatePaintTrackerRevisionSave,
 } from "../../lib/paintTrackerRevision";
-import { parseProjectTradeData } from "../../types/tradeDocuments";
+import { normalizePaintSubmittal, parseProjectTradeData } from "../../types/tradeDocuments";
+import { loadPaintProducts } from "../../lib/paintCatalog";
 import { paintPacketTrackingNumber } from "../../lib/paintPacketTracking";
 import { TrackingLink } from "../TrackingLink";
 import type { PaintTrackerState } from "../../types/fieldTracker";
@@ -110,6 +112,10 @@ export function PaintTrackerStatusSection({
   const [error, setError] = useState<string | null>(null);
   const [gasUrl, setGasUrl] = useState("");
   const [sendRevisionEmailChecked, setSendRevisionEmailChecked] = useState(false);
+  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [approvalNote, setApprovalNote] = useState("");
+  const [sendingApproval, setSendingApproval] = useState(false);
+  const approvalNoteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const lastSavedRef = useRef<PaintTrackerState | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -179,7 +185,8 @@ export function PaintTrackerStatusSection({
       return;
     }
 
-    const kinds = detectPaintTrackerNotificationKinds(prev, current);
+    // Approval mail goes out only from the Approved panel's Send button.
+    const kinds = detectPaintTrackerNotificationKinds(prev, current).filter((kind) => kind !== "approval");
     const ok = await persistTracker(current);
     if (!ok) return;
 
@@ -314,6 +321,105 @@ export function PaintTrackerStatusSection({
     profile,
   ]);
 
+  const closeApprovalPanel = useCallback(() => {
+    if (sendingApproval) return;
+    setApprovalOpen(false);
+  }, [sendingApproval]);
+
+  const openApprovalPanel = useCallback(() => {
+    const current = trackerRef.current;
+    if (!current) return;
+    setApprovalNote(current.orderNote);
+    setApprovalOpen(true);
+  }, []);
+
+  const sendApprovalFromPanel = useCallback(async () => {
+    const current = trackerRef.current;
+    if (!current || sendingApproval) return;
+
+    const notify = resolveProjectPaintNotificationRecipients(project, profile);
+    if (!notify) {
+      setError("Set PM email in Job setup → ICBI Info (or email on your Profile) to send the approval email.");
+      return;
+    }
+
+    const next: PaintTrackerState = {
+      ...current,
+      approved: true,
+      orderNote: approvalNote,
+      followUp: "",
+    };
+    setTracker(next);
+    trackerRef.current = next;
+    setError(null);
+    setSendingApproval(true);
+
+    const ok = await persistTracker(next);
+    if (!ok) {
+      setSendingApproval(false);
+      return;
+    }
+    lastSavedRef.current = next;
+
+    const items = normalizePaintSubmittal(
+      parseProjectTradeData(project.data as Json).paint_submittal,
+    ).items;
+    let orderGroups: ReturnType<typeof buildPaintApprovalOrderGroups> = [];
+    try {
+      const products = await loadPaintProducts(user?.id, { includeHidden: true });
+      orderGroups = buildPaintApprovalOrderGroups(items, products);
+    } catch {
+      orderGroups = buildPaintApprovalOrderGroups(items);
+    }
+
+    try {
+      const sent = await sendPaintTrackerNotifications({
+        kinds: ["approval"],
+        project,
+        tracker: next,
+        primaryEmail: notify.primaryEmail,
+        primaryName: notify.primaryName,
+        cc: notify.cc,
+        companyName: branding.companyName || letterhead.company_name,
+        companyAddress: letterhead.company_address,
+        fromName: JOBFLOW_SCHEDULE_FROM_NAME,
+        gasUrl,
+        logoUrl: letterhead.logo_url || branding.logoUrl,
+        orderGroups,
+      });
+      setStatus(notificationStatusLabel(sent));
+      setApprovalOpen(false);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Email send failed.";
+      setError(`Saved as Approved, but the email failed: ${msg}`);
+    } finally {
+      setSendingApproval(false);
+    }
+  }, [
+    approvalNote,
+    sendingApproval,
+    persistTracker,
+    gasUrl,
+    project,
+    branding.companyName,
+    branding.logoUrl,
+    letterhead.company_name,
+    letterhead.company_address,
+    letterhead.logo_url,
+    profile,
+    user?.id,
+  ]);
+
+  useEffect(() => {
+    if (!approvalOpen) return;
+    approvalNoteRef.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") closeApprovalPanel();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [approvalOpen, closeApprovalPanel]);
+
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) {
@@ -379,6 +485,28 @@ export function PaintTrackerStatusSection({
     scheduleSave();
   }
 
+  function selectSubmittalStage(key: string) {
+    if (!tracker) return;
+    if (key === "ordered") {
+      toggleSubmittalOrdered();
+      return;
+    }
+    if (key === "submitted") {
+      patchTracker(
+        tracker.submittedForApproval
+          ? { submittedForApproval: false }
+          : { submittedForApproval: true, followUp: addDaysToTodayDisplay(14) },
+      );
+      return;
+    }
+    openApprovalPanel();
+  }
+
+  function removeApproval() {
+    closeApprovalPanel();
+    patchTracker({ approved: false });
+  }
+
   let body: ReactNode;
   const packetTrade = parseProjectTradeData(project.data as Json);
   const packetTracking = paintPacketTrackingNumber(
@@ -425,26 +553,14 @@ export function PaintTrackerStatusSection({
               return (
                 <StageStepper
                   ariaLabel="Submittal status"
-                  disabled={saving || tracker.noPaint}
+                  disabled={saving || sendingApproval || tracker.noPaint}
                   items={stages.map((s, i) => ({
                     key: s.key,
                     label: s.label,
                     state: !flags[i] ? "todo" : i === currentIdx ? "current" : "done",
-                    title: `Toggle: ${s.label}`,
+                    title: s.key === "approved" ? "Review and send the approval email" : `Toggle: ${s.label}`,
                   }))}
-                  onSelect={(key) => {
-                    if (key === "ordered") {
-                      toggleSubmittalOrdered();
-                    } else if (key === "submitted") {
-                      patchTracker(
-                        tracker.submittedForApproval
-                          ? { submittedForApproval: false }
-                          : { submittedForApproval: true, followUp: addDaysToTodayDisplay(14) },
-                      );
-                    } else {
-                      patchTracker({ approved: !tracker.approved });
-                    }
-                  }}
+                  onSelect={selectSubmittalStage}
                 />
               );
             })()}
@@ -528,7 +644,7 @@ export function PaintTrackerStatusSection({
         </div>
 
         <p className="muted small paint-editor-footer">
-          Changes save automatically.
+          Approved opens a panel to send the email. Other changes save automatically.
           {saving ? " Saving…" : status ? ` ${status}` : ""}
         </p>
       </div>
@@ -619,26 +735,14 @@ export function PaintTrackerStatusSection({
             return (
               <StageStepper
                 ariaLabel="Submittal status"
-                disabled={saving || tracker.noPaint}
+                disabled={saving || sendingApproval || tracker.noPaint}
                 items={stages.map((s, i) => ({
                   key: s.key,
                   label: s.label,
                   state: !flags[i] ? "todo" : i === currentIdx ? "current" : "done",
-                  title: `Toggle: ${s.label}`,
+                  title: s.key === "approved" ? "Review and send the approval email" : `Toggle: ${s.label}`,
                 }))}
-                onSelect={(key) => {
-                  if (key === "ordered") {
-                    toggleSubmittalOrdered();
-                  } else if (key === "submitted") {
-                    patchTracker(
-                      tracker.submittedForApproval
-                        ? { submittedForApproval: false }
-                        : { submittedForApproval: true, followUp: addDaysToTodayDisplay(14) },
-                    );
-                  } else {
-                    patchTracker({ approved: !tracker.approved });
-                  }
-                }}
+                onSelect={selectSubmittalStage}
               />
             );
           })()}
@@ -662,8 +766,8 @@ export function PaintTrackerStatusSection({
 
         <p className="muted small">
           Enter revision notes first, then check <strong>Send revision notification email</strong> when ready.
-          Checking <strong>Revision</strong> marks the job for Field View without sending email. Other changes save
-          automatically.
+          Checking <strong>Revision</strong> marks the job for Field View without sending email. Approved opens a panel
+          to send the email. Other changes save automatically.
           {saving ? " Saving…" : status ? ` ${status}` : ""}
         </p>
       </>
@@ -671,6 +775,7 @@ export function PaintTrackerStatusSection({
   }
 
   const editorTracker = editorMode && jobNumber && tracker && !loading ? tracker : null;
+  const approvalRecipients = resolveProjectPaintNotificationRecipients(project, profile);
 
   return (
     <div className="stack paint-tracker-section paint-tracker-section--dashboard">
@@ -693,8 +798,84 @@ export function PaintTrackerStatusSection({
           Paint isn't part of this job. Turn off Paint not needed to track submittals.
         </p>
       )}
-      {error && <div className="banner banner-error">{error}</div>}
+      {error && !approvalOpen && <div className="banner banner-error">{error}</div>}
       {body}
+      {approvalOpen && tracker && (
+        <div className="paint-approval-panel-root">
+          <button
+            type="button"
+            className="paint-approval-panel-backdrop"
+            aria-label="Close approval panel"
+            disabled={sendingApproval}
+            onClick={closeApprovalPanel}
+          />
+          <aside className="paint-approval-panel" role="dialog" aria-modal="true" aria-labelledby="paint-approval-title">
+            <header className="paint-approval-panel-head">
+              <strong id="paint-approval-title">Approval email</strong>
+              <button
+                type="button"
+                className="help-side-panel-close"
+                aria-label="Close"
+                disabled={sendingApproval}
+                onClick={closeApprovalPanel}
+              >
+                ×
+              </button>
+            </header>
+            <div className="paint-approval-panel-body">
+              <p>
+                {tracker.approved
+                  ? "This submittal is already Approved. Send will email the product list again."
+                  : "Send marks this submittal Approved and emails the product list."}
+              </p>
+              <ul>
+                <li>Each product is listed with its colors and sheen.</li>
+                <li>Primer and top coat show under the product when the catalog has them.</li>
+                <li>Colors set to Track are marked.</li>
+                <li>The note below sits above the product list. A blank note still sends.</li>
+              </ul>
+              {approvalRecipients ? (
+                <p>
+                  To {approvalRecipients.primaryName} ({approvalRecipients.primaryEmail})
+                  {approvalRecipients.cc.length ? `. Cc ${approvalRecipients.cc.join(", ")}` : ""}
+                </p>
+              ) : (
+                <p>Add a PM email in Job setup → ICBI Info before sending.</p>
+              )}
+              <label>
+                Order note
+                <textarea
+                  ref={approvalNoteRef}
+                  rows={4}
+                  value={approvalNote}
+                  disabled={sendingApproval}
+                  placeholder="What to order first, or what to hold"
+                  onChange={(e) => setApprovalNote(e.target.value)}
+                />
+              </label>
+              {error && <div className="banner banner-error">{error}</div>}
+            </div>
+            <footer className="paint-approval-panel-actions">
+              {tracker.approved && (
+                <button type="button" className="link-btn paint-approval-remove" disabled={sendingApproval} onClick={removeApproval}>
+                  Remove approval
+                </button>
+              )}
+              <button type="button" className="btn" disabled={sendingApproval} onClick={closeApprovalPanel}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={sendingApproval || !approvalRecipients}
+                onClick={() => void sendApprovalFromPanel()}
+              >
+                {sendingApproval ? "Sending…" : "Send"}
+              </button>
+            </footer>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
