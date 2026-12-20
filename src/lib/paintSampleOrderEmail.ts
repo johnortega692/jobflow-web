@@ -102,7 +102,7 @@ export function buildPaintSampleOrderPlainBody(params: PaintSampleOrderEmailPara
   const lines = [
     `Hi ${firstName(params.vendor)},`,
     "",
-    `Please mail samples for Job ${params.jobNumber} ${params.jobName}. These are mailed samples, not brush-outs.`,
+    `I hope you’re doing well. We would like to request samples for Project ${params.jobNumber} – ${params.jobName}.`,
     "",
     ...jobInfoPlain(params),
     "",
@@ -150,7 +150,7 @@ export function buildPaintSampleOrderHtmlBody(params: PaintSampleOrderEmailParam
   let fragment =
     emailParagraph(`Hi ${escHtml(firstName(params.vendor))},`) +
     emailParagraph(
-      `Please mail samples for <strong>Job ${escHtml(params.jobNumber)} ${escHtml(params.jobName)}</strong>. These are mailed samples, not brush-outs.`,
+      `I hope you’re doing well. We would like to request samples for Project ${escHtml(params.jobNumber)} – ${escHtml(params.jobName)}.`,
     ) +
     emailParagraph(jobInfoHtml(params)) +
     emailParagraph(`Please send <strong>${escHtml(qtyLine(params.qty))}</strong>.`) +

@@ -961,6 +961,8 @@ label {
   z-index: 10;
   background: var(--surface);
   box-shadow: inset 0 -1px 0 var(--border);
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 
 .projects-table-sort {
@@ -977,6 +979,7 @@ label {
   line-height: inherit;
   cursor: pointer;
   text-align: left;
+  white-space: nowrap;
 }
 
 .projects-table-sort:focus {
@@ -6045,8 +6048,6 @@ th {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  max-height: min(36rem, 60vh);
-  overflow: auto;
 }
 
 .sds-section-row {
@@ -12955,7 +12956,7 @@ tr.budget-hours-pdf-hidden td {
 .wc-items-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 0.75rem;
   overflow-x: hidden;
   min-width: 0;
 }
@@ -12988,9 +12989,9 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .wc-items-header {
-  padding: 0 0 0.2rem;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 0.15rem;
+  padding: 0 0.85rem 0.15rem;
+  border-bottom: none;
+  margin-bottom: 0;
 }
 
 .wc-col-head {
@@ -13009,22 +13010,21 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .wc-item-block {
-  border-bottom: 1px solid var(--border);
-  padding: 0.3rem 0 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  padding: 0.75rem 0.85rem 0.8rem;
   margin: 0;
-  border-top: none;
 }
 
-.wc-item-block:last-child {
-  border-bottom: 1px solid var(--border);
+.wc-item-head {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 0.45rem 0.5rem 0.55rem;
 }
 
 .wc-item-block--track {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border-radius: 6px;
-  padding-left: 0.35rem;
-  padding-right: 0.35rem;
-  margin-top: 0.25rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elevated));
 }
 
 .wc-item-block--dragging {
@@ -13033,7 +13033,7 @@ tr.budget-hours-pdf-hidden td {
 
 .wc-item-block--dragover {
   outline: 2px dashed var(--accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .wc-row-handle,
@@ -13073,15 +13073,79 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .wc-col-label {
-  flex: 0 0 4.25rem;
-  width: 4.25rem;
-  min-width: 4.25rem;
+  flex: 0 0 calc(4.25rem + 32px + 0.35rem);
+  width: calc(4.25rem + 32px + 0.35rem);
+  min-width: calc(4.25rem + 32px + 0.35rem);
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .wc-col-label input {
+  width: 4.25rem;
+  flex: 0 0 4.25rem;
   text-align: center;
   padding-left: 0.25rem;
   padding-right: 0.25rem;
+  border-radius: 999px;
+  background: var(--surface2);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.wc-inset-field {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.wc-inset-field--label {
+  width: 4.25rem;
+  flex: 0 0 4.25rem;
+}
+
+.wc-inset-label {
+  position: absolute;
+  top: 4px;
+  left: 10px;
+  z-index: 1;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.wc-inset-field--label .wc-inset-label {
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.wc-inset-field input {
+  height: 42px;
+  min-height: 42px;
+  padding-top: 16px;
+  padding-bottom: 4px;
+}
+
+.wc-inset-field--label input {
+  background: var(--surface2);
+}
+
+.wc-label-swatch {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.wc-label-swatch--empty {
+  border-style: dashed;
+  opacity: 0.45;
 }
 
 .wc-col-mfr,
@@ -13109,7 +13173,7 @@ tr.budget-hours-pdf-hidden td {
 
 .wc-col input.readonly {
   background: var(--surface2);
-  color: var(--muted);
+  color: var(--text);
   cursor: default;
 }
 
@@ -13155,6 +13219,91 @@ tr.budget-hours-pdf-hidden td {
   min-width: 26px;
   height: 1.85rem;
   font-size: 0.95rem;
+}
+
+.wc-row-menu {
+  position: relative;
+}
+
+.wc-row-more {
+  width: 26px;
+  min-width: 26px;
+  height: 1.85rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wc-row-more:hover,
+.wc-row-more[aria-expanded="true"] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.wc-row-menu-pop {
+  position: fixed;
+  z-index: 80;
+  width: 13.75rem;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.wc-row-menu-check,
+.wc-row-menu-pop button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wc-row-menu-check input {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0;
+}
+
+.wc-row-menu-check:hover,
+.wc-row-menu-pop button:hover:not(:disabled) {
+  background: var(--surface2);
+}
+
+.wc-row-menu-pop button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wc-row-menu-rule {
+  height: 1px;
+  margin: 0.25rem 0.35rem;
+  background: var(--border);
+}
+
+.wc-row-menu-delete,
+.wc-row-menu-delete:hover:not(:disabled) {
+  color: var(--danger, #f48fb1);
 }
 
 .wc-item-tier2 {
@@ -13283,6 +13432,51 @@ tr.budget-hours-pdf-hidden td {
   height: var(--wc-control-height);
 }
 
+.wc-links-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin: 0 0 0 auto;
+  padding: 3px 10px;
+  border: 0.5px solid color-mix(in srgb, var(--text) 55%, var(--border));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wc-links-toggle:hover,
+.wc-links-toggle:focus-visible {
+  border-color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wc-item-links-fields {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 26px;
+}
+
+.wc-item-links-fields label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.wc-item-links-fields input {
+  width: 100%;
+  margin-top: 0;
+}
+
 .wc-item-product-url {
   display: flex;
   align-items: center;
@@ -13308,6 +13502,23 @@ tr.budget-hours-pdf-hidden td {
 .wc-product-url-toggle:hover,
 .wc-product-url-toggle:focus-visible {
   text-decoration: underline;
+}
+
+.wc-links-toggle.wc-product-url-toggle {
+  margin: 0 0 0 auto;
+  padding: 3px 10px;
+  border: 0.5px solid color-mix(in srgb, var(--text) 55%, var(--border));
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.wc-links-toggle.wc-product-url-toggle:hover,
+.wc-links-toggle.wc-product-url-toggle:focus-visible {
+  text-decoration: none;
+  border-color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .wc-url-label {
@@ -18120,10 +18331,33 @@ button.job-info-gc-save:disabled {
 }
 
 .wc-comp-card {
+  --wc-comp-hue: var(--border);
+  --wc-comp-text: var(--text);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--wc-comp-hue);
   border-radius: 0.85rem;
   background: color-mix(in srgb, var(--surface) 88%, #000);
   overflow: hidden;
+}
+
+.wc-comp-card--trim {
+  --wc-comp-hue: #fb923c;
+  --wc-comp-text: #fdba74;
+}
+
+.wc-comp-card--core {
+  --wc-comp-hue: #2dd4bf;
+  --wc-comp-text: #5eead4;
+}
+
+.wc-comp-card--fabric {
+  --wc-comp-hue: #c084fc;
+  --wc-comp-text: #d8b4fe;
+}
+
+.wc-comp-card--mounting {
+  --wc-comp-hue: #60a5fa;
+  --wc-comp-text: #93c5fd;
 }
 
 .wc-comp-card.is-open {
@@ -18132,10 +18366,11 @@ button.job-info-gc-save:disabled {
 
 .wc-comp-summary {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 0.55rem 0.65rem;
   padding: 0.7rem 0.8rem;
+  background: color-mix(in srgb, var(--wc-comp-hue) 12%, transparent);
 }
 
 .wc-comp-toggle {
@@ -18166,12 +18401,38 @@ button.job-info-gc-save:disabled {
   align-items: center;
   padding: 0.18rem 0.55rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 78%, #1a4d8c);
-  color: #fff;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+.wc-comp-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--wc-comp-hue) 45%, transparent);
+  background: color-mix(in srgb, var(--wc-comp-hue) 12%, transparent);
+  color: var(--wc-comp-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wc-components-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wc-components-empty p {
+  margin: 0;
 }
 
 .wc-comp-title {
@@ -18261,7 +18522,11 @@ button.job-info-gc-save:disabled {
 }
 
 .wc-comp-grid-meta {
-  grid-template-columns: 5.5rem auto 1fr;
+  grid-template-columns: 5.5rem auto auto auto minmax(0, 1fr);
+}
+
+.wc-comp-grid-meta .wc-comp-remove {
+  justify-self: end;
 }
 
 .wc-comp-grid-mode {
@@ -18381,6 +18646,7 @@ button.job-info-gc-save:disabled {
     grid-template-columns: 1fr 1fr;
   }
 
+  .wc-comp-grid-meta .wc-comp-remove,
   .wc-comp-remove {
     justify-self: start;
   }

@@ -9,7 +9,7 @@ type Props = {
 };
 
 function packageLabel(packet: SdsPacketData): string {
-  const number = `Package #${String(packet.submittal_number).padStart(3, "0")}`;
+  const number = `Packet #${String(packet.submittal_number).padStart(3, "0")}`;
   const count = packet.sections.length;
   const products = `${count} product${count === 1 ? "" : "s"}`;
   return [number, packet.packet_type, packet.date.trim(), products].filter(Boolean).join(" · ");
@@ -24,10 +24,10 @@ export function PackageHistoryModal({ history, currentNumber, onOpen, onDelete, 
         aria-labelledby="package-history-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <h3 id="package-history-title">Package history</h3>
+        <h3 id="package-history-title">Packet history</h3>
         {history.length === 0 ? (
           <p className="muted">
-            No saved packages yet. Packet PDF keeps this package, and New package starts the next number.
+            No saved packets yet. Packet PDF keeps this packet, and New packet starts the next number.
           </p>
         ) : (
           <ul className="sds-package-history-list">

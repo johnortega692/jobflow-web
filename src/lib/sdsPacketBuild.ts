@@ -1903,7 +1903,7 @@ export async function buildSdsPacketPdf(
   };
 
   const doc = await PDFDocument.create();
-  doc.setTitle(`${project.job_name || project.job_number || "Job"} Submittal Package`);
+  doc.setTitle(`${project.job_name || project.job_number || "Job"} Submittal Packet`);
   doc.setAuthor(branding.companyName);
   doc.setCreator("JobFlow Web");
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   WC_COMPONENT_TYPES,
   WC_COMPONENT_TYPE_LABEL,
@@ -69,6 +69,36 @@ function Seg<T extends string>({
   );
 }
 
+function ComponentTypeIcon({ type }: { type: WcComponentType }) {
+  if (type === "core") {
+    return (
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="5" y="5" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M9 9h6v6H9z" stroke="currentColor" strokeWidth="1.8" />
+      </svg>
+    );
+  }
+  if (type === "fabric") {
+    return (
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (type === "mounting") {
+    return (
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 4v16M7 8h10M7 16h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 8h14v3H5zM7 11v7M17 11v7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function TrashIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -95,6 +125,7 @@ export function WcComponentEditor({
   onPanelFlags,
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(components[0]?.id ?? null);
+  const collapsedRef = useRef(false);
 
   useEffect(() => {
     if (!components.length) {
@@ -102,8 +133,20 @@ export function WcComponentEditor({
       return;
     }
     if (openId && components.some((row) => row.id === openId)) return;
+    if (!openId && collapsedRef.current) return;
+    collapsedRef.current = false;
     setOpenId(components[0]?.id ?? null);
   }, [components, openId]);
+
+  function toggleComponent(id: string, open: boolean) {
+    if (open) {
+      collapsedRef.current = true;
+      setOpenId(null);
+      return;
+    }
+    collapsedRef.current = false;
+    setOpenId(id);
+  }
 
   function patchAt(index: number, patch: Partial<WcComponent>) {
     onChange(components.map((component, i) => (i === index ? { ...component, ...patch } : component)));
@@ -112,20 +155,30 @@ export function WcComponentEditor({
   function addComponent() {
     const next = emptyWcComponent("trim", parentLabel);
     onChange([...components, next]);
+    collapsedRef.current = false;
     setOpenId(next.id);
   }
 
   return (
     <div className="wc-components">
-      <div className="wc-components-head">
-        <p className="wc-components-title">
-          Components
-          {components.length ? <span className="wc-components-count"> · {components.length}</span> : null}
-        </p>
-        <button type="button" className="wc-comp-add" onClick={addComponent}>
-          + Add component
-        </button>
-      </div>
+      {components.length === 0 ? (
+        <div className="wc-components-empty">
+          <p className="muted small">No components</p>
+          <button type="button" className="wc-comp-add" onClick={addComponent}>
+            + Add component
+          </button>
+        </div>
+      ) : (
+        <div className="wc-components-head">
+          <p className="wc-components-title">
+            Components
+            <span className="wc-components-count"> · {components.length}</span>
+          </p>
+          <button type="button" className="wc-comp-add" onClick={addComponent}>
+            + Add component
+          </button>
+        </div>
+      )}
 
       {panels && onPanelFlags ? (
         <div className="wc-component-flags">
@@ -162,30 +215,28 @@ export function WcComponentEditor({
             const open = openId === component.id;
             const status = componentStatus(component);
             return (
-              <article key={component.id} className={`wc-comp-card${open ? " is-open" : ""}`}>
+              <article key={component.id} className={`wc-comp-card wc-comp-card--${component.type}${open ? " is-open" : ""}`}>
                 <div className="wc-comp-summary">
                   <button
                     type="button"
                     className="wc-comp-toggle"
                     aria-expanded={open}
                     aria-label={open ? "Collapse component" : "Expand component"}
-                    onClick={() => setOpenId(open ? null : component.id)}
+                    onClick={() => toggleComponent(component.id, open)}
                   >
                     <span className={`wc-comp-chevron${open ? " is-open" : ""}`} aria-hidden="true" />
                   </button>
                   <span className="wc-comp-tag">{component.tag}</span>
+                  <span className="wc-comp-type">
+                    <ComponentTypeIcon type={component.type} />
+                    {WC_COMPONENT_TYPE_LABEL[component.type]}
+                  </span>
                   <button
                     type="button"
                     className="wc-comp-title"
-                    onClick={() => setOpenId(open ? null : component.id)}
+                    onClick={() => toggleComponent(component.id, open)}
                   >
-                    <strong>{WC_COMPONENT_TYPE_LABEL[component.type]}</strong>
-                    {component.item.trim() || component.finish.trim() ? (
-                      <span>
-                        {" "}
-                        · {[component.item.trim(), component.finish.trim()].filter(Boolean).join(" · ")}
-                      </span>
-                    ) : null}
+                    {[component.item.trim(), component.finish.trim()].filter(Boolean).join(" · ")}
                   </button>
                   <span className="wc-comp-ship">{shipToLabel(component.shipTo)}</span>
                   {qtyLabel(component) ? <span className="wc-comp-qty">{qtyLabel(component)}</span> : null}
@@ -322,9 +373,6 @@ export function WcComponentEditor({
                           onChange={(shipTo) => patchAt(index, { shipTo })}
                         />
                       </div>
-                    </div>
-
-                    <div className="wc-comp-grid wc-comp-grid-mode">
                       <div className="wc-comp-field">
                         <span>Mode</span>
                         <Seg
@@ -342,28 +390,6 @@ export function WcComponentEditor({
                           }
                         />
                       </div>
-                      {mode === "tracker" && component.type === "fabric" ? (
-                        <>
-                          <label className="wc-comp-field">
-                            <span>Yards required</span>
-                            <input
-                              value={component.yardsRequired}
-                              placeholder="Yards required"
-                              onChange={(event) => patchAt(index, { yardsRequired: event.target.value })}
-                            />
-                          </label>
-                          <label className="wc-comp-field">
-                            <span>Yards sent</span>
-                            <input
-                              value={component.yardsSent}
-                              placeholder="Yards sent"
-                              onChange={(event) => patchAt(index, { yardsSent: event.target.value })}
-                            />
-                          </label>
-                        </>
-                      ) : (
-                        <span className="wc-comp-spacer" aria-hidden="true" />
-                      )}
                       <button
                         type="button"
                         className="wc-comp-remove"
@@ -377,15 +403,34 @@ export function WcComponentEditor({
                         Remove
                       </button>
                     </div>
+
+                    {mode === "tracker" && component.type === "fabric" ? (
+                      <div className="wc-comp-grid wc-comp-grid-mode">
+                        <label className="wc-comp-field">
+                          <span>Yards required</span>
+                          <input
+                            value={component.yardsRequired}
+                            placeholder="Yards required"
+                            onChange={(event) => patchAt(index, { yardsRequired: event.target.value })}
+                          />
+                        </label>
+                        <label className="wc-comp-field">
+                          <span>Yards sent</span>
+                          <input
+                            value={component.yardsSent}
+                            placeholder="Yards sent"
+                            onChange={(event) => patchAt(index, { yardsSent: event.target.value })}
+                          />
+                        </label>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </article>
             );
           })}
         </div>
-      ) : (
-        <p className="muted small">No components yet. Trim, core, fabric, and mounting live under this finish.</p>
-      )}
+      ) : null}
     </div>
   );
 }

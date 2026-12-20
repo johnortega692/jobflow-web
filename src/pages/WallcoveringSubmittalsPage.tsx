@@ -26,7 +26,10 @@ import { parseSpecSectionForLog } from "../lib/submittalLogHelpers";
 import {
   resolveWcTrackerLines,
   fillItemImageUrlsFromTracker,
+  fillItemNotesFromTracker,
   syncTrackerImageUrlsFromItems,
+  syncTrackerOrderNotesFromItems,
+  syncWallcoveringHistoryNotesFromTracker,
   syncWcSubmittalOrdered,
   updateWcTrackerFromSubmittalItems,
 } from "../lib/fieldTrackerProject";
@@ -127,17 +130,20 @@ export function WallcoveringSubmittalsPage() {
   const persist = useCallback(
     async (nextDraft: WallcoveringSubmittalData, nextHistory = history) => {
       const historyWithDraft = snapshotSubmittalDraftToHistory(nextHistory, nextDraft, "wallcovering");
-      const trackerImages = syncTrackerImageUrlsFromItems(resolveWcTrackerLines(tradeData), nextDraft.items);
+      const trackerLines = resolveWcTrackerLines(tradeData);
+      const trackerImages = syncTrackerImageUrlsFromItems(trackerLines, nextDraft.items);
+      const trackerNotes = syncTrackerOrderNotesFromItems(trackerImages.lines, nextDraft.items);
+      const historyNotes = syncWallcoveringHistoryNotesFromTracker(historyWithDraft, trackerNotes.lines);
       const ok = await save({
         ...tradeData,
         wallcovering_submittal: nextDraft,
-        wallcovering_submittal_history: historyWithDraft,
-        ...(trackerImages.changed ? { wc_tracker_lines: trackerImages.lines } : {}),
+        wallcovering_submittal_history: historyNotes.history,
+        ...(trackerImages.changed || trackerNotes.changed ? { wc_tracker_lines: trackerNotes.lines } : {}),
       });
       if (ok) {
         setDraft(nextDraft);
-        setHistory(historyWithDraft);
-        syncBaseline({ draft: nextDraft, history: historyWithDraft });
+        setHistory(historyNotes.history);
+        syncBaseline({ draft: nextDraft, history: historyNotes.history });
         setError(null);
         setStatus("Saved.");
       }
@@ -165,7 +171,10 @@ export function WallcoveringSubmittalsPage() {
       const loaded = normalizeWcDraft(tradeData.wallcovering_submittal ?? defaultWallcoveringSubmittal());
       const d = {
         ...loaded,
-        items: fillItemImageUrlsFromTracker(loaded.items, resolveWcTrackerLines(tradeData)),
+        items: fillItemNotesFromTracker(
+          fillItemImageUrlsFromTracker(loaded.items, resolveWcTrackerLines(tradeData)),
+          resolveWcTrackerLines(tradeData),
+        ),
       };
       const h = tradeData.wallcovering_submittal_history ?? [];
       setDraft(d);
@@ -408,15 +417,6 @@ export function WallcoveringSubmittalsPage() {
           clearDragState();
         }}
       >
-        <div className="wc-items-header" role="row">
-          <span className="wc-row-handle-spacer" aria-hidden />
-          <span className="wc-col-head wc-col-label">Label</span>
-          <span className="wc-col-head wc-col-mfr">Manufacturer</span>
-          <span className="wc-col-head wc-col-product">Product</span>
-          {showPreviousColor && <span className="wc-col-head wc-col-prev">Previous</span>}
-          <span className="wc-col-head wc-col-color">Color / Pattern</span>
-          <span className="wc-col-head wc-col-head-actions" aria-hidden />
-        </div>
         {indexedRows.map(({ item, index }) => (
           <WallcoveringItemRow
             key={index}
@@ -599,11 +599,19 @@ export function WallcoveringSubmittalsPage() {
 
   function startOrderSamples() {
     if (!sampleItems.length) {
-      setError('Check the "Order" box on items to include in sample requests.');
+      setError("Add a wallcovering item before ordering samples.");
       return;
     }
     setError(null);
     setSamplesOpen(true);
+  }
+
+  function setSampleOrder(sourceIndexes: number[], order: boolean) {
+    const wanted = new Set(sourceIndexes);
+    updateDraft((d) => ({
+      ...d,
+      items: d.items.map((item, index) => (wanted.has(index) ? { ...item, order } : item)),
+    }));
   }
 
   async function applyMaterialTracker(mode: "update" | "add") {
@@ -1240,6 +1248,7 @@ export function WallcoveringSubmittalsPage() {
           pmName={icbiProjectManager(project.jobInfo)}
           items={sampleItems}
           vendors={vendors}
+          onOrderChange={setSampleOrder}
           onClose={() => setSamplesOpen(false)}
         />
       )}

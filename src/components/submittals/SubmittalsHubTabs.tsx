@@ -24,7 +24,7 @@ const HUB_TABS: HubTab[] = [
   { id: "paint", label: "Paint", path: "paint" },
   { id: "wallcovering", label: "Wallcovering", path: "wallcovering", requiresWallcovering: true },
   { id: "frp", label: "FRP", path: "frp", requiresFrp: true },
-  { id: "package", label: "Package", path: "package" },
+  { id: "package", label: "Packet", path: "package" },
   { id: "transmittal", label: "Transmittal", path: "transmittal" },
 ];
 

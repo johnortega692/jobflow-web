@@ -410,14 +410,14 @@ export function SdsPacketPage() {
     if (ok) {
       setHistory(nextHistory);
       setError(null);
-      setSuccess("Submittal package saved.");
+      setSuccess("Submittal packet saved.");
     }
   }
 
   async function onNewPackage() {
     if (
       !window.confirm(
-        "Start a new package? This one stays in History. The next Packet PDF gets its own submittal log row.",
+        "Start a new packet? This one stays in History. The next Packet PDF gets its own submittal log row.",
       )
     ) {
       return;
@@ -429,7 +429,7 @@ export function SdsPacketPage() {
     setHistory(next.history);
     const ok = await save(packetTrade(next.draft, next.history));
     if (ok) {
-      setSuccess(`Package #${String(next.draft.submittal_number).padStart(3, "0")} started.`);
+      setSuccess(`Packet #${String(next.draft.submittal_number).padStart(3, "0")} started.`);
     }
   }
 
@@ -448,12 +448,12 @@ export function SdsPacketPage() {
     setHistoryOpen(false);
     const ok = await save(packetTrade(opened, nextHistory));
     if (ok) {
-      setSuccess(`Opened package #${String(opened.submittal_number).padStart(3, "0")}.`);
+      setSuccess(`Opened packet #${String(opened.submittal_number).padStart(3, "0")}.`);
     }
   }
 
   async function onDeleteHistoryPackage(submittalNumber: number) {
-    const label = `Package #${String(submittalNumber).padStart(3, "0")}`;
+    const label = `Packet #${String(submittalNumber).padStart(3, "0")}`;
     if (!window.confirm(`Remove ${label} from history? The submittal log row stays.`)) return;
     const nextHistory = history.filter((packet) => packet.submittal_number !== submittalNumber);
     setHistory(nextHistory);
@@ -554,7 +554,7 @@ export function SdsPacketPage() {
       const row = await appendSdsPacketSubmittalRow(projectId, draft);
       if (row?.created) {
         const packageNo = String(draft.submittal_number).padStart(3, "0");
-        notes.push(`Submittal log row #${row.line_number} added for package #${packageNo}.`);
+        notes.push(`Submittal log row #${row.line_number} added for packet #${packageNo}.`);
       }
       setSuccess(notes.join(" "));
     } catch (e) {
@@ -575,7 +575,7 @@ export function SdsPacketPage() {
     [packageJob.job_name, packageJob.job_number, draft],
   );
 
-  if (loading) return <p className="muted">Loading submittal package…</p>;
+  if (loading) return <p className="muted">Loading submittal packet…</p>;
 
   return (
     <HelpFrame helpId="package">
@@ -681,7 +681,7 @@ export function SdsPacketPage() {
               />
             </label>
             <label className="sds-package-num-field" data-help="package-number">
-              Package #
+              Packet #
               <input
                 type="number"
                 min={1}
@@ -809,7 +809,7 @@ export function SdsPacketPage() {
               ) : null}
               <hr className="sds-package-actions-rule" />
               <button type="button" className="sds-package-new" data-help="new-package" disabled={saving} onClick={() => void onNewPackage()}>
-                + New package
+                + New packet
               </button>
             </div>
           </div>
@@ -837,7 +837,7 @@ export function SdsPacketPage() {
                   const label = paintLinkGaps.unmatched.find((gap) => gap.key === groupKey)?.label ?? "Product";
                   setDraft(next);
                   void save(packetTrade(next, history)).then((ok) => {
-                    if (ok) setSuccess(`${label} linked to the package product.`);
+                    if (ok) setSuccess(`${label} linked to the packet product.`);
                   });
                 }}
               />
@@ -882,7 +882,7 @@ export function SdsPacketPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    title="Add each product from the paint color schedule as a section in this package"
+                    title="Add each product from the paint color schedule as a section in this packet"
                     data-help="from-paint-schedule"
                     onClick={() => {
                       setImportOpen(false);
@@ -894,7 +894,7 @@ export function SdsPacketPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    title="Add each product from the wallcovering submittal as a section in this package"
+                    title="Add each product from the wallcovering submittal as a section in this packet"
                     data-help="from-wallcovering"
                     onClick={() => {
                       setImportOpen(false);
@@ -923,7 +923,7 @@ export function SdsPacketPage() {
         </div>
         {clearConfirm ? (
           <div className="sds-clear-confirm" role="alert">
-            <span>Remove all {draft.sections.length} sections from this package?</span>
+            <span>Remove all {draft.sections.length} sections from this packet?</span>
             <button type="button" className="btn btn-ghost btn-small" onClick={() => setClearConfirm(false)}>
               Cancel
             </button>

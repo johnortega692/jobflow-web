@@ -199,15 +199,6 @@ export function FrpItemRow({
         <label className="frp-inline-check">
           <input
             type="checkbox"
-            checked={item.order}
-            onChange={(e) => onChange({ order: e.target.checked })}
-          />
-          Order
-        </label>
-
-        <label className="frp-inline-check">
-          <input
-            type="checkbox"
             checked={item.include_in_submittal !== false}
             onChange={(e) => onChange({ include_in_submittal: e.target.checked })}
             title={

@@ -188,11 +188,19 @@ export function FrpSubmittalsPage() {
 
   function startOrderSamples() {
     if (!sampleItems.length) {
-      setError('Check the "Order" box on items to include in sample requests.');
+      setError("Add an FRP item before ordering samples.");
       return;
     }
     setError(null);
     setSamplesOpen(true);
+  }
+
+  function setSampleOrder(sourceIndexes: number[], order: boolean) {
+    const wanted = new Set(sourceIndexes);
+    updateDraft((d) => ({
+      ...d,
+      items: d.items.map((item, index) => (wanted.has(index) ? { ...item, order } : item)),
+    }));
   }
 
   function updateDraft(updater: (d: FrpSubmittalData) => FrpSubmittalData) {
@@ -645,6 +653,7 @@ export function FrpSubmittalsPage() {
           pmName={icbiProjectManager(project.jobInfo)}
           items={sampleItems}
           vendors={vendors}
+          onOrderChange={setSampleOrder}
           onClose={() => setSamplesOpen(false)}
         />
       )}

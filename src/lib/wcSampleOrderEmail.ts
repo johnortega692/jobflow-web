@@ -12,6 +12,9 @@ export type WcSampleOrderItem = {
   color: string;
   /** Wallcovering qty, or FRP label */
   qtyOrLabel: string;
+  /** Index in the submittal item list, so the sample window can save the Order check. */
+  sourceIndex: number;
+  order: boolean;
 };
 
 function escHtml(s: string): string {
@@ -85,9 +88,16 @@ export type SampleOrderEmailParams = {
   /** ICBI PM from Job Setup — used for Attn: on ship-to block. */
   pmName: string;
   items: WcSampleOrderItem[];
+  /** Samples of each item. Defaults to 6 when omitted. */
+  qty?: number;
   signature?: EmailSignatureSettings;
   logoUrl?: string;
 };
+
+function sampleQtyLine(qty: number | undefined): string {
+  const count = Math.max(1, Math.floor(qty ?? 6) || 6);
+  return count === 1 ? "(Quantity: 1 sample each)" : `(Quantity: ${count} samples each)`;
+}
 
 export function buildWcSampleOrderPlainBody(params: SampleOrderEmailParams): string {
   const greeting = sampleOrderGreeting(params.vendor);
@@ -108,7 +118,7 @@ export function buildWcSampleOrderPlainBody(params: SampleOrderEmailParams): str
 
   lines.push(
     "",
-    "(Quantity: 6 samples each)",
+    sampleQtyLine(params.qty),
     "",
     "Project Information",
     `• Job Number: ${params.jobNumber}`,
@@ -156,7 +166,7 @@ export function buildWcSampleOrderHtmlBody(params: SampleOrderEmailParams): stri
     fragment += emailParagraph(formatItemHtml(item, i + 1));
   });
 
-  fragment += emailParagraph("(Quantity: 6 samples each)");
+  fragment += emailParagraph(sampleQtyLine(params.qty));
 
   fragment += emailParagraph(
     `Project Information<br>
@@ -215,27 +225,37 @@ export function buildWcSampleOrderEmail(params: {
 }
 
 export function orderedWallcoveringItems(items: WallcoveringItem[]): WcSampleOrderItem[] {
-  return items
-    .filter((i) => i.order && (i.manufacturer.trim() || i.product.trim() || i.color.trim()))
-    .map((i) => ({
-      scope: "Wallcovering" as const,
-      manufacturer: i.manufacturer,
-      product: i.product,
-      color: i.color,
-      qtyOrLabel: i.qty,
-    }));
+  return items.flatMap((i, sourceIndex) => {
+    if (!(i.manufacturer.trim() || i.product.trim() || i.color.trim())) return [];
+    return [
+      {
+        scope: "Wallcovering" as const,
+        manufacturer: i.manufacturer,
+        product: i.product,
+        color: i.color,
+        qtyOrLabel: i.qty,
+        sourceIndex,
+        order: Boolean(i.order),
+      },
+    ];
+  });
 }
 
 export function orderedFrpItems(items: FrpItem[]): WcSampleOrderItem[] {
-  return items
-    .filter((i) => i.order && (i.manufacturer.trim() || i.product.trim() || i.color.trim()))
-    .map((i) => ({
-      scope: "FRP" as const,
-      manufacturer: i.manufacturer,
-      product: i.product,
-      color: i.color,
-      qtyOrLabel: i.label,
-    }));
+  return items.flatMap((i, sourceIndex) => {
+    if (!(i.manufacturer.trim() || i.product.trim() || i.color.trim())) return [];
+    return [
+      {
+        scope: "FRP" as const,
+        manufacturer: i.manufacturer,
+        product: i.product,
+        color: i.color,
+        qtyOrLabel: i.label,
+        sourceIndex,
+        order: Boolean(i.order),
+      },
+    ];
+  });
 }
 
 export const WC_SHIPPING_ADDRESS_KEY = "jobflow_wc_shipping_address";

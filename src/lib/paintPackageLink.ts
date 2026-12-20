@@ -397,7 +397,7 @@ export function paintPackageImportSummary(added: number, updated: number): strin
   }
   if (added) return `Added ${addedLabel} from the color schedule.`;
   if (updated) return `Refreshed marks and colors on ${updatedLabel}. Attachments were left in place.`;
-  return "Color schedule already matches this package.";
+  return "Color schedule already matches this packet.";
 }
 
 function sectionMatchesGroup(section: SdsSection, group: PaintPackageGroup): boolean {
@@ -464,11 +464,11 @@ export function paintSchedulePackageWarning(
 ): string {
   if (!gaps.scheduleOnly.length && !gaps.packageOnly.length) return "";
   const where = packageHasSections
-    ? `package #${formatSubmittalNumberDisplay(packageNumber)}`
-    : "the product package";
+    ? `packet #${formatSubmittalNumberDisplay(packageNumber)}`
+    : "the product packet";
   return [
     bulletList(`These products are on the color schedule and not in ${where}:`, gaps.scheduleOnly),
-    bulletList("These package sections are not on the color schedule:", gaps.packageOnly),
+    bulletList("These packet sections are not on the color schedule:", gaps.packageOnly),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -477,8 +477,8 @@ export function paintSchedulePackageWarning(
 export function packageScheduleWarning(gaps: PaintPackageGaps, paintNumber: number): string {
   const number = formatSubmittalNumberDisplay(paintNumber);
   return [
-    bulletList(`These products are on paint submittal #${number} and not in this package:`, gaps.scheduleOnly),
-    bulletList("These package sections are not on the color schedule:", gaps.packageOnly),
+    bulletList(`These products are on paint submittal #${number} and not in this packet:`, gaps.scheduleOnly),
+    bulletList("These packet sections are not on the color schedule:", gaps.packageOnly),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -491,7 +491,7 @@ export function colorScheduleCoverValue(submittalNumber: number, revisionNumber:
 }
 
 export function productPackagePdfNote(packageNumber: number): string {
-  return `Product data: Package #${formatSubmittalNumberDisplay(packageNumber)}`;
+  return `Product data: Packet #${formatSubmittalNumberDisplay(packageNumber)}`;
 }
 
 export function paintPackageStatusLine(
@@ -504,18 +504,18 @@ export function paintPackageStatusLine(
   if (!gaps.scheduleOnly.length && !gaps.packageOnly.length && packageHasSections) {
     return {
       tone: "ok",
-      text: `Package #${formatSubmittalNumberDisplay(packageNumber)} includes every product on this schedule.`,
+      text: `Packet #${formatSubmittalNumberDisplay(packageNumber)} includes every product on this schedule.`,
     };
   }
   const parts: string[] = [];
   if (gaps.scheduleOnly.length) {
     const where = packageHasSections
-      ? `package #${formatSubmittalNumberDisplay(packageNumber)}`
-      : "the product package";
+      ? `packet #${formatSubmittalNumberDisplay(packageNumber)}`
+      : "the product packet";
     parts.push(`Not in ${where}: ${gaps.scheduleOnly.join(", ")}`);
   }
   if (gaps.packageOnly.length) {
-    parts.push(`Package sections not on this schedule: ${gaps.packageOnly.join(", ")}`);
+    parts.push(`Packet sections not on this schedule: ${gaps.packageOnly.join(", ")}`);
   }
   return { tone: "warn", text: parts.join(" · ") };
 }

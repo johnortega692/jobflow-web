@@ -562,7 +562,7 @@ export function SdsSectionEditorModal({
                 >
                   {kind === "sds" && sdsShares.length > 0 ? (
                     <div className="sds-share-sheets">
-                      <p className="sds-share-sheets-label">Use an SDS already in this package</p>
+                      <p className="sds-share-sheets-label">Use an SDS already in this packet</p>
                       <ul>
                         {sdsShares.map((sheet) => (
                           <li key={sheet.path} className="sds-share-sheet">

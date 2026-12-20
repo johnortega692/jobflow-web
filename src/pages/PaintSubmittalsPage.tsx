@@ -368,11 +368,11 @@ export function PaintSubmittalsPage() {
     if (missingFromPackage > 0) {
       return {
         tone: "warn" as const,
-        text: `${missingFromPackage} not in Package #${packageNumber}`,
+        text: `${missingFromPackage} not in Packet #${packageNumber}`,
         title: paintLinkGaps.scheduleOnly.join(", "),
       };
     }
-    return { tone: "ok" as const, text: `Complete · all in Package #${packageNumber}` };
+    return { tone: "ok" as const, text: `Complete · all in Packet #${packageNumber}` };
   }, [itemsReadiness.missingColor, paintLinkGaps.scheduleOnly, productPacket.submittal_number]);
 
   const primaryIndexed = useMemo(
@@ -767,7 +767,7 @@ export function PaintSubmittalsPage() {
       ],
     };
     const ok = await save({ ...tradeData, sds_packet: nextPacket });
-    if (ok) setStatus(`${label} linked to the package product.`);
+    if (ok) setStatus(`${label} linked to the packet product.`);
   }
 
   async function onDownloadPdf() {

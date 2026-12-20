@@ -245,7 +245,7 @@ function updatedLineFromMatch(match: WcTrackerLineState, item: WallcoveringItem)
     panels: fromItem.panels,
     orderQty: match.orderQty.trim() || fromItem.orderQty,
     orderUnit: match.orderUnit.trim() || fromItem.orderUnit,
-    orderNotes: match.orderNotes.trim() || fromItem.orderNotes,
+    orderNotes: fromItem.orderNotes,
     orderSelected: match.orderSelected ?? fromItem.orderSelected,
     imageUrl: item.image_url.trim() || match.imageUrl,
     fabricatedAssembly: Boolean(item.fabricatedAssembly),
@@ -842,6 +842,95 @@ export function fillItemImageUrlsFromTracker(
   });
 }
 
+/** Copy wallcovering item notes onto the matching Material Tracker order note. */
+export function syncTrackerOrderNotesFromItems(
+  lines: WcTrackerLineState[],
+  items: WallcoveringItem[],
+): { lines: WcTrackerLineState[]; changed: boolean } {
+  const next = lines.map((line) => ({ ...line }));
+  const used = new Set<number>();
+  let changed = false;
+  for (const item of items) {
+    if (isApsTrackItem(item)) continue;
+    const at = indexOfWcTrackerMatch(
+      next,
+      item.label.trim(),
+      wcNameFromItem(item) || item.product.trim(),
+      used,
+    );
+    if (at < 0) continue;
+    used.add(at);
+    const notes = item.notes.trim();
+    if (next[at]!.orderNotes.trim() === notes) continue;
+    next[at] = { ...next[at]!, orderNotes: notes };
+    changed = true;
+  }
+  return { lines: changed ? next : lines, changed };
+}
+
+/** Copy Material Tracker order notes onto matching wallcovering lines. */
+export function syncItemNotesFromTracker(
+  items: WallcoveringItem[],
+  lines: WcTrackerLineState[],
+): { items: WallcoveringItem[]; changed: boolean } {
+  const used = new Set<number>();
+  let changed = false;
+  const next = items.map((item) => {
+    if (isApsTrackItem(item)) return item;
+    const at = indexOfWcTrackerMatch(
+      lines,
+      item.label.trim(),
+      wcNameFromItem(item) || item.product.trim(),
+      used,
+    );
+    if (at < 0) return item;
+    used.add(at);
+    const notes = lines[at]!.orderNotes.trim();
+    if (item.notes.trim() === notes) return item;
+    changed = true;
+    return { ...item, notes };
+  });
+  return { items: changed ? next : items, changed };
+}
+
+/** Show the shared note on a wallcovering line. A filled tracker note wins, matching Orders. */
+export function fillItemNotesFromTracker(
+  items: WallcoveringItem[],
+  lines: WcTrackerLineState[],
+): WallcoveringItem[] {
+  const used = new Set<number>();
+  return items.map((item) => {
+    if (isApsTrackItem(item)) return item;
+    const at = indexOfWcTrackerMatch(
+      lines,
+      item.label.trim(),
+      wcNameFromItem(item) || item.product.trim(),
+      used,
+    );
+    if (at < 0) return item;
+    used.add(at);
+    const notes = lines[at]!.orderNotes.trim() || item.notes;
+    if (item.notes === notes) return item;
+    return { ...item, notes };
+  });
+}
+
+/** Keep stored wallcovering package notes aligned with the tracker order note. */
+export function syncWallcoveringHistoryNotesFromTracker(
+  history: SubmittalHistoryEntry[],
+  lines: WcTrackerLineState[],
+): { history: SubmittalHistoryEntry[]; changed: boolean } {
+  let changed = false;
+  const next = history.map((entry) => {
+    if ((entry.scope ?? "wallcovering") !== "wallcovering") return entry;
+    const synced = syncItemNotesFromTracker((entry.items ?? []) as WallcoveringItem[], lines);
+    if (!synced.changed) return entry;
+    changed = true;
+    return { ...entry, items: synced.items };
+  });
+  return { history: changed ? next : history, changed };
+}
+
 /** Copy Material Tracker image URLs onto matching wallcovering lines. */
 export function syncItemImageUrlsFromTracker(
   items: WallcoveringItem[],
@@ -885,13 +974,18 @@ export async function saveWcTrackerLines(
     ? [...stored.filter((line) => !replace.includes(trackerLineTrade(line))), ...lines]
     : lines;
   const submittal = normalizeWallcoveringSubmittal(trade.wallcovering_submittal);
-  const items = syncItemImageUrlsFromTracker(submittal.items, nextLines);
-  const imageChanged = items.some((item, index) => item.image_url !== submittal.items[index]?.image_url);
+  const imageItems = syncItemImageUrlsFromTracker(submittal.items, nextLines);
+  const noteItems = syncItemNotesFromTracker(imageItems, nextLines);
+  const items = noteItems.items;
+  const history = syncWallcoveringHistoryNotesFromTracker(trade.wallcovering_submittal_history ?? [], nextLines);
+  const itemsChanged =
+    items.some((item, index) => item.image_url !== submittal.items[index]?.image_url) || noteItems.changed;
   return patchProjectData(
     projectId,
     {
       wc_tracker_lines: nextLines,
-      ...(imageChanged ? { wallcovering_submittal: { ...submittal, items } } : {}),
+      ...(itemsChanged ? { wallcovering_submittal: { ...submittal, items } } : {}),
+      ...(history.changed ? { wallcovering_submittal_history: history.history } : {}),
     },
     { action: "wc_tracker_saved", summary },
   );

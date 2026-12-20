@@ -50,7 +50,7 @@ export function ImportPaintPackageModal({ groups, sections, onConfirm, onClose }
         <header className="sds-section-editor-header">
           <h3 id="sds-paint-import-title">Import from color schedule</h3>
           <p className="muted small">
-            Put each product on a section already in this package, or add a new one. Sheets on the section you pick
+            Put each product on a section already in this packet, or add a new one. Sheets on the section you pick
             stay attached.
           </p>
         </header>

@@ -57,7 +57,7 @@ export function PaintPackageLinkStatus({ text, gaps, sections, disabled, onLink 
               </button>
             </header>
             <p className="muted small">
-              These schedule names did not match a package product. Pick the product they belong to.
+              These schedule names did not match a packet product. Pick the product they belong to.
             </p>
             {choices.length ? (
               <ul className="paint-package-link-list">
@@ -67,13 +67,13 @@ export function PaintPackageLinkStatus({ text, gaps, sections, disabled, onLink 
                     <select
                       value=""
                       disabled={disabled}
-                      aria-label={`Link ${gap.label} to a package product`}
+                      aria-label={`Link ${gap.label} to a packet product`}
                       onChange={(event) => {
                         const sectionId = event.target.value;
                         if (sectionId) onLink(gap.key, sectionId);
                       }}
                     >
-                      <option value="">Link to a package product…</option>
+                      <option value="">Link to a packet product…</option>
                       {choices.map((section) => (
                         <option key={section.id} value={section.id}>
                           {paintPackageSectionChoiceLabel(section)}
@@ -84,7 +84,7 @@ export function PaintPackageLinkStatus({ text, gaps, sections, disabled, onLink 
                 ))}
               </ul>
             ) : (
-              <p className="muted small">This package has no products to link.</p>
+              <p className="muted small">This packet has no products to link.</p>
             )}
           </div>
         </div>

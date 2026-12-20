@@ -176,7 +176,7 @@ export function SubmittalsPage() {
         </button>
       </div>
       <p className="muted small">
-        Product data and SDS are built on the Package tab. Downloading that PDF adds the log row and suggests it on the Transmittal.
+        Product data and SDS are built on the Packet tab. Downloading that PDF adds the log row and suggests it on the Transmittal.
       </p>
 
       <ContractListFilter project={project} value={viewContract} onChange={setViewContract} />

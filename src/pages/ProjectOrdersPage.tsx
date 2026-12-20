@@ -50,6 +50,8 @@ import {
   hasStoredWcTrackerLines,
   resolveWcTrackerLines,
   saveWcTrackerLines,
+  syncItemNotesFromTracker,
+  syncWallcoveringHistoryNotesFromTracker,
   wallcoveringItemMatchesTrackerLine,
   wcOrderDisplayFromTrackerLine,
 } from "../lib/fieldTrackerProject";
@@ -458,14 +460,24 @@ export function ProjectOrdersPage() {
   }
 
   async function persistAll() {
+    const noteItems = wcOrdersFromTracker
+      ? syncItemNotesFromTracker(wcDraft.items, wcLines)
+      : { items: wcDraft.items, changed: false };
+    const noteHistory = wcOrdersFromTracker
+      ? syncWallcoveringHistoryNotesFromTracker(wcHistory, wcLines)
+      : { history: wcHistory, changed: false };
+    const nextWc = noteItems.changed ? { ...wcDraft, items: noteItems.items } : wcDraft;
     const ok = await save({
       ...tradeData,
-      wallcovering_submittal: wcDraft,
+      wallcovering_submittal: nextWc,
+      ...(noteHistory.changed ? { wallcovering_submittal_history: noteHistory.history } : {}),
       frp_submittal: frpDraft,
       track_submittal: trackDraft,
       ...(wcOrdersFromTracker ? { wc_tracker_lines: wcLines } : {}),
     });
     if (ok) {
+      if (noteItems.changed) setWcDraft(nextWc);
+      if (noteHistory.changed) setWcHistory(noteHistory.history);
       setError(null);
       setStatus("Order selections and quantities saved.");
     }
