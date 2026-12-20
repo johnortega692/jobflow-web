@@ -123,6 +123,7 @@ export function PaintSubmittalsPage() {
   const [itemsMenu, setItemsMenu] = useState<"add" | "more" | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const itemsActionsRef = useRef<HTMLDivElement>(null);
+  const trackingSkipCommitRef = useRef(false);
   const [status, setStatus] = useState<string | null>(null);
   const [trackerBusy, setTrackerBusy] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -182,8 +183,10 @@ export function PaintSubmittalsPage() {
 
   useUnsavedNavigationGuard({
     sectionLabel: "Paint submittals",
-    isDirty,
-    onSave: () => persist(draft, history),
+    isDirty:
+      isDirty ||
+      Boolean(trackingOpen && trackingDraft.trim() && trackingDraft.trim() !== (draft.packet_tracking?.trim() ?? "")),
+    onSave: () => persist(draftWithPendingTracking(), history),
     onDiscard: onDiscardUnsaved,
   });
 
@@ -298,6 +301,13 @@ export function PaintSubmittalsPage() {
     setTrackingOpen(true);
   }
 
+  function draftWithPendingTracking(): PaintSubmittalData {
+    if (!trackingOpen) return draft;
+    const next = trackingDraft.trim();
+    if (!next || next === (draft.packet_tracking ?? "")) return draft;
+    return { ...draft, packet_tracking: next };
+  }
+
   function commitPacketTracking(raw: string) {
     const next = raw.trim();
     setTrackingOpen(false);
@@ -307,7 +317,14 @@ export function PaintSubmittalsPage() {
     const nextDraft = { ...draft, packet_tracking: next };
     setDraft(nextDraft);
     if (next === saved) return;
-    void persist(nextDraft, history);
+    void persist(nextDraft, history).then((ok) => {
+      if (ok) setStatus("Tracking saved.");
+    });
+  }
+
+  function cancelPacketTracking() {
+    trackingSkipCommitRef.current = true;
+    setTrackingOpen(false);
   }
 
   function clearPacketTracking() {
@@ -754,7 +771,12 @@ export function PaintSubmittalsPage() {
   }
 
   async function onSave() {
-    await persist(draft, history);
+    const nextDraft = draftWithPendingTracking();
+    if (nextDraft !== draft) {
+      setDraft(nextDraft);
+      setTrackingOpen(false);
+    }
+    await persist(nextDraft, history);
   }
 
   async function onLinkPackageProduct(groupKey: string, sectionId: string) {
@@ -1148,10 +1170,16 @@ export function PaintSubmittalsPage() {
                   e.preventDefault();
                   commitPacketTracking(e.currentTarget.value);
                 } else if (e.key === "Escape") {
-                  setTrackingOpen(false);
+                  cancelPacketTracking();
                 }
               }}
-              onBlur={() => setTrackingOpen(false)}
+              onBlur={(e) => {
+                if (trackingSkipCommitRef.current) {
+                  trackingSkipCommitRef.current = false;
+                  return;
+                }
+                commitPacketTracking(e.currentTarget.value);
+              }}
             />
           ) : (
             <button type="button" className="btn btn-secondary" onClick={openPacketTracking}>
