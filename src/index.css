@@ -6338,6 +6338,96 @@ th {
   margin: 0.45rem 0 0;
 }
 
+.sds-product-library-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.sds-product-library-field label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sds-product-library-field .btn {
+  flex: 0 0 auto;
+  margin-bottom: 1px;
+}
+
+.sds-library-backdrop {
+  z-index: 110;
+}
+
+.sds-library-picker {
+  width: min(560px, 96vw);
+  max-height: min(86vh, 720px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  overflow: hidden;
+}
+
+.sds-library-picker-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sds-library-picker-header p {
+  margin: 0.35rem 0 0;
+}
+
+.sds-library-picker-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.sds-library-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.sds-library-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.sds-library-picker-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.sds-library-picker-copy strong {
+  overflow: hidden;
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sds-library-picker-sheets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.sds-library-picker-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .sds-filename-tip {
   position: relative;
 }

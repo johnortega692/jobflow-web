@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   isLibrarySheetPath,
+  libraryProductGroups,
+  libraryProductGroupsMatching,
   libraryStoragePath,
   matchingLibrarySheets,
   sha256Hex,
@@ -70,6 +72,35 @@ test("library search uses the manufacturer and product already typed", () => {
       { manufacturer: "ppg", product: "speed", finish_type: "Flat" },
     ).map((row) => row.id),
     ["3", "4", "1"],
+  );
+});
+
+test("library products group the saved sheets for one finish", () => {
+  const groups = libraryProductGroups([
+    ...rows,
+    {
+      ...rows[0]!,
+      id: "3",
+      kind: "product_data",
+      filename: "PPG - Speedhide - Eggshell.pdf",
+      storage_path: "library/ghi.pdf",
+      content_hash: "c".repeat(64),
+    },
+  ]);
+  assert.deepEqual(
+    groups.map((group) => ({
+      product: group.product,
+      finish: group.finish_type,
+      kinds: group.sheets.map((sheet) => sheet.kind),
+    })),
+    [
+      { product: "Speedhide", finish: "Eggshell", kinds: ["product_data", "sds"] },
+      { product: "ProMar 200", finish: "", kinds: ["product_data"] },
+    ],
+  );
+  assert.deepEqual(
+    libraryProductGroupsMatching(groups, "speed eggshell").map((group) => group.product),
+    ["Speedhide"],
   );
 });
 

@@ -6,10 +6,13 @@ import { downloadSdsPdf, parseSdsFilename, removeSdsPdf, uploadSdsPdf } from "..
 import {
   findLibrarySheetByHash,
   isLibrarySheetPath,
+  libraryProductGroups,
+  libraryProductGroupsMatching,
   listProductSheetLibrary,
   matchingLibrarySheets,
   savePdfToLibrary,
   sha256Hex,
+  type LibraryProductGroup,
   type LibrarySheetKind,
   type ProductSheetLibraryRow,
 } from "../../lib/productSheetLibrary";
@@ -74,6 +77,9 @@ export function SdsSectionEditorModal({
   const [error, setError] = useState<string | null>(null);
   const [libraryRows, setLibraryRows] = useState<ProductSheetLibraryRow[]>([]);
   const [savingLibrary, setSavingLibrary] = useState<string | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [viewingSheetId, setViewingSheetId] = useState<string | null>(null);
   const [tipOpen, setTipOpen] = useState(false);
   const tipId = useId();
   const requiredKinds = new Set(requiredAttachmentsForSection(section, packetType));
@@ -83,6 +89,7 @@ export function SdsSectionEditorModal({
     product: section.product,
     finish_type: section.finish_type,
   });
+  const libraryProducts = libraryProductGroupsMatching(libraryProductGroups(libraryRows), libraryQuery);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,6 +255,51 @@ export function SdsSectionEditorModal({
     });
   }
 
+  function openLibrary() {
+    setLibraryQuery([section.manufacturer, section.product, section.finish_type].filter((part) => part.trim()).join(" "));
+    setLibraryOpen(true);
+  }
+
+  function useLibraryProduct(group: LibraryProductGroup) {
+    setSection((current) => {
+      let next: SdsSection = {
+        ...current,
+        manufacturer: group.manufacturer || current.manufacturer,
+        product: group.product || current.product,
+        finish_type: group.finish_type || current.finish_type,
+      };
+      for (const row of group.sheets) {
+        const existing = sectionAttachmentFiles(next, row.kind);
+        if (existing.some((file) => file.path.trim() === row.storage_path)) continue;
+        next = {
+          ...next,
+          attachments: {
+            ...next.attachments,
+            [row.kind]: [...existing, { path: row.storage_path, filename: row.filename }],
+          },
+        };
+      }
+      return next;
+    });
+    setLibraryOpen(false);
+  }
+
+  async function viewLibrarySheet(row: ProductSheetLibraryRow) {
+    if (viewingSheetId) return;
+    setViewingSheetId(row.id);
+    setError(null);
+    try {
+      const bytes = await downloadSdsPdf(row.storage_path);
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+      window.open(url, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open that sheet.");
+    } finally {
+      setViewingSheetId(null);
+    }
+  }
+
   async function saveAttachmentToLibrary(kind: LibrarySheetKind, index: number) {
     const current = sectionAttachmentFiles(section, kind)[index];
     if (!current || isLibrarySheetPath(current.path)) return;
@@ -411,10 +463,20 @@ export function SdsSectionEditorModal({
                 onChange={(e) => patch({ manufacturer: e.target.value })}
               />
             </label>
-            <label>
-              Product
-              <input value={section.product} onChange={(e) => patch({ product: e.target.value })} />
-            </label>
+            <div className="sds-product-library-field">
+              <label>
+                Product
+                <input value={section.product} onChange={(e) => patch({ product: e.target.value })} />
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                data-help="section-library"
+                onClick={openLibrary}
+              >
+                Library
+              </button>
+            </div>
             <label>
               Finish / Type
               <input
@@ -680,6 +742,85 @@ export function SdsSectionEditorModal({
           </div>
         </footer>
       </div>
+      {libraryOpen ? (
+        <div
+          className="modal-backdrop sds-library-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            event.stopPropagation();
+            setLibraryOpen(false);
+          }}
+        >
+          <div
+            className="modal card sds-library-picker"
+            role="dialog"
+            aria-labelledby="sds-library-picker-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="sds-library-picker-header">
+              <h3 id="sds-library-picker-title">Library</h3>
+              <p className="muted small">View a saved product, then select it for this section.</p>
+            </header>
+            {error ? <div className="banner banner-error">{error}</div> : null}
+            <label className="sds-library-picker-search">
+              Search
+              <input
+                value={libraryQuery}
+                onChange={(event) => setLibraryQuery(event.target.value)}
+                placeholder="Manufacturer, product, or finish"
+                autoFocus
+              />
+            </label>
+            {libraryRows.length === 0 ? (
+              <p className="muted small">No saved sheets yet. Attach a PDF on a section and use Save to library.</p>
+            ) : libraryProducts.length === 0 ? (
+              <p className="muted small">No library products match that search.</p>
+            ) : (
+              <ul className="sds-library-picker-list">
+                {libraryProducts.map((group) => {
+                  const title = [group.manufacturer, group.product, group.finish_type].filter(Boolean).join(" · ");
+                  return (
+                    <li key={group.key} className="sds-library-picker-row">
+                      <div className="sds-library-picker-copy">
+                        <strong>{title || "Untitled product"}</strong>
+                        <div className="sds-library-picker-sheets">
+                          {group.sheets.map((sheet) => (
+                            <button
+                              key={sheet.id}
+                              type="button"
+                              className="btn btn-ghost btn-small"
+                              disabled={viewingSheetId === sheet.id}
+                              onClick={() => void viewLibrarySheet(sheet)}
+                            >
+                              {viewingSheetId === sheet.id
+                                ? "Opening…"
+                                : sheet.kind === "sds"
+                                  ? "View SDS"
+                                  : "View product data"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-small"
+                        onClick={() => useLibraryProduct(group)}
+                      >
+                        Select
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <footer className="sds-library-picker-footer">
+              <button type="button" className="btn btn-secondary" onClick={() => setLibraryOpen(false)}>
+                Close
+              </button>
+            </footer>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

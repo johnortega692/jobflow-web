@@ -104,6 +104,77 @@ function asRow(value: unknown): ProductSheetLibraryRow | null {
   };
 }
 
+export type LibraryProductGroup = {
+  key: string;
+  manufacturer: string;
+  product: string;
+  finish_type: string;
+  sheets: ProductSheetLibraryRow[];
+};
+
+function libraryProductKey(row: Pick<ProductSheetLibraryRow, "manufacturer" | "product" | "finish_type">): string {
+  return [
+    sheetKey(paintManufacturerFullName(row.manufacturer)),
+    sheetKey(row.product),
+    sheetKey(row.finish_type),
+  ].join("|");
+}
+
+/** One library row per manufacturer, product, and finish, with every saved sheet for that product. */
+export function libraryProductGroups(rows: ProductSheetLibraryRow[]): LibraryProductGroup[] {
+  const groups = new Map<string, LibraryProductGroup>();
+  for (const row of rows) {
+    const key = libraryProductKey(row);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.sheets.push(row);
+      continue;
+    }
+    groups.set(key, {
+      key,
+      manufacturer: row.manufacturer.trim(),
+      product: row.product.trim(),
+      finish_type: row.finish_type.trim(),
+      sheets: [row],
+    });
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      sheets: [...group.sheets].sort((a, b) => {
+        if (a.kind !== b.kind) return a.kind === "product_data" ? -1 : 1;
+        return a.filename.localeCompare(b.filename, undefined, { sensitivity: "base" });
+      }),
+    }))
+    .sort((a, b) =>
+      `${a.manufacturer} ${a.product} ${a.finish_type}`.localeCompare(
+        `${b.manufacturer} ${b.product} ${b.finish_type}`,
+        undefined,
+        { sensitivity: "base" },
+      ),
+    );
+}
+
+export function libraryProductGroupsMatching(
+  groups: LibraryProductGroup[],
+  query: string,
+): LibraryProductGroup[] {
+  const tokens = sheetKey(query).split(/\s+/).filter(Boolean);
+  if (!tokens.length) return groups;
+  return groups.filter((group) => {
+    const haystack = [
+      group.manufacturer,
+      paintManufacturerFullName(group.manufacturer),
+      group.product,
+      group.finish_type,
+      ...group.sheets.map((sheet) => sheet.filename),
+    ]
+      .map(sheetKey)
+      .join(" ");
+    return tokens.every((token) => haystack.includes(token));
+  });
+}
+
 /** Sheets saved for this catalog product, including ones added from a job section. */
 export function librarySheetsForCatalogProduct(
   rows: ProductSheetLibraryRow[],

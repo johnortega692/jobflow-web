@@ -61,7 +61,7 @@ export const packagePage = {
         {
           id: "add-section",
           term: "Add section",
-          text: "Opens a blank section. It starts with the last spec section you used.",
+          text: "Opens a blank section. It starts with the last spec section you used. Library lists saved products so you can view a sheet and select that product.",
         },
         {
           id: "clear-all",
