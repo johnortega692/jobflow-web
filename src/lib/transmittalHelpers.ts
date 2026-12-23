@@ -2,6 +2,7 @@ import {
   applyInferredContentFlags,
   defaultTransmittalContentAutoOn,
   inferContentKeysFromPending,
+  inferContentKeysFromText,
   type TransmittalContentKey,
 } from "./transmittalCategories";
 import { formatLineNumberDisplay, sdsSubmittalDescription } from "./submittalLogHelpers";
@@ -333,6 +334,154 @@ export function applyPendingSheetIncludes(
     next = { ...next, combine_enclosures: true };
   }
   return next;
+}
+
+export type PaintTransmittalSource = {
+  submittal_number: number;
+  package_type: string;
+  spec_section: string;
+};
+
+export function paintSubmittalAsPending(
+  paint: PaintTransmittalSource,
+  logRowId = "",
+): PendingSubmittalItem {
+  const spec = paint.spec_section.trim();
+  return normalizePendingItem({
+    submittal_type: paint.package_type.trim() || "Paint Brush-Outs / Color Samples",
+    scope: "Paint",
+    spec,
+    section: spec,
+    spec_section: spec,
+    packet_type: "",
+    linked_files: [],
+    notes: `Paint submittal #${paint.submittal_number}`,
+    source: "paint_submittal",
+    log_row_id: logRowId,
+    trade_submittal_number: String(paint.submittal_number),
+  });
+}
+
+function paintPendingIndex(
+  transmittal: TransmittalData,
+  paint: PaintTransmittalSource,
+  logRowId: string,
+): number {
+  const number = String(paint.submittal_number);
+  return (transmittal.pending_submittal_queue ?? []).findIndex((item) => {
+    if (logRowId && item.log_row_id.trim() === logRowId) return true;
+    return item.source === "paint_submittal" && item.trade_submittal_number.trim() === number;
+  });
+}
+
+function paintEnclosureAlreadyListed(
+  transmittal: TransmittalData,
+  pendingIndex: number,
+  logRowId: string,
+  description: string,
+): boolean {
+  const queue = transmittal.pending_submittal_queue ?? [];
+  const pendingId = pendingIndex >= 0 ? queue[pendingIndex]?.id : "";
+  return transmittal.enclosures.some((row) => {
+    if (logRowId && row.log_row_id?.trim() === logRowId) return true;
+    if (pendingId && row.pending_id === pendingId) return true;
+    return Boolean(description) && row.description.trim() === description;
+  });
+}
+
+/** Add this paint package to the current transmittal enclosure list and turn on its sheet. */
+export function addPaintSubmittalToTransmittal(
+  transmittal: TransmittalData,
+  paint: PaintTransmittalSource,
+  logRow: SubmittalLogRow | null,
+  autoAllowed: readonly TransmittalContentKey[] = defaultTransmittalContentAutoOn(),
+): { transmittal: TransmittalData; added: boolean; already: boolean } {
+  const pending = logRow ? logRowAsPending(logRow) : paintSubmittalAsPending(paint, "");
+  const item: PendingSubmittalItem = {
+    ...pending,
+    source: pending.source || "paint_submittal",
+    trade_submittal_number: pending.trade_submittal_number.trim() || String(paint.submittal_number),
+  };
+  const logRowId = item.log_row_id.trim();
+  const pendingIndex = paintPendingIndex(transmittal, paint, logRowId);
+  const description = logRow
+    ? stripPdfFilenameFromEnclosureDescription(logRowEnclosureDescription(logRow))
+    : pendingItemEnclosureDescription(item);
+  const already = paintEnclosureAlreadyListed(transmittal, pendingIndex, logRowId, description);
+
+  let next = transmittal;
+  let added = false;
+  if (!already) {
+    if (pendingIndex >= 0) {
+      const result = appendPendingToEnclosures(next, [pendingIndex]);
+      next = removePendingItems(result.transmittal, [pendingIndex]);
+      added = result.added > 0;
+    } else if (logRow?.id) {
+      const result = appendLogRowsToEnclosures(next, [logRow]);
+      next = result.transmittal;
+      added = result.added > 0;
+    } else {
+      const enclosures = [...next.enclosures.filter((row) => row.description.trim())];
+      enclosures.push({
+        ...emptyEnclosure(),
+        description,
+        included: true,
+        copies: "1",
+      });
+      next = { ...next, enclosures: enclosures.length ? enclosures : [emptyEnclosure()] };
+      added = true;
+    }
+  } else if (pendingIndex >= 0) {
+    next = removePendingItems(next, [pendingIndex]);
+  }
+
+  next = applyPendingSheetIncludes(next, [item]);
+  next = applyInferredContentFlags(next, inferContentKeysFromPending(item), autoAllowed);
+  return { transmittal: next, added, already };
+}
+
+export function paintItemTransmittalDescription(
+  item: {
+    label: string;
+    color: string;
+    product: string;
+    manufacturer: string;
+    sheen: string;
+  },
+  paint: { submittal_number: number; revision_number: number },
+): string {
+  const label = item.label.trim();
+  const color = item.color.trim();
+  const finish = [item.product.trim(), item.sheen.trim()].filter(Boolean).join(" ");
+  const manufacturer = item.manufacturer.trim();
+  const name = [label, color, finish || manufacturer].filter(Boolean).join(" · ") || "Paint color";
+  const rev = paint.revision_number > 0 ? ` Rev ${paint.revision_number}` : "";
+  return `Paint #${String(paint.submittal_number).padStart(3, "0")}${rev} · ${name}`;
+}
+
+/** Add one paint color as its own transmittal enclosure line. */
+export function addPaintItemToTransmittal(
+  transmittal: TransmittalData,
+  description: string,
+  autoAllowed: readonly TransmittalContentKey[] = defaultTransmittalContentAutoOn(),
+): { transmittal: TransmittalData; added: boolean; already: boolean } {
+  const line = description.trim();
+  if (!line) return { transmittal, added: false, already: false };
+  const already = transmittal.enclosures.some((row) => row.description.trim() === line);
+  let next = transmittal;
+  if (!already) {
+    const enclosures = [...transmittal.enclosures.filter((row) => row.description.trim())];
+    enclosures.push({
+      ...emptyEnclosure(),
+      description: line,
+      included: true,
+      copies: "1",
+    });
+    next = { ...transmittal, enclosures: enclosures.length ? enclosures : [emptyEnclosure()] };
+  }
+  next = applyInferredContentFlags(next, inferContentKeysFromText(line), autoAllowed);
+  if (!next.cb_samples) next = { ...next, cb_samples: true };
+  return { transmittal: next, added: !already, already };
 }
 
 export function removePendingItems(

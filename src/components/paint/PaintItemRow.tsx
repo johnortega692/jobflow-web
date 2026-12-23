@@ -48,6 +48,8 @@ type Props = {
   onChange: (patch: Partial<PaintItem>) => void;
   onIncludeInPacket?: () => void;
   inPacket?: boolean;
+  onAddToTransmittal?: () => void;
+  transmittalDisabled?: boolean;
   onRemove: () => void;
   onDuplicate?: () => void;
   onDragStart: () => void;
@@ -67,6 +69,8 @@ function PaintRowMenu({
   onTrack,
   onNote,
   onIncludeInPacket,
+  onAddToTransmittal,
+  transmittalDisabled,
   onDuplicate,
   onRemove,
 }: {
@@ -79,6 +83,8 @@ function PaintRowMenu({
   onTrack: () => void;
   onNote: () => void;
   onIncludeInPacket?: () => void;
+  onAddToTransmittal?: () => void;
+  transmittalDisabled?: boolean;
   onDuplicate?: () => void;
   onRemove: () => void;
 }) {
@@ -90,13 +96,14 @@ function PaintRowMenu({
   const place = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = 196;
-    const height = (onDuplicate ? 132 : 96) + 36 + (onIncludeInPacket ? 36 : 0);
+    const width = 220;
+    const height =
+      (onDuplicate ? 132 : 96) + 36 + (onIncludeInPacket ? 36 : 0) + (onAddToTransmittal ? 36 : 0);
     const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
     const below = rect.bottom + 6;
     const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
     setPos({ top, left });
-  }, [onDuplicate, onIncludeInPacket]);
+  }, [onDuplicate, onIncludeInPacket, onAddToTransmittal]);
 
   useEffect(() => {
     if (!open) return;
@@ -214,6 +221,28 @@ function PaintRowMenu({
                 <path d="M9 15h6" />
               </svg>
               Add to packet
+            </button>
+          ) : null}
+          {onAddToTransmittal ? (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={transmittalDisabled}
+              title={
+                transmittalDisabled
+                  ? "Add a color or product on this row first."
+                  : "Add this paint color to the current transmittal."
+              }
+              onClick={() => {
+                setOpen(false);
+                onAddToTransmittal();
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="M22 2L11 13" />
+                <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+              Add to Transmittal
             </button>
           ) : null}
           {onDuplicate ? (
@@ -344,6 +373,8 @@ export function PaintItemRow({
   onChange,
   onIncludeInPacket,
   inPacket = false,
+  onAddToTransmittal,
+  transmittalDisabled = false,
   onRemove,
   onDuplicate,
   onDragStart,
@@ -611,6 +642,8 @@ export function PaintItemRow({
               )
             }
             onIncludeInPacket={onIncludeInPacket}
+            onAddToTransmittal={onAddToTransmittal}
+            transmittalDisabled={transmittalDisabled}
             onDuplicate={onDuplicate}
             onRemove={onRemove}
           />

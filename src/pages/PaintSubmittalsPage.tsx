@@ -62,6 +62,13 @@ import { stampPaintPacketTracking } from "../lib/paintPacketTracking";
 import { trackingLink } from "../lib/trackingLink";
 import { recordPdfLogRow } from "../lib/submittalLogService";
 import { parseSpecSectionForLog } from "../lib/submittalLogHelpers";
+import {
+  addPaintItemToTransmittal,
+  addPaintSubmittalToTransmittal,
+  paintItemTransmittalDescription,
+} from "../lib/transmittalHelpers";
+import { loadTransmittalContentAutoOn } from "../lib/transmittalCategories";
+import type { SubmittalLogRow } from "../types/submittalLog";
 import { listOpenBrushoutPreps, loadPaintUserSettings } from "../lib/paintUserSettings";
 import { useProjectTradeData } from "../lib/useProjectTradeData";
 import { useTradeDraftDirty } from "../lib/useTradeDraftDirty";
@@ -73,6 +80,7 @@ import {
   leadSpecSection,
   normalizePaintSubmittal,
   normalizeSdsPacket,
+  normalizeTransmittal,
   paintDualSpecEnabled,
   paintItemSpecScope,
   paintSpecSectionShortLabel,
@@ -85,6 +93,7 @@ import {
   type SdsPacketData,
   type SubmittalHistoryEntry,
   type TradeSubmittalType,
+  type TransmittalData,
 } from "../types/tradeDocuments";
 
 type Ctx = { project: ProjectForm; projectId: string; setProject: (p: ProjectForm) => void };
@@ -121,11 +130,13 @@ export function PaintSubmittalsPage() {
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingDraft, setTrackingDraft] = useState("");
   const [itemsMenu, setItemsMenu] = useState<"add" | "more" | null>(null);
+  const [focusNewOnly, setFocusNewOnly] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const itemsActionsRef = useRef<HTMLDivElement>(null);
   const trackingSkipCommitRef = useRef(false);
   const [status, setStatus] = useState<string | null>(null);
   const [trackerBusy, setTrackerBusy] = useState(false);
+  const [transmittalBusy, setTransmittalBusy] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [dragOverScope, setDragOverScope] = useState<PaintItemSpecScope | null>(null);
@@ -138,7 +149,12 @@ export function PaintSubmittalsPage() {
   const { isDirty, syncBaseline, readBaseline } = useTradeDraftDirty(dirtyState, !loading);
 
   const persist = useCallback(
-    async (nextDraft: PaintSubmittalData, nextHistory = history, nextPacket?: SdsPacketData) => {
+    async (
+      nextDraft: PaintSubmittalData,
+      nextHistory = history,
+      nextPacket?: SdsPacketData,
+      nextTransmittal?: TransmittalData,
+    ) => {
       const previousItems = normalizePaintSubmittal(tradeData.paint_submittal).items;
       const snapshot = await paintVendorSnapshot(projectId);
       const paint_vendor = snapshot?.paint_vendor ?? nextDraft.paint_vendor;
@@ -148,6 +164,7 @@ export function PaintSubmittalsPage() {
         paint_submittal: { ...nextDraft, paint_vendor },
         paint_submittal_history: stampPaintPacketTracking(nextHistory, nextDraft),
         ...(nextPacket ? { sds_packet: nextPacket } : {}),
+        ...(nextTransmittal ? { transmittal: nextTransmittal } : {}),
       });
       if (ok) {
         const nextSubmittal = { ...nextDraft, paint_vendor };
@@ -347,6 +364,10 @@ export function PaintSubmittalsPage() {
   }, [draft.revision_number, draft.submittal_number, history]);
   const showRevisionChange =
     !showPreviousColor && previouslyOrderedItems.some((item) => item.color.trim() || item.label.trim());
+  const newItemCount = useMemo(() => {
+    if (!showRevisionChange) return 0;
+    return draft.items.filter((item) => paintRevisionChangeLabel(item, previouslyOrderedItems) === "NEW").length;
+  }, [draft.items, previouslyOrderedItems, showRevisionChange]);
   const autoLabel = draft.auto_label !== false;
   const secondaryOn = paintDualSpecEnabled(draft);
   const secondaryLabel = paintSpecSectionShortLabel(draft.spec_sections?.[1] ?? "");
@@ -396,16 +417,32 @@ export function PaintSubmittalsPage() {
     () =>
       draft.items
         .map((item, index) => ({ item, index }))
-        .filter(({ item }) => !secondaryOn || paintItemSpecScope(item) === "primary"),
-    [draft.items, secondaryOn],
+        .filter(({ item }) => !secondaryOn || paintItemSpecScope(item) === "primary")
+        .filter(
+          ({ item }) =>
+            !focusNewOnly ||
+            !showRevisionChange ||
+            paintRevisionChangeLabel(item, previouslyOrderedItems) === "NEW",
+        ),
+    [draft.items, secondaryOn, focusNewOnly, showRevisionChange, previouslyOrderedItems],
   );
   const secondaryIndexed = useMemo(
     () =>
       draft.items
         .map((item, index) => ({ item, index }))
-        .filter(({ item }) => paintItemSpecScope(item) === "secondary"),
-    [draft.items],
+        .filter(({ item }) => paintItemSpecScope(item) === "secondary")
+        .filter(
+          ({ item }) =>
+            !focusNewOnly ||
+            !showRevisionChange ||
+            paintRevisionChangeLabel(item, previouslyOrderedItems) === "NEW",
+        ),
+    [draft.items, focusNewOnly, showRevisionChange, previouslyOrderedItems],
   );
+
+  useEffect(() => {
+    if (!showRevisionChange) setFocusNewOnly(false);
+  }, [showRevisionChange]);
 
   function updateDraft(updater: (d: PaintSubmittalData) => PaintSubmittalData) {
     setDraft((current) => {
@@ -583,6 +620,12 @@ export function PaintSubmittalsPage() {
               (section) => section.product.trim().toLowerCase() === item.product.trim().toLowerCase(),
             )}
             onIncludeInPacket={() => void includeItemInPacket(index)}
+            transmittalDisabled={
+              transmittalBusy ||
+              saving ||
+              !(item.label.trim() || item.color.trim() || item.product.trim() || item.manufacturer.trim())
+            }
+            onAddToTransmittal={() => void addItemToTransmittal(index)}
             onDuplicate={() =>
               updateDraft((d) => {
                 const source = d.items[index];
@@ -674,6 +717,43 @@ export function PaintSubmittalsPage() {
       sections: sortSdsSectionsBySpec(merged.sections),
     });
     if (ok) setStatus(`${name}. ${paintPackageImportSummary(merged.added, merged.updated)}`);
+  }
+
+  async function addItemToTransmittal(index: number) {
+    const nextDraft = draftWithPendingTracking();
+    if (nextDraft !== draft) {
+      setDraft(nextDraft);
+      setTrackingOpen(false);
+    }
+    const item = nextDraft.items[index];
+    if (!item || !(item.label.trim() || item.color.trim() || item.product.trim() || item.manufacturer.trim())) {
+      setStatus("Add a color or product on this row first.");
+      return;
+    }
+    setTransmittalBusy(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const description = paintItemTransmittalDescription(item, nextDraft);
+      const autoOn = await loadTransmittalContentAutoOn(user?.id);
+      const { transmittal: nextTransmittal, added, already } = addPaintItemToTransmittal(
+        normalizeTransmittal(tradeData.transmittal),
+        description,
+        autoOn,
+      );
+      const ok = await persist(nextDraft, history, undefined, nextTransmittal);
+      if (!ok) return;
+      const name = item.label.trim() || item.color.trim() || item.product.trim();
+      setStatus(
+        already && !added
+          ? `${name} is already on the Transmittal.`
+          : `${name} added to Transmittal.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add this paint color to Transmittal.");
+    } finally {
+      setTransmittalBusy(false);
+    }
   }
 
   function patchItem(index: number, patch: Partial<PaintItem>) {
@@ -879,6 +959,58 @@ export function PaintSubmittalsPage() {
       setError(e instanceof Error ? e.message : "Could not add the special orders to Material Tracker.");
     } finally {
       setTrackerBusy(false);
+    }
+  }
+
+  async function onAddToTransmittal() {
+    const nextDraft = draftWithPendingTracking();
+    if (nextDraft !== draft) {
+      setDraft(nextDraft);
+      setTrackingOpen(false);
+    }
+    setTransmittalBusy(true);
+    setError(null);
+    setStatus(null);
+    try {
+      let logRow: SubmittalLogRow | null = null;
+      try {
+        const parsed = parseSpecSectionForLog(nextDraft.spec_section);
+        logRow = await recordPdfLogRow(projectId, {
+          submittal_type: nextDraft.package_type,
+          scope: "Paint",
+          spec: parsed.spec || "099000",
+          section: parsed.section || nextDraft.spec_section,
+          notes: `Paint submittal #${nextDraft.submittal_number}`,
+          trade_submittal_number: String(nextDraft.submittal_number),
+          revision_number: nextDraft.revision_number,
+          status: "Ready",
+        });
+      } catch {
+        logRow = null;
+      }
+      const autoOn = await loadTransmittalContentAutoOn(user?.id);
+      const { transmittal: nextTransmittal, added, already } = addPaintSubmittalToTransmittal(
+        normalizeTransmittal(tradeData.transmittal),
+        {
+          submittal_number: nextDraft.submittal_number,
+          package_type: nextDraft.package_type,
+          spec_section: nextDraft.spec_section,
+        },
+        logRow,
+        autoOn,
+      );
+      const ok = await persist(nextDraft, history, undefined, nextTransmittal);
+      if (!ok) return;
+      const num = String(nextDraft.submittal_number).padStart(3, "0");
+      setStatus(
+        already && !added
+          ? `Paint submittal #${num} is already on the Transmittal.`
+          : `Paint submittal #${num} added to Transmittal.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add this paint submittal to Transmittal.");
+    } finally {
+      setTransmittalBusy(false);
     }
   }
 
@@ -1312,6 +1444,17 @@ export function PaintSubmittalsPage() {
               </svg>
               Auto-label
             </button>
+            {showRevisionChange ? (
+              <button
+                type="button"
+                className={`paint-toggle-btn${focusNewOnly ? " is-on" : ""}`}
+                aria-pressed={focusNewOnly}
+                title={focusNewOnly ? "Show every paint row" : "Show only colors marked NEW on this revision"}
+                onClick={() => setFocusNewOnly((on) => !on)}
+              >
+                New{newItemCount ? ` ${newItemCount}` : ""}
+              </button>
+            ) : null}
             <span className="paint-items-actions-rule" aria-hidden />
             <button
               type="button"
@@ -1415,6 +1558,21 @@ export function PaintSubmittalsPage() {
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={transmittalBusy || saving}
+                    onClick={() => {
+                      setItemsMenu(null);
+                      void onAddToTransmittal();
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                      <path d="M22 2L11 13" />
+                      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+                    </svg>
+                    {transmittalBusy ? "Adding…" : "Add to Transmittal"}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     className="paint-items-menu-danger"
                     disabled={!dropPaintPlaceholders(draft.items).length}
                     onClick={() => {
@@ -1478,7 +1636,7 @@ export function PaintSubmittalsPage() {
                 showFloor: draft.show_floor === true,
                 ariaLabel: "Primary paint items",
                 scope: "primary",
-                emptyHint: "Drop rows here for the primary spec",
+                emptyHint: focusNewOnly ? "No NEW colors in the primary spec." : "Drop rows here for the primary spec",
               })}
             </div>
 
@@ -1504,7 +1662,9 @@ export function PaintSubmittalsPage() {
                 showFloor: false,
                 ariaLabel: `${secondaryLabel} paint items`,
                 scope: "secondary",
-                emptyHint: `Drag ⠿ rows here from primary for ${secondaryLabel}`,
+                emptyHint: focusNewOnly
+                  ? `No NEW colors in ${secondaryLabel}.`
+                  : `Drag ⠿ rows here from primary for ${secondaryLabel}`,
               })}
             </div>
           </>
@@ -1513,6 +1673,7 @@ export function PaintSubmittalsPage() {
             showFloor: draft.show_floor === true,
             ariaLabel: "Paint items",
             scope: "primary",
+            emptyHint: focusNewOnly ? "No NEW colors on this revision." : undefined,
           })
         )}
 

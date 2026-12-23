@@ -19,6 +19,11 @@ export const submittalPaint = {
           text: "For new colors. Do not import the whole schedule again, or labels will duplicate.",
         },
         {
+          id: "new-filter",
+          term: "New",
+          text: "Shows on a revision. Turns on to list only the colors marked NEW, so you can work those rows without the rest of the schedule.",
+        },
+        {
           id: "download-pdf",
           term: "Download PDF",
           text: "On the revision this is a new file for the GC: the full updated list, Revision number, and your revision note.",
@@ -52,6 +57,16 @@ export const submittalPaint = {
           id: "issue-submittal",
           term: "Issue submittal",
           text: "Shows while this one is still a draft. Issuing locks it.",
+        },
+      ],
+    },
+    {
+      heading: "Transmittal",
+      items: [
+        {
+          id: "add-to-transmittal",
+          term: "Add to Transmittal",
+          text: "On a paint row more menu. Saves this package and adds that color as its own line on the current transmittal. The items more menu can still add the whole paint package.",
         },
       ],
     },

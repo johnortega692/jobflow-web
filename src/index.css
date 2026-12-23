@@ -11472,7 +11472,7 @@ tr.budget-hours-pdf-hidden td {
 .paint-row-menu-pop {
   position: fixed;
   z-index: 80;
-  width: 12.25rem;
+  width: 13.75rem;
   padding: 0.3rem;
   display: flex;
   flex-direction: column;
