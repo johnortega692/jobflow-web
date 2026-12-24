@@ -21,7 +21,7 @@ export function buildTailgateEmailHtml(input: {
   notes: string;
 }): string {
   const logo = input.branding.logoUrl && /^https?:\/\//i.test(input.branding.logoUrl)
-    ? `<img src="${escapeHtml(input.branding.logoUrl)}" alt="${escapeHtml(input.branding.companyName)}" style="max-height:52px;max-width:200px;display:block;" />`
+    ? `<img src="${escapeHtml(input.branding.logoUrl)}" alt="${escapeHtml(input.branding.companyName)}" height="52" style="height:52px;width:auto;max-height:52px;max-width:200px;display:block;border:0;" />`
     : `<div style="font-size:18px;font-weight:700;color:${NAVY};">${escapeHtml(input.branding.companyName)}</div>`;
 
   const names = input.names.map((n) => `<li>${escapeHtml(n)}</li>`).join("");

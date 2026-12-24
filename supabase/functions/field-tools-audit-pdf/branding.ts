@@ -9,6 +9,14 @@ export type OrderBranding = {
   logoUrl: string;
 };
 
+function orderLogoUrl(url: string): string {
+  const marker = "/storage/v1/object/public/";
+  const at = url.indexOf(marker);
+  if (at < 0) return url;
+  const rendered = `${url.slice(0, at)}/storage/v1/render/image/public/${url.slice(at + marker.length)}`;
+  return `${rendered}${rendered.includes("?") ? "&" : "?"}width=400`;
+}
+
 export async function loadOrderBranding(
   supabase: SupabaseClient,
   fallbackCompanyName: string,
@@ -23,7 +31,9 @@ export async function loadOrderBranding(
     companyName: resolveDisplayCompanyName(rawName),
     companyAddress: String(settings.company_address ?? "").trim(),
     companyPhone: String(settings.company_phone ?? "").trim(),
-    logoUrl: String(settings.logo_url ?? envLogo).trim(),
+    logoUrl: orderLogoUrl(
+      String(settings.field_tools_logo_url ?? "").trim() || String(settings.logo_url ?? envLogo).trim(),
+    ),
   };
 }
 

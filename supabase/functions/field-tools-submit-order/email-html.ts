@@ -36,7 +36,7 @@ const RED = "#D2232A";
 export function buildOrderEmailHtml(input: EmailHtmlInput): string {
   const jobLabel = formatJobProjectLabel(input.jobCode, input.jobName);
   const logoBlock = input.branding.logoUrl && /^https?:\/\//i.test(input.branding.logoUrl)
-    ? `<img src="${escapeAttr(input.branding.logoUrl)}" alt="${escapeAttr(input.branding.companyName)}" style="max-height:52px;max-width:200px;display:block;" />`
+    ? `<img src="${escapeAttr(input.branding.logoUrl)}" alt="${escapeAttr(input.branding.companyName)}" height="52" style="height:52px;width:auto;max-height:52px;max-width:200px;display:block;border:0;" />`
     : `<div style="font-size:18px;font-weight:700;color:${NAVY};">${escapeHtml(input.branding.companyName)}</div>`;
 
   const metaRows = [

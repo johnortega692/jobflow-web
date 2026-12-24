@@ -6,6 +6,7 @@ export const ORG_SETTINGS_KEYS = [
   "company_license",
   "logo_url",
   "label_logo_url",
+  "field_tools_logo_url",
   "pdf_show",
   "material_vendors",
   "architects",

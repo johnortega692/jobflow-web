@@ -1119,6 +1119,7 @@ Deno.serve(async (req) => {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Submit failed";
+    console.error("field-tools-submit-order failed", msg);
     return jsonResponse({ ok: false, error: msg }, 500);
   }
 });

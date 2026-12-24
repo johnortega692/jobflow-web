@@ -71,8 +71,10 @@ export function SettingsPage() {
     useLetterhead();
   const fileRef = useRef<HTMLInputElement>(null);
   const labelFileRef = useRef<HTMLInputElement>(null);
+  const fieldToolsFileRef = useRef<HTMLInputElement>(null);
   const logoUrlRef = useRef<HTMLInputElement>(null);
   const labelLogoUrlRef = useRef<HTMLInputElement>(null);
+  const fieldToolsLogoUrlRef = useRef<HTMLInputElement>(null);
   const sectionActionsRef = useRef<Partial<Record<SettingsTabId, SettingsSectionActions>>>({});
   const [activeTab, setActiveTab] = useState<SettingsTabId>("profile");
   const [profilePane, setProfilePane] = useState<ProfilePane>("details");
@@ -85,7 +87,9 @@ export function SettingsPage() {
   const [uploading, setUploading] = useState(false);
   const [logoUrlOpen, setLogoUrlOpen] = useState(false);
   const [labelLogoUrlOpen, setLabelLogoUrlOpen] = useState(false);
+  const [fieldToolsLogoUrlOpen, setFieldToolsLogoUrlOpen] = useState(false);
   const [labelUploading, setLabelUploading] = useState(false);
+  const [fieldToolsUploading, setFieldToolsUploading] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
   const setTabDirty = useCallback((tab: SettingsTabId, dirty: boolean) => {
@@ -166,6 +170,11 @@ export function SettingsPage() {
     if (!labelLogoUrlOpen) return;
     labelLogoUrlRef.current?.focus();
   }, [labelLogoUrlOpen]);
+
+  useEffect(() => {
+    if (!fieldToolsLogoUrlOpen) return;
+    fieldToolsLogoUrlRef.current?.focus();
+  }, [fieldToolsLogoUrlOpen]);
 
   useEffect(() => {
     if (!profileReady) return;
@@ -330,6 +339,22 @@ export function SettingsPage() {
     } finally {
       setLabelUploading(false);
       if (labelFileRef.current) labelFileRef.current.value = "";
+    }
+  }
+
+  async function onFieldToolsLogoFile(file: File | null) {
+    if (!file || !user) return;
+    setFieldToolsUploading(true);
+    setMessage(null);
+    try {
+      const url = await uploadLetterheadLogo(user.id, file, { orgShared: isAdmin, kind: "field" });
+      setSettings({ field_tools_logo_url: url });
+      setMessage("Field Tools logo uploaded. Save to keep it.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Field Tools logo upload failed");
+    } finally {
+      setFieldToolsUploading(false);
+      if (fieldToolsFileRef.current) fieldToolsFileRef.current.value = "";
     }
   }
 
@@ -772,6 +797,84 @@ export function SettingsPage() {
                       )
                     ) : null}
                     <p className="plh-hint">Used on thermal sample labels. Pure black on white prints best.</p>
+                  </div>
+                </div>
+              </div>
+              <div className="plh-logo-slot">
+                <p className="plh-logo-slot-label">Field Tools logo</p>
+                <div className="plh-logo-row">
+                  <div className="plh-logo-preview">
+                    {settings.field_tools_logo_url ? (
+                      <img src={settings.field_tools_logo_url} alt="Field Tools logo preview" />
+                    ) : (
+                      <span className="plh-logo-placeholder">[Field Tools logo]</span>
+                    )}
+                  </div>
+                  <div className="plh-logo-meta">
+                    <p className="plh-logo-file">
+                      {settings.field_tools_logo_url ? (
+                        <>
+                          {logoFileLabel(settings.field_tools_logo_url)}
+                          <span> · uploaded</span>
+                        </>
+                      ) : (
+                        "No Field Tools logo yet"
+                      )}
+                    </p>
+                    {isAdmin ? (
+                      <div className="plh-logo-actions">
+                        <input
+                          ref={fieldToolsFileRef}
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => void onFieldToolsLogoFile(e.target.files?.[0] ?? null)}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-accent btn-small"
+                          disabled={fieldToolsUploading}
+                          onClick={() => fieldToolsFileRef.current?.click()}
+                        >
+                          {fieldToolsUploading
+                            ? "Uploading…"
+                            : settings.field_tools_logo_url
+                              ? "Replace logo"
+                              : "Upload logo"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-small plh-btn-remove"
+                          disabled={!settings.field_tools_logo_url}
+                          onClick={() => setSettings({ field_tools_logo_url: "" })}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ) : null}
+                    {isAdmin ? (
+                      fieldToolsLogoUrlOpen ? (
+                        <input
+                          ref={fieldToolsLogoUrlRef}
+                          value={settings.field_tools_logo_url}
+                          onChange={(e) => setSettings({ field_tools_logo_url: e.target.value })}
+                          placeholder="https://… or /field-tools-logo.png"
+                          aria-label="Field Tools logo image URL"
+                          className="plh-logo-url"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="plh-url-link"
+                          onClick={() => setFieldToolsLogoUrlOpen(true)}
+                        >
+                          Use an image URL instead
+                        </button>
+                      )
+                    ) : null}
+                    <p className="plh-hint">
+                      Used on Field Tools orders and extra-work PDFs. Leave this empty to use the company logo.
+                    </p>
                   </div>
                 </div>
               </div>

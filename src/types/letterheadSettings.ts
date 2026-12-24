@@ -21,6 +21,8 @@ export type LetterheadSettings = {
   logo_url: string;
   /** Optional pure black-and-white mark for thermal sample labels. Empty falls back to the main logo converted to black and white. */
   label_logo_url: string;
+  /** Logo for Field Tools orders and extra-work PDFs. Empty uses the company logo. */
+  field_tools_logo_url: string;
   signer_name: string;
   signer_title: string;
   signer_phone: string;
@@ -47,6 +49,7 @@ export const emptyLetterheadSettings = (): LetterheadSettings => ({
   company_license: "",
     logo_url: "",
     label_logo_url: "",
+    field_tools_logo_url: "",
     signer_name: "",
   signer_title: "",
   signer_phone: "",
@@ -83,6 +86,7 @@ export function coerceLetterheadSettings(raw: unknown): LetterheadSettings {
     company_license: String(o.company_license ?? ""),
     logo_url: String(o.logo_url ?? ""),
     label_logo_url: String(o.label_logo_url ?? ""),
+    field_tools_logo_url: String(o.field_tools_logo_url ?? ""),
     signer_name: String(o.signer_name ?? ""),
     signer_title: String(o.signer_title ?? ""),
     signer_phone: String(o.signer_phone ?? ""),
@@ -101,6 +105,7 @@ export function normalizeLetterheadSettings(raw: unknown): LetterheadSettings {
     company_license: s.company_license.trim(),
     logo_url: s.logo_url.trim(),
     label_logo_url: s.label_logo_url.trim(),
+    field_tools_logo_url: s.field_tools_logo_url.trim(),
     signer_name: s.signer_name.trim(),
     signer_title: s.signer_title.trim(),
     signer_phone: s.signer_phone.trim(),
