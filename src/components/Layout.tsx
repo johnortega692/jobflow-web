@@ -4,6 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLetterhead } from "../contexts/LetterheadContext";
 import { countOpenOverdueNotes, listAllProjectNotes, subscribeProjectNotesChanged } from "../lib/projectNotes";
 import { ProjectsNavMenu } from "./ProjectsNavMenu";
+import { ToolsNavMenu } from "./ToolsNavMenu";
 import { UserAccountMenu } from "./UserAccountMenu";
 
 function useOverdueNoteCount(): number {
@@ -49,9 +50,6 @@ export function Layout() {
         <nav className="topnav">
           <ProjectsNavMenu />
           <Link to="/workload">Workload</Link>
-          <NavLink to="/meetings">Meeting</NavLink>
-          <NavLink to="/read-invoice">Invoice Check</NavLink>
-          <NavLink to="/images-to-pdf">Image PDF</NavLink>
           <NavLink to="/notes" end>
             Notes
             {overdueNotes > 0 ? (
@@ -61,6 +59,7 @@ export function Layout() {
               </span>
             ) : null}
           </NavLink>
+          <ToolsNavMenu />
         </nav>
         <div className="topbar-right">
           <UserAccountMenu profile={profile} email={user?.email} onSignOut={() => signOut()} />

@@ -234,7 +234,8 @@ label {
   align-items: center;
 }
 
-.topnav .projects-nav-menu > a {
+.topnav .projects-nav-menu > a,
+.topnav .tools-nav-label {
   padding-right: 0.3rem;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
@@ -261,6 +262,39 @@ label {
 .projects-nav-caret:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.tools-nav-label {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.35rem 0.3rem 0.35rem 0.65rem;
+  border: none;
+  border-radius: 8px 0 0 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tools-nav-label:hover,
+.tools-nav-label.active,
+.tools-nav-menu:has(.projects-nav-caret[aria-expanded="true"]) .tools-nav-label {
+  background: var(--surface);
+}
+
+.tools-nav-label.active {
+  background: var(--surface2);
+}
+
+.tools-nav-label:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topnav .projects-nav-dropdown a.user-account-menu-item.active {
+  background: var(--surface2);
 }
 
 .projects-nav-dropdown {
@@ -329,7 +363,7 @@ label {
 
 .user-account-menu-trigger {
   display: inline-flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.35rem;
   padding: 0.2rem 0.35rem;
   margin: -0.2rem -0.35rem;
@@ -348,9 +382,9 @@ label {
 .user-account-menu-chevron {
   display: inline-flex;
   align-items: center;
+  align-self: center;
   color: var(--muted);
   flex-shrink: 0;
-  height: 1.05rem;
 }
 
 .user-account-menu-dropdown {
@@ -1053,6 +1087,35 @@ label {
   max-width: 18rem;
 }
 
+.projects-table-submittal {
+  min-width: 8.75rem;
+  white-space: nowrap;
+}
+
+.projects-table-brushouts {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-top: 0.12rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.projects-table-brushouts svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.projects-table-brushouts--added {
+  color: var(--ok);
+}
+
+.projects-table-brushouts--none {
+  color: var(--muted);
+}
+
 .projects-table-job-name {
   font-weight: 600;
   color: var(--text);
@@ -1707,22 +1770,16 @@ label {
 }
 
 .projects-filters-trigger {
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
-.projects-filters-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.15rem;
-  height: 1.15rem;
-  padding: 0 0.3rem;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 0.68rem;
-  font-weight: 700;
-  line-height: 1;
+.projects-view-icon {
+  flex: 0 0 auto;
+}
+
+.projects-view-count {
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .projects-filters-panel {
@@ -1730,15 +1787,66 @@ label {
   top: calc(100% + 0.35rem);
   right: 0;
   z-index: 30;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   width: 340px;
   max-width: calc(100vw - 32px);
-  max-height: min(70vh, 34rem);
-  overflow: auto;
+  max-height: min(70vh, calc(100vh - 5.5rem));
+  overflow: hidden;
   padding: 0.75rem 0.85rem 0.55rem;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-elevated);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+.projects-view-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  scrollbar-color: color-mix(in srgb, var(--text) 35%, transparent) transparent;
+}
+
+.projects-view-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.15rem;
+  margin: 0 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.projects-view-tab {
+  margin: 0 0 -1px;
+  padding: 0.35rem 0.55rem 0.45rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.projects-view-tab:hover {
+  color: var(--text);
+}
+
+.projects-view-tab:focus {
+  outline: none;
+}
+
+.projects-view-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.projects-view-tab--active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 
 .projects-filters-section + .projects-filters-section {
@@ -1758,8 +1866,32 @@ label {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  max-height: 9.5rem;
-  overflow: auto;
+}
+
+.projects-filters-more {
+  align-self: flex-start;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.projects-filters-more:hover {
+  text-decoration: underline;
+}
+
+.projects-filters-more:focus {
+  outline: none;
+}
+
+.projects-filters-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .projects-filter-check {
@@ -1832,6 +1964,7 @@ label {
 
 .projects-filters-footer {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   margin-top: 0.85rem;
@@ -1936,12 +2069,16 @@ label {
   gap: 1rem;
 }
 
-.projects-by-gc-page h1 {
-  margin-bottom: 0.2rem;
+.projects-by-gc-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
 }
 
-.projects-by-gc-page .breadcrumb {
-  margin-bottom: 0;
+.projects-by-gc-page h1 {
+  margin: 0;
 }
 
 .projects-by-gc-toolbar {
@@ -2208,6 +2345,7 @@ label {
 .projects-by-gc-legend {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.85rem 1.1rem;
   color: var(--muted);
   font-size: 0.78rem;

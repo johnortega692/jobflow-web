@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { exportGcYearExcel, exportGcYearPdf } from "../lib/gcYearExport";
 import {
   buildGcYearSummary,
   currentCalendarYear,
@@ -105,6 +106,7 @@ export function ProjectsByGcPage() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showAllJobs, setShowAllJobs] = useState<Set<string>>(new Set());
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -154,6 +156,31 @@ export function ProjectsByGcPage() {
     setExpanded(new Set());
   }, [year, statusFilter, gcQuery]);
 
+  const exportView = {
+    year,
+    statusFilter,
+    gcQuery,
+    summary,
+    groups,
+  };
+  const exportDisabled = loading || groups.length === 0;
+
+  function onExportExcel() {
+    exportGcYearExcel(exportView);
+  }
+
+  async function onExportPdf() {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await exportGcYearPdf(exportView);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not export the PDF.");
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   function toggleGc(key: string) {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -165,18 +192,16 @@ export function ProjectsByGcPage() {
 
   return (
     <div className="page projects-by-gc-page">
-      <p className="breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span className="muted"> / </span>
-        <span>Projects by GC</span>
-      </p>
-
-      <div>
+      <div className="projects-by-gc-header">
         <h1>Projects by GC</h1>
-        <p className="muted">
-          Backlog and delivered work by general contractor. Expand a GC to see its jobs; open dollars
-          are work still in play.
-        </p>
+        <div className="page-header-actions">
+          <button type="button" className="btn btn-secondary btn-sm" disabled={exportDisabled} onClick={onExportExcel}>
+            Export Excel
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={exportDisabled || exportingPdf} onClick={() => void onExportPdf()}>
+            {exportingPdf ? "Exporting PDF…" : "Export PDF"}
+          </button>
+        </div>
       </div>
 
       <div className="projects-by-gc-toolbar">
@@ -210,6 +235,20 @@ export function ProjectsByGcPage() {
           placeholder="Filter GC…"
           aria-label="Filter general contractors"
         />
+        <div className="projects-by-gc-legend">
+          <span>
+            <i className="projects-by-gc-legend-dot projects-by-gc-mix-seg--not_started" />
+            Not started
+          </span>
+          <span>
+            <i className="projects-by-gc-legend-dot projects-by-gc-mix-seg--in_progress" />
+            In progress
+          </span>
+          <span>
+            <i className="projects-by-gc-legend-dot projects-by-gc-mix-seg--complete" />
+            Complete
+          </span>
+        </div>
       </div>
 
       {error && <div className="banner banner-error">{error}</div>}
@@ -330,21 +369,6 @@ export function ProjectsByGcPage() {
               </table>
             </div>
           )}
-
-          <div className="projects-by-gc-legend" aria-hidden="true">
-            <span>
-              <i className="projects-by-gc-legend-dot projects-by-gc-mix-seg--not_started" />
-              Not started
-            </span>
-            <span>
-              <i className="projects-by-gc-legend-dot projects-by-gc-mix-seg--in_progress" />
-              In progress
-            </span>
-            <span>
-              <i className="projects-by-gc-legend-dot projects-by-gc-mix-seg--complete" />
-              Complete
-            </span>
-          </div>
 
           {summary.duplicateWarnings.map((names) => (
             <div key={names.join("|")} className="banner banner-warn">

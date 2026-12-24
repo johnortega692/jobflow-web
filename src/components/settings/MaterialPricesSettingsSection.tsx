@@ -19,6 +19,7 @@ import {
   type MaterialPriceSection,
   type SundryLibraryPhoto,
 } from "../../lib/materialPrices";
+import { useAuth } from "../../contexts/AuthContext";
 import { fileToCatalogImage } from "../../lib/catalogImage";
 import { InvoiceDriveQueue } from "./InvoiceDriveQueue";
 import { InvoiceJobPos } from "./InvoiceJobPos";
@@ -287,6 +288,8 @@ export function MaterialPricesSettingsSection({
   invoiceOnly = false,
   projectId,
 }: SettingsSectionBindings & { invoiceOnly?: boolean; projectId?: string }) {
+  const { isAdmin } = useAuth();
+  const catalogLocked = readOnly || !isAdmin;
   const [items, setItems] = useState<MaterialPriceItem[]>([]);
   const [drafts, setDrafts] = useState<Record<string, MaterialPriceDraft>>({});
   const [section, setSection] = useState<MaterialPriceSection>("sundry");
@@ -812,7 +815,7 @@ export function MaterialPricesSettingsSection({
   }
 
   function openInvoiceAdd(row: InvoiceCompareRow, key: string, byGallon: boolean) {
-    if (!invoice) return;
+    if (!invoice || catalogLocked) return;
     refreshSundryCategories();
     setAddInvoiceKey(key);
     setLinkQuery(null);
@@ -869,7 +872,7 @@ export function MaterialPricesSettingsSection({
 
   async function submitAdd(event: FormEvent) {
     event.preventDefault();
-    if (readOnly || adding || !addName.trim()) return;
+    if (catalogLocked || adding || !addName.trim()) return;
     if (addSection === "sundry" && !addCategory.trim()) {
       showToast("Choose a category so this sundry shows up in Field Tools ordering.");
       return;
@@ -950,7 +953,7 @@ export function MaterialPricesSettingsSection({
 
   async function saveAkaEditor(event: FormEvent) {
     event.preventDefault();
-    if (readOnly || akaSaving || !akaItem) return;
+    if (catalogLocked || akaSaving || !akaItem) return;
     setAkaSaving(true);
     setError(null);
     try {
@@ -1204,6 +1207,7 @@ export function MaterialPricesSettingsSection({
   function linkFoundItem(row: InvoiceCompareRow, choice: MaterialPriceItem, key: string, byGallon: boolean) {
     if (readOnly || linkedSaving) return;
     setForcedMatch((current) => ({ ...current, [key]: choice.id }));
+    if (catalogLocked) return;
     const price = invoiceComparePrice(row.line, byGallon).toFixed(2);
     const paint = choice.section === "paint_product" ? invoicePaintTarget(choice, drafts[choice.id], sheenChoice[key] ?? null) : null;
     revealItem(choice);
@@ -1211,7 +1215,7 @@ export function MaterialPricesSettingsSection({
   }
 
   function editLinkedRow(row: InvoiceCompareRow, byGallon: boolean) {
-    if (!row.item || readOnly || linkedSaving) return;
+    if (!row.item || catalogLocked || linkedSaving) return;
     const price = invoiceComparePrice(row.line, byGallon).toFixed(2);
     openLinkedEditor(
       { ...row.item, nickname: row.item.nickname ?? "" },
@@ -1223,7 +1227,7 @@ export function MaterialPricesSettingsSection({
 
   async function saveLinkedEdit(event: FormEvent) {
     event.preventDefault();
-    if (!linkedEdit || linkedSaving || readOnly) return;
+    if (!linkedEdit || linkedSaving || catalogLocked) return;
     const item = items.find((entry) => entry.id === linkedEdit.id);
     if (!item) return;
     const name = linkedEdit.name.trim();
@@ -1323,7 +1327,7 @@ export function MaterialPricesSettingsSection({
 
   async function saveInvoicePrice(row: InvoiceCompareRow, key: string, byGallon: boolean) {
     const item = row.item;
-    if (!item || readOnly || priceSavingKey) return;
+    if (!item || catalogLocked || priceSavingKey) return;
     if (row.sheenOptions && !row.sheenKey) return;
     const price = parsePriceInput(invoiceComparePrice(row.line, byGallon).toFixed(2));
     if (price == null) return;
@@ -1812,7 +1816,7 @@ export function MaterialPricesSettingsSection({
                       <td className="material-prices-invoice-action">
                         {role === "fee" ? <div className="material-prices-invoice-action-slot" /> : null}
                         {role === "new" ? (
-                          <button type="button" className="btn btn-primary" disabled={readOnly || addOpen} onClick={() => openInvoiceAdd(row, key, perGallon)}>Add</button>
+                          <button type="button" className="btn btn-primary" disabled={catalogLocked || addOpen} onClick={() => openInvoiceAdd(row, key, perGallon)}>Add</button>
                         ) : null}
                         {role === "fee" ? null : (
                           <button
@@ -1848,7 +1852,7 @@ export function MaterialPricesSettingsSection({
                           >
                             <div className="material-prices-menu-label">Catalog</div>
                             {row.item ? (
-                              <button type="button" role="menuitem" className="material-prices-menu-row" disabled={readOnly || linkedSaving} onClick={() => editLinkedRow(row, perGallon)}>
+                              <button type="button" role="menuitem" className="material-prices-menu-row" disabled={catalogLocked || linkedSaving} onClick={() => editLinkedRow(row, perGallon)}>
                                 <span>Edit item</span>
                                 <span className="material-prices-menu-hint">opens panel</span>
                               </button>
@@ -1857,7 +1861,7 @@ export function MaterialPricesSettingsSection({
                               type="button"
                               role="menuitem"
                               className="material-prices-menu-row"
-                              disabled={readOnly || !row.item || (row.sheenOptions != null && !row.sheenKey) || priceSavingKey === key}
+                              disabled={catalogLocked || !row.item || (row.sheenOptions != null && !row.sheenKey) || priceSavingKey === key}
                               title={row.item ? "Write this invoice price to the catalog." : "Link this line to a catalog item first."}
                               onClick={() => void saveInvoicePrice(row, key, perGallon)}
                             >
@@ -1866,7 +1870,7 @@ export function MaterialPricesSettingsSection({
                             </button>
                             {role === "differs" || role === "sheen" ? (
                               <>
-                                <button type="button" role="menuitem" className="material-prices-menu-row" disabled={readOnly || addOpen} onClick={() => { setActionMenu(null); openInvoiceAdd(row, key, perGallon); }}>
+                                <button type="button" role="menuitem" className="material-prices-menu-row" disabled={catalogLocked || addOpen} onClick={() => { setActionMenu(null); openInvoiceAdd(row, key, perGallon); }}>
                                   <span>Add</span>
                                 </button>
                                 <button type="button" role="menuitem" className="material-prices-menu-row" onClick={() => openInvoiceFind(key)}>

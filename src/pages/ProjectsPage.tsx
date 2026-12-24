@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { ProjectsRouteState } from "../components/ProjectsNavMenu";
-import { BrushoutsAddedPill } from "../components/projects/BrushoutsAddedPill";
 import { ProjectsActiveFilters } from "../components/projects/ProjectsActiveFilters";
 import { ProjectsFiltersMenu } from "../components/projects/ProjectsFiltersMenu";
 import { ProjectsListSortControl } from "../components/projects/ProjectsListSortControl";
@@ -45,6 +44,11 @@ import {
   toggleStatusFilter,
   type ProjectsListFilters,
 } from "../lib/projectListFilters";
+import {
+  loadProjectsListColumnVisibility,
+  saveProjectsListColumnVisibility,
+  type ProjectsListColumnVisibility,
+} from "../lib/projectListColumns";
 import {
   findStaffContact,
   jobInfoPatchFromStaffSelection,
@@ -151,6 +155,9 @@ export function ProjectsPage() {
     loadProjectsListSortState(),
   );
   const [listFilters, setListFilters] = useState<ProjectsListFilters>(() => loadProjectsListFilters());
+  const [columnVisibility, setColumnVisibility] = useState<ProjectsListColumnVisibility>(() =>
+    loadProjectsListColumnVisibility(),
+  );
   const [weatherByProject, setWeatherByProject] = useState<Map<string, ProjectWeatherRow>>(new Map());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
@@ -307,6 +314,18 @@ export function ProjectsPage() {
     setListFilters(next);
     saveProjectsListFilters(next);
   }
+
+  function applyColumnVisibility(next: ProjectsListColumnVisibility) {
+    setColumnVisibility(next);
+    saveProjectsListColumnVisibility(next);
+  }
+
+  const visibleColumnCount =
+    3 +
+    Number(columnVisibility.cor) +
+    Number(columnVisibility.attention) +
+    Number(columnVisibility.followups) +
+    Number(columnVisibility.start);
 
   async function loadProjects() {
     setLoading(true);
@@ -677,7 +696,9 @@ export function ProjectsPage() {
             <ProjectsFiltersMenu
               filters={listFilters}
               gcOptions={gcOptions}
-              onChange={applyListFilters}
+              onFiltersChange={applyListFilters}
+              columnVisibility={columnVisibility}
+              onColumnsChange={applyColumnVisibility}
             />
           </div>
 
@@ -741,18 +762,27 @@ export function ProjectsPage() {
                             ["job", "Job #"],
                             ["name", "Name"],
                             ["submittal", "Submittal"],
-                            ["brushouts", "Brush-outs"],
                             ["cor", "COR"],
                             ["attention", "Attention"],
                             ["followups", "Follow-ups"],
                             ["start", "Job start"],
                           ] as const
                         ).flatMap(([column, label]) => {
+                          if (
+                            (column === "cor" ||
+                              column === "attention" ||
+                              column === "followups" ||
+                              column === "start") &&
+                            !columnVisibility[column]
+                          ) {
+                            return [];
+                          }
                           const active = projectsListColumnForSort(listSortState.sort) === column;
                           const arrowDir = active ? listSortState.dir : defaultSortDir(column);
                           const header = (
                             <th
                               key={column}
+                              className={column === "submittal" ? "projects-table-submittal" : undefined}
                               aria-sort={active ? (listSortState.dir === "asc" ? "ascending" : "descending") : "none"}
                             >
                               <button
@@ -774,7 +804,7 @@ export function ProjectsPage() {
                     <tbody>
                       {filteredProjects.length === 0 ? (
                         <tr>
-                          <td className="projects-table-empty" colSpan={8}>
+                          <td className="projects-table-empty" colSpan={visibleColumnCount}>
                             No jobs match these filters.{" "}
                             <button
                               type="button"
@@ -819,47 +849,67 @@ export function ProjectsPage() {
                                 </div>
                               ) : null}
                             </td>
-                            <td>
+                            <td className="projects-table-submittal">
                               <SubmittalStagePill stage={summary.submittalStage} />
+                              {approvedBrushoutIds.has(p.id) ? (
+                                <div className="projects-table-brushouts projects-table-brushouts--added">
+                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M20 6 9 17l-5-5" />
+                                  </svg>
+                                  Brush-outs added
+                                </div>
+                              ) : (
+                                <div className="projects-table-brushouts projects-table-brushouts--none">
+                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                                    <path d="M5 12h14" />
+                                  </svg>
+                                  No brush-outs
+                                </div>
+                              )}
                             </td>
-                            <td>
-                              <BrushoutsAddedPill added={approvedBrushoutIds.has(p.id)} />
-                            </td>
-                            <td>
-                              <PendingCorPill
-                                count={pendingCorCounts.get(p.id) ?? 0}
-                                onOpen={() => navigate(`/projects/${p.id}/cor-log`)}
-                              />
-                            </td>
-                            <td>
-                              <div className="projects-table-attention">
-                                {weatherInAttention ? (
-                                  <ProjectWeatherChip
-                                    chip={{ ...weatherChip, label: projectListWeatherLabel(weatherChip) }}
-                                    onOpen={() => navigate(`/projects/${p.id}`)}
-                                  />
-                                ) : null}
-                                <ProjectStatusBadge
-                                  summary={summary}
-                                  tableMode
-                                  suppressClear={weatherInAttention}
+                            {columnVisibility.cor ? (
+                              <td>
+                                <PendingCorPill
+                                  count={pendingCorCounts.get(p.id) ?? 0}
+                                  onOpen={() => navigate(`/projects/${p.id}/cor-log`)}
                                 />
-                              </div>
-                            </td>
-                            <td>
-                              <FollowUpsColumnPill rows={followUpsByProject.get(p.id)} />
-                            </td>
-                            <td>
-                              <div className="projects-start-cell" title={jobStart.title || undefined}>
-                                <span className="projects-start-date">{jobStart.dateLabel}</span>
-                                {jobStart.marker?.kind === "day" ? (
-                                  <span className="projects-start-day">{jobStart.marker.text}</span>
-                                ) : null}
-                                {jobStart.marker?.kind === "soon" ? (
-                                  <span className="projects-start-soon">{jobStart.marker.text}</span>
-                                ) : null}
-                              </div>
-                            </td>
+                              </td>
+                            ) : null}
+                            {columnVisibility.attention ? (
+                              <td>
+                                <div className="projects-table-attention">
+                                  {weatherInAttention ? (
+                                    <ProjectWeatherChip
+                                      chip={{ ...weatherChip, label: projectListWeatherLabel(weatherChip) }}
+                                      onOpen={() => navigate(`/projects/${p.id}`)}
+                                    />
+                                  ) : null}
+                                  <ProjectStatusBadge
+                                    summary={summary}
+                                    tableMode
+                                    suppressClear={weatherInAttention}
+                                  />
+                                </div>
+                              </td>
+                            ) : null}
+                            {columnVisibility.followups ? (
+                              <td>
+                                <FollowUpsColumnPill rows={followUpsByProject.get(p.id)} />
+                              </td>
+                            ) : null}
+                            {columnVisibility.start ? (
+                              <td>
+                                <div className="projects-start-cell" title={jobStart.title || undefined}>
+                                  <span className="projects-start-date">{jobStart.dateLabel}</span>
+                                  {jobStart.marker?.kind === "day" ? (
+                                    <span className="projects-start-day">{jobStart.marker.text}</span>
+                                  ) : null}
+                                  {jobStart.marker?.kind === "soon" ? (
+                                    <span className="projects-start-soon">{jobStart.marker.text}</span>
+                                  ) : null}
+                                </div>
+                              </td>
+                            ) : null}
                           </tr>
                         );
                       })}
