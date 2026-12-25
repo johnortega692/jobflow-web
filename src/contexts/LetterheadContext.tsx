@@ -13,6 +13,7 @@ import {
   resolvePrintBranding,
   saveLetterheadSettings,
 } from "../lib/letterheadSettings";
+import { resolveLetterheadDisplayUrl } from "../lib/letterheadLogo";
 import { profileFromSettings, profileToSettingsPatch } from "../lib/userProfile";
 import type { PrintBranding } from "../lib/printCore";
 import {
@@ -56,7 +57,17 @@ export function LetterheadProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const loaded = await loadLetterheadSettings(userId);
-      setSettingsState(loaded);
+      const [logoUrl, labelLogoUrl, fieldToolsLogoUrl] = await Promise.all([
+        resolveLetterheadDisplayUrl(loaded.logo_url),
+        resolveLetterheadDisplayUrl(loaded.label_logo_url),
+        resolveLetterheadDisplayUrl(loaded.field_tools_logo_url ?? ""),
+      ]);
+      setSettingsState({
+        ...loaded,
+        logo_url: logoUrl,
+        label_logo_url: labelLogoUrl,
+        field_tools_logo_url: fieldToolsLogoUrl,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load settings");
     } finally {

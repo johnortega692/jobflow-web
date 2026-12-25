@@ -10,6 +10,7 @@ import {
 import type { PrintBranding } from "./printCore";
 import { buildCompanyContactLine, normalizeLogoUrl } from "./printCore";
 import { resolveDisplayCompanyName } from "./displayCompanyName";
+import { stableLetterheadUrl } from "./letterheadLogo";
 
 const STORAGE_KEY = "jobflow-letterhead-v1";
 
@@ -161,7 +162,12 @@ export async function saveLetterheadSettings(
   settings: LetterheadSettings,
   options?: { isAdmin?: boolean },
 ): Promise<string | null> {
-  const normalized = normalizeLetterheadSettings(settings);
+  const normalized = normalizeLetterheadSettings({
+    ...settings,
+    logo_url: stableLetterheadUrl(settings.logo_url),
+    label_logo_url: stableLetterheadUrl(settings.label_logo_url),
+    field_tools_logo_url: stableLetterheadUrl(settings.field_tools_logo_url ?? ""),
+  });
   writeLocalCache(normalized);
 
   const personalPatch: Record<string, unknown> = {

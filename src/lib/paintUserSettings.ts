@@ -2,6 +2,7 @@ import { loadRawUserSettings } from "./budgetLibrary.js";
 import { normalizeGoogleUrls } from "./googleSheetsConfig.js";
 import { loadDefaultPaintVendorsFromJson, type PaintVendor } from "./paintVendorEmail.js";
 import { loadPaintUserSettingsFromRaw } from "./paintUserSettingsLoad.js";
+import { resolveLetterheadDisplayUrl } from "./letterheadLogo.js";
 import type { TrackerEmailSchedule } from "./trackerEmailSchedule.js";
 
 export type { PaintVendor } from "./paintVendorEmail.js";
@@ -78,6 +79,10 @@ export async function loadPaintUserSettings(userId: string): Promise<PaintUserSe
   }
   const settings = loadPaintUserSettingsFromRaw(raw, vendorsOverride);
   settings.google_urls = normalizeGoogleUrls(settings.google_urls as Record<string, string>);
+  settings.signature = {
+    ...settings.signature,
+    signature_logo_url: await resolveLetterheadDisplayUrl(settings.signature.signature_logo_url),
+  };
   return settings;
 }
 

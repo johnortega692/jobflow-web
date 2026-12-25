@@ -1,5 +1,6 @@
 import { create as createQr } from "qrcode";
 import { logoToBlackAndWhitePng } from "./sampleLabelLogo";
+import { fetchLetterheadLogoBlob } from "./letterheadLogo";
 import { withPngPhys } from "./pngPhys";
 import {
   SHEET_LABEL_COLUMN_PAD,
@@ -79,9 +80,9 @@ function thresholdCanvas(ctx: CanvasRenderingContext2D, width: number, height: n
 }
 
 async function loadLogoElement(url: string): Promise<HTMLImageElement> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Could not load logo");
-  const objectUrl = URL.createObjectURL(await res.blob());
+  const blob = await fetchLetterheadLogoBlob(url);
+  if (!blob) throw new Error("Could not load logo");
+  const objectUrl = URL.createObjectURL(blob);
   try {
     return await loadImage(objectUrl);
   } finally {

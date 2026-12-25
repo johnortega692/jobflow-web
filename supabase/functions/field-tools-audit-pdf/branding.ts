@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import type { PDFDocument, PDFImage } from "https://esm.sh/pdf-lib@1.17.1";
 import { resolveDisplayCompanyName } from "../displayCompanyName.ts";
+import { downloadLetterheadLogo } from "../letterheadLogo.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 export type OrderBranding = {
   companyName: string;
@@ -9,12 +11,12 @@ export type OrderBranding = {
   logoUrl: string;
 };
 
+function letterheadAdmin() {
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+}
+
 function orderLogoUrl(url: string): string {
-  const marker = "/storage/v1/object/public/";
-  const at = url.indexOf(marker);
-  if (at < 0) return url;
-  const rendered = `${url.slice(0, at)}/storage/v1/render/image/public/${url.slice(at + marker.length)}`;
-  return `${rendered}${rendered.includes("?") ? "&" : "?"}width=400`;
+  return url;
 }
 
 export async function loadOrderBranding(
@@ -42,10 +44,10 @@ export async function embedLogoImage(doc: PDFDocument, logoUrl: string): Promise
   if (!url || !/^https?:\/\//i.test(url)) return null;
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    const type = (res.headers.get("content-type") ?? "").toLowerCase();
+    const loaded = await downloadLetterheadLogo(letterheadAdmin(), url);
+    if (!loaded) return null;
+    const bytes = loaded.bytes;
+    const type = loaded.type.toLowerCase();
     if (type.includes("png") || url.toLowerCase().includes(".png")) return doc.embedPng(bytes);
     if (type.includes("jpeg") || type.includes("jpg") || /\.jpe?g/i.test(url)) return doc.embedJpg(bytes);
     return doc.embedPng(bytes);

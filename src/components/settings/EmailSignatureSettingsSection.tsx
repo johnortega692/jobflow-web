@@ -10,6 +10,8 @@ import {
   type SignatureLineStyle,
 } from "../../lib/emailSignature";
 import { uploadEmailSignatureLogo } from "../../lib/letterheadSettings";
+import { resolveLetterheadDisplayUrl, stableLetterheadUrl } from "../../lib/letterheadLogo";
+import { LetterheadLogoImg } from "../LetterheadLogoImg";
 import { profileFromSettings } from "../../lib/userProfile";
 import type { SettingsSectionBindings } from "./settingsSectionTypes";
 import { usePaintSettingsData } from "./paintSettingsShared";
@@ -121,7 +123,12 @@ export function EmailSignatureSettingsSection({
     setMessage(null);
     setError(null);
 
-    const err = await patchUserSettings(user.id, { signature: data.signature });
+    const err = await patchUserSettings(user.id, {
+      signature: {
+        ...data.signature,
+        signature_logo_url: stableLetterheadUrl(data.signature.signature_logo_url),
+      },
+    });
     setSaving(false);
     if (err) {
       setError(err);
@@ -157,13 +164,28 @@ export function EmailSignatureSettingsSection({
     return () => window.removeEventListener("keydown", onKey);
   }, [previewOpen]);
 
+  const signatureLogoSource = data?.signature.signature_logo_url || letterhead.logo_url;
+  const [previewLogoUrl, setPreviewLogoUrl] = useState(signatureLogoSource);
+  useEffect(() => {
+    let cancelled = false;
+    void resolveLetterheadDisplayUrl(signatureLogoSource).then((next) => {
+      if (!cancelled) setPreviewLogoUrl(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signatureLogoSource]);
+
   if (loading) return <p className="muted">Loading email signature…</p>;
   if (!data || !user?.id) return null;
 
   const signature = data.signature;
   const profile = profileFromSettings(letterhead);
-  const signaturePreview = buildEmailSignatureHtml(signature, letterhead.logo_url);
-  const logoSrc = signature.signature_logo_url || letterhead.logo_url;
+  const signaturePreview = buildEmailSignatureHtml(
+    { ...signature, signature_logo_url: signature.signature_logo_url ? previewLogoUrl : "" },
+    letterhead.logo_url,
+  );
+  const logoSrc = previewLogoUrl;
   const fontLabel = FONT_OPTIONS.find((font) => font.value === signature.font_family)?.label ?? "Calibri";
   const items = buildItems(signature, shownThrough);
   const lineItems = items.filter((item) => item.kind === "line");
@@ -338,7 +360,7 @@ export function EmailSignatureSettingsSection({
               <div className="sig-style-logo-top">
                 <div className="plh-logo-preview">
                   {logoSrc ? (
-                    <img src={logoSrc} alt="Email signature logo" />
+                    <LetterheadLogoImg url={logoSrc} alt="Email signature logo" />
                   ) : (
                     <span className="plh-logo-placeholder">[Email logo]</span>
                   )}

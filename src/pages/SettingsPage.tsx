@@ -26,6 +26,7 @@ import { WorkOrderSettingsSection } from "../components/settings/WorkOrderSettin
 import { useAuth } from "../contexts/AuthContext";
 import { useLetterhead } from "../contexts/LetterheadContext";
 import { uploadLetterheadLogo } from "../lib/letterheadSettings";
+import { LetterheadLogoImg } from "../components/LetterheadLogoImg";
 import { useSettingsDirtyTracker } from "../lib/useSettingsDirtyTracker";
 import { jobRoleLabel } from "../types/jobRoles";
 import {
@@ -662,7 +663,7 @@ export function SettingsPage() {
                 <div className="plh-logo-row">
                   <div className="plh-logo-preview">
                     {settings.logo_url ? (
-                      <img src={settings.logo_url} alt="Company logo preview" />
+                      <LetterheadLogoImg url={settings.logo_url} alt="Company logo preview" />
                     ) : (
                       <span className="plh-logo-placeholder">[Your logo]</span>
                     )}
@@ -733,7 +734,7 @@ export function SettingsPage() {
                 <div className="plh-logo-row">
                   <div className="plh-logo-preview">
                     {settings.label_logo_url ? (
-                      <img src={settings.label_logo_url} alt="Black and white label logo preview" />
+                      <LetterheadLogoImg url={settings.label_logo_url} alt="Black and white label logo preview" />
                     ) : (
                       <span className="plh-logo-placeholder">[Label logo]</span>
                     )}
@@ -805,7 +806,7 @@ export function SettingsPage() {
                 <div className="plh-logo-row">
                   <div className="plh-logo-preview">
                     {settings.field_tools_logo_url ? (
-                      <img src={settings.field_tools_logo_url} alt="Field Tools logo preview" />
+                      <LetterheadLogoImg url={settings.field_tools_logo_url} alt="Field Tools logo preview" />
                     ) : (
                       <span className="plh-logo-placeholder">[Field Tools logo]</span>
                     )}

@@ -58,3 +58,6 @@ verify_jwt = false
 
 [functions.inbound-note]
 verify_jwt = false
+
+[functions.field-tools-letterhead-logo]
+verify_jwt = false

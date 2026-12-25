@@ -1,5 +1,6 @@
 import { PDFDocument, PDFImage, PDFPage, RGB, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { wrapLines } from "./pdfDrawCore";
+import { fetchLetterheadLogoBytes } from "./letterheadLogo";
 import { setPdfOutlines, type PdfOutlineItem } from "./pdfOutlines";
 import { addExternalUrlLink, addInternalPageLink } from "./pdfPageLinks";
 import { paintManufacturerFullName } from "./paintManufacturerName";
@@ -151,14 +152,13 @@ function fitStampLines(text: string, font: PDFFont, size: number, maxWidth: numb
 async function embedLogo(doc: PDFDocument, logoUrl: string): Promise<PDFImage | null> {
   if (!logoUrl) return null;
   try {
-    const res = await fetch(logoUrl);
-    if (!res.ok) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    const type = res.headers.get("content-type") ?? "";
+    const loaded = await fetchLetterheadLogoBytes(logoUrl);
+    if (!loaded) return null;
+    const type = loaded.type;
     if (type.includes("png") || logoUrl.toLowerCase().includes(".png")) {
-      return doc.embedPng(bytes);
+      return doc.embedPng(loaded.bytes);
     }
-    return doc.embedJpg(bytes);
+    return doc.embedJpg(loaded.bytes);
   } catch {
     return null;
   }

@@ -1,3 +1,5 @@
+import { fetchLetterheadLogoBlob } from "./letterheadLogo.js";
+
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -21,10 +23,8 @@ export async function embedLogoUrlInHtml(html: string, logoUrl: string): Promise
   }
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) return html;
-    const blob = await res.blob();
-    if (!blob.size) return html;
+    const blob = await fetchLetterheadLogoBlob(url);
+    if (!blob?.size) return html;
     const dataUrl = await blobToDataUrl(blob);
     let out = html.replace(/cid:logo_image/gi, dataUrl);
     out = out.split(url).join(dataUrl);

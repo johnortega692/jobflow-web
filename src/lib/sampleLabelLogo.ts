@@ -1,4 +1,5 @@
 import type { LetterheadSettings } from "../types/letterheadSettings";
+import { fetchLetterheadLogoBlob } from "./letterheadLogo";
 
 export type SampleLabelLogoSource = {
   url: string;
@@ -31,9 +32,9 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 export async function logoToBlackAndWhitePng(url: string): Promise<string> {
   const trimmed = url.trim();
   if (!trimmed) return "";
-  const res = await fetch(trimmed);
-  if (!res.ok) throw new Error("Could not load logo");
-  const objectUrl = URL.createObjectURL(await res.blob());
+  const blob = await fetchLetterheadLogoBlob(trimmed);
+  if (!blob) throw new Error("Could not load logo");
+  const objectUrl = URL.createObjectURL(blob);
   try {
     const image = await loadImage(objectUrl);
     const width = image.naturalWidth || image.width;

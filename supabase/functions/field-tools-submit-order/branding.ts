@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import type { PDFDocument, PDFImage } from "https://esm.sh/pdf-lib@1.17.1";
 import { resolveDisplayCompanyName } from "../displayCompanyName.ts";
+import { downloadLetterheadLogo } from "../letterheadLogo.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 export type OrderBranding = {
   companyName: string;
@@ -29,13 +31,13 @@ export async function loadOrderBranding(
   };
 }
 
-/** Order PDFs draw the logo at about 150px. A full letterhead file can be thousands of pixels wide and crash the submit worker. */
+function letterheadAdmin() {
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+}
+
+/** Keep the stored letterhead URL. Private buckets cannot use the public image renderer. */
 function orderLogoUrl(url: string): string {
-  const marker = "/storage/v1/object/public/";
-  const at = url.indexOf(marker);
-  if (at < 0) return url;
-  const rendered = `${url.slice(0, at)}/storage/v1/render/image/public/${url.slice(at + marker.length)}`;
-  return `${rendered}${rendered.includes("?") ? "&" : "?"}width=400`;
+  return url;
 }
 
 function imagePixelSize(bytes: Uint8Array): { width: number; height: number } | null {
@@ -116,12 +118,12 @@ export async function embedLogoImage(doc: PDFDocument, logoUrl: string): Promise
   if (!url || !/^https?:\/\//i.test(url)) return null;
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const loaded = await downloadLetterheadLogo(letterheadAdmin(), url);
+    if (!loaded) return null;
+    const bytes = loaded.bytes;
     const pixels = pngPixelCount(bytes);
     if (pixels != null && pixels > 2_000_000) return null;
-    const type = (res.headers.get("content-type") ?? "").toLowerCase();
+    const type = loaded.type.toLowerCase();
     if (type.includes("png") || url.toLowerCase().includes(".png")) return doc.embedPng(bytes);
     if (type.includes("jpeg") || type.includes("jpg") || /\.jpe?g/i.test(url)) return doc.embedJpg(bytes);
     return doc.embedPng(bytes);
@@ -140,13 +142,13 @@ export async function embedLogoUrlInHtml(html: string, logoUrl: string): Promise
   if (!url || !html.trim() || url.startsWith("data:")) return html;
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) return html;
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const loaded = await downloadLetterheadLogo(letterheadAdmin(), url);
+    if (!loaded) return html;
+    const bytes = loaded.bytes;
     if (!bytes.length || bytes.length > 400_000) return html;
     const pixels = pngPixelCount(bytes);
     if (pixels != null && pixels > 2_000_000) return html;
-    const type = (res.headers.get("content-type") ?? "image/png").split(";")[0]?.trim() || "image/png";
+    const type = loaded.type.split(";")[0]?.trim() || "image/png";
     let binary = "";
     for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
     const dataUrl = `data:${type};base64,${btoa(binary)}`;

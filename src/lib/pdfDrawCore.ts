@@ -5,6 +5,7 @@ import {
   submittalFooterSignerLines,
   type PrintBranding,
 } from "./printCore";
+import { fetchLetterheadLogoBytes } from "./letterheadLogo";
 
 export const LETTER_WIDTH = 612;
 export const LETTER_HEIGHT = 792;
@@ -77,12 +78,11 @@ export async function embedLogoImage(doc: PDFDocument, logoUrl: string): Promise
   const url = normalizeLogoUrl(logoUrl.trim());
   if (!url) return null;
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    const type = res.headers.get("content-type") ?? "";
-    if (type.includes("png") || url.toLowerCase().includes(".png")) return doc.embedPng(bytes);
-    return doc.embedJpg(bytes);
+    const loaded = await fetchLetterheadLogoBytes(url);
+    if (!loaded) return null;
+    const type = loaded.type;
+    if (type.includes("png") || url.toLowerCase().includes(".png")) return doc.embedPng(loaded.bytes);
+    return doc.embedJpg(loaded.bytes);
   } catch {
     return null;
   }
