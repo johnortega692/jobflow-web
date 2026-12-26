@@ -10912,12 +10912,13 @@ tr.budget-hours-pdf-hidden td {
 
 .paint-items-grid {
   display: grid;
+  width: 100%;
   grid-template-columns:
     20px
     56px
-    16rem
-    calc(var(--paint-color-ch, 18) * 1ch + 6.75rem)
-    14rem
+    minmax(16rem, 1fr)
+    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
+    minmax(14rem, 1fr)
     168px
     max-content;
   column-gap: 6px;
@@ -10935,8 +10936,8 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    calc(var(--paint-color-ch, 18) * 1ch + 6.75rem)
-    14rem
+    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
+    minmax(14rem, 1fr)
     168px
     max-content;
 }
@@ -10945,10 +10946,10 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    16rem
-    calc(var(--paint-color-ch, 18) * 1ch + 6.75rem)
+    minmax(16rem, 1fr)
+    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
     120px
-    14rem
+    minmax(14rem, 1fr)
     168px
     max-content;
 }
@@ -10957,9 +10958,9 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    calc(var(--paint-color-ch, 18) * 1ch + 6.75rem)
+    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
     120px
-    14rem
+    minmax(14rem, 1fr)
     168px
     max-content;
 }
@@ -10968,9 +10969,9 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    16rem
-    calc(var(--paint-color-ch, 18) * 1ch + 6.75rem)
-    14rem
+    minmax(16rem, 1fr)
+    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
+    minmax(14rem, 1fr)
     168px
     5.5rem
     max-content;
@@ -10980,8 +10981,8 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    calc(var(--paint-color-ch, 18) * 1ch + 6.75rem)
-    14rem
+    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
+    minmax(14rem, 1fr)
     168px
     5.5rem
     max-content;
@@ -11071,17 +11072,17 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-col-floor {
-  flex: 0 0 16rem;
-  width: 16rem;
+  flex: 1 1 16rem;
+  width: auto;
   min-width: 16rem;
 }
 
 .paint-col-color {
   /* Text width, plus the color swatch and the search button, so the header matches the row. */
-  flex: 0 0 calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
-  width: calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
+  flex: 1 1 calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
+  width: auto;
   min-width: calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
-  max-width: calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
+  max-width: none;
 }
 
 .paint-col-prev {
@@ -11091,10 +11092,10 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-col-product {
-  flex: 0 0 14rem;
-  width: 14rem;
+  flex: 1 1 14rem;
+  width: auto;
   min-width: 14rem;
-  max-width: 14rem;
+  max-width: none;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -11244,6 +11245,10 @@ tr.budget-hours-pdf-hidden td {
   flex: 0 0 auto;
   width: auto;
   min-width: 0;
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--surface);
 }
 
 .paint-col-head-actions {
@@ -11511,34 +11516,8 @@ tr.budget-hours-pdf-hidden td {
   display: flex;
   gap: 4px;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
   padding-bottom: 0;
-}
-
-.paint-pdf-toggle {
-  height: var(--paint-control-height, 32px);
-  min-width: 0;
-  padding: 0 3px;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-size: 0.55rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.paint-pdf-toggle.is-on {
-  background: var(--accent);
-  color: #fff;
-}
-
-.paint-pdf-toggle.is-off {
-  border-color: var(--border);
-  color: var(--muted);
-  text-decoration: line-through;
 }
 
 .paint-note-toggle:not(.is-on) {
@@ -11574,7 +11553,8 @@ tr.budget-hours-pdf-hidden td {
   font-size: 0.82rem;
 }
 
-.paint-item-row--pdf-hidden {
+.paint-item-row--pdf-hidden .paint-item-row > :not(.paint-row-actions),
+.paint-item-row--pdf-hidden .paint-item-note {
   opacity: 0.55;
 }
 
@@ -11610,7 +11590,8 @@ tr.budget-hours-pdf-hidden td {
 .paint-row-menu-pop {
   position: fixed;
   z-index: 80;
-  width: 13.75rem;
+  width: 210px;
+  min-width: 210px;
   padding: 0.3rem;
   display: flex;
   flex-direction: column;
@@ -11620,13 +11601,24 @@ tr.budget-hours-pdf-hidden td {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
+.paint-row-menu-heading {
+  margin: 0.35rem 0 0.1rem;
+  padding: 0 12px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .paint-row-menu-pop button {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   width: 100%;
   margin: 0;
-  padding: 0.45rem 0.55rem;
+  padding: 0.45rem 12px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -11635,7 +11627,12 @@ tr.budget-hours-pdf-hidden td {
   letter-spacing: 0;
   text-transform: none;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.paint-row-menu-pop button svg {
+  flex-shrink: 0;
 }
 
 .paint-row-menu-pop button:hover:not(:disabled) {
@@ -11649,6 +11646,45 @@ tr.budget-hours-pdf-hidden td {
 
 .paint-row-menu-pop button.is-on {
   color: var(--accent);
+}
+
+.paint-row-menu-toggle {
+  gap: 8px;
+}
+
+.paint-row-menu-switch {
+  margin-left: auto;
+  width: 28px;
+  height: 16px;
+  padding: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 40%, var(--surface2));
+  position: relative;
+  flex-shrink: 0;
+}
+
+.paint-row-menu-switch.is-on {
+  background: var(--accent);
+}
+
+.paint-row-menu-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+
+.paint-row-menu-switch.is-on .paint-row-menu-switch-knob {
+  transform: translateX(12px);
+}
+
+.paint-row-menu-trail {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .paint-row-menu-rule {
@@ -20328,6 +20364,38 @@ input.readonly {
 .paint-catalog-voc-note {
   color: var(--muted);
   font-size: 0.75rem;
+}
+
+.paint-catalog-own-mfr {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem 0.35rem 1.6rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 0.82rem;
+}
+
+.paint-catalog-own-mfr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.paint-catalog-own-mfr-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.paint-catalog-own-mfr input[type="text"],
+.paint-catalog-own-mfr input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 
 .paint-catalog-topcoat {

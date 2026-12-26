@@ -178,14 +178,18 @@ export function libraryProductGroupsMatching(
 /** Sheets saved for this catalog product, including ones added from a job section. */
 export function librarySheetsForCatalogProduct(
   rows: ProductSheetLibraryRow[],
-  product: { manufacturer: string; product: string },
+  product: { manufacturer: string; product: string; product_manufacturer?: string },
 ): ProductSheetLibraryRow[] {
-  const manufacturer = sheetKey(paintManufacturerFullName(product.manufacturer));
+  const manufacturers = new Set(
+    [product.product_manufacturer, product.manufacturer]
+      .map((value) => sheetKey(paintManufacturerFullName(value ?? "")))
+      .filter(Boolean),
+  );
   const name = sheetKey(product.product);
   if (!name) return [];
   return rows.filter(
     (row) =>
-      sheetKey(paintManufacturerFullName(row.manufacturer)) === manufacturer &&
+      manufacturers.has(sheetKey(paintManufacturerFullName(row.manufacturer))) &&
       sheetKey(row.product) === name,
   );
 }

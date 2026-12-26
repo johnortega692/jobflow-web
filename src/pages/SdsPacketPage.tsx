@@ -60,6 +60,8 @@ import {
 import type { SdsPacketType } from "../lib/sdsPacketPresets";
 import { formatSubmittalNumberDisplay } from "../lib/printCore";
 import { setSelfPrimingNote, sortSdsSectionsBySpec } from "../lib/sdsSectionModel";
+import { listProductSheetLibrary, matchingLibrarySheets } from "../lib/productSheetLibrary";
+import { DEFAULT_PAINT_SPEC_SECTION } from "../lib/specSections";
 
 type Ctx = { project: ProjectForm; projectId: string };
 
@@ -67,6 +69,61 @@ type EditorState =
   | { mode: "add"; section: SdsSection }
   | { mode: "edit"; section: SdsSection }
   | null;
+
+function isInteriorPaintSpec(spec: string): boolean {
+  return spec.replace(/\D/g, "").startsWith("099123");
+}
+
+function wallcoveringPrimerSpecSection(sections: SdsSection[]): string {
+  const fromPacket = sections.find((section) => isInteriorPaintSpec(section.spec_section))?.spec_section.trim();
+  return fromPacket || DEFAULT_PAINT_SPEC_SECTION;
+}
+
+function isWallcoveringZinsserPrimer(section: SdsSection): boolean {
+  const haystack = `${section.manufacturer} ${section.product}`.toLowerCase();
+  const finish = section.finish_type.trim().toLowerCase();
+  const primer = finish === "primer" || haystack.includes("primer");
+  const zinsser123 =
+    haystack.includes("zinsser") &&
+    (haystack.includes("1-2-3") || haystack.includes("123") || haystack.includes("1 2 3"));
+  return primer && zinsser123;
+}
+
+function wallcoveringPrimerSection(specSection: string): SdsSection {
+  return {
+    ...emptySdsSection(),
+    category: "Misc Finish",
+    spec_section: specSection,
+    manufacturer: "Zinsser",
+    product: "1-2-3",
+    finish_type: "Primer",
+    system_material: "Primer for Wallcovering",
+    intended_use: "Primer for wallcovering walls",
+  };
+}
+
+function attachWallcoveringPrimerSheets(
+  section: SdsSection,
+  rows: Awaited<ReturnType<typeof listProductSheetLibrary>>,
+): SdsSection {
+  let next = section;
+  for (const row of matchingLibrarySheets(rows, {
+    manufacturer: section.manufacturer,
+    product: section.product,
+    finish_type: section.finish_type,
+  })) {
+    const existing = next.attachments[row.kind] ?? [];
+    if (existing.some((file) => file.path.trim() === row.storage_path)) continue;
+    next = {
+      ...next,
+      attachments: {
+        ...next.attachments,
+        [row.kind]: [...existing, { path: row.storage_path, filename: row.filename }],
+      },
+    };
+  }
+  return next;
+}
 
 export function SdsPacketPage() {
   const { user } = useAuth();
@@ -87,6 +144,7 @@ export function SdsPacketPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [products, setProducts] = useState<PaintProduct[]>([]);
   const [clearConfirm, setClearConfirm] = useState(false);
+  const [wallcoveringBusy, setWallcoveringBusy] = useState(false);
   const importMenuRef = useRef<HTMLDivElement>(null);
   const coverPurposeRef = useRef<HTMLTextAreaElement>(null);
 
@@ -171,6 +229,17 @@ export function SdsPacketPage() {
     if (!hasProduct) return "";
     return colorScheduleCoverValue(paintSubmittal.submittal_number, paintSubmittal.revision_number);
   }, [paintSubmittal]);
+
+  const wallcoveringAdded = draft.sections.some(isWallcoveringZinsserPrimer);
+  const scheduleMissingCount = draft.contract === "paint" ? paintLinkGaps.scheduleOnly.length : 0;
+  const readinessShowsScheduleGap = readiness.ready && scheduleMissingCount > 0;
+  const readinessSectionLabel = readiness.sectionCount === 1 ? "1 section" : `${readiness.sectionCount} sections`;
+  const readinessText = !readiness.sectionCount
+    ? "No sections · nothing to build"
+    : readinessShowsScheduleGap
+      ? `${readinessSectionLabel} · ${scheduleMissingCount} not included`
+      : readiness.summaryLine;
+  const readinessOk = readiness.ready && !readinessShowsScheduleGap;
 
   const sectionStatus = useMemo(() => {
     const packageCount = draft.sections.length;
@@ -338,6 +407,37 @@ export function SdsPacketPage() {
       mode: "add",
       section: { ...emptySdsSection(), spec_section: lastSpecSection },
     });
+  }
+
+  async function toggleWallcoveringPrimer() {
+    if (wallcoveringBusy) return;
+    if (draft.sections.some(isWallcoveringZinsserPrimer)) {
+      setDraft((current) => ({
+        ...current,
+        sections: current.sections.filter((section) => !isWallcoveringZinsserPrimer(section)),
+      }));
+      setError(null);
+      setSuccess("Removed Zinsser 1-2-3 primer for wallcovering. Save to keep it.");
+      return;
+    }
+    setWallcoveringBusy(true);
+    let section = wallcoveringPrimerSection(wallcoveringPrimerSpecSection(draft.sections));
+    try {
+      section = attachWallcoveringPrimerSheets(section, await listProductSheetLibrary());
+    } catch {
+      // The section can still be added when the library is unavailable.
+    }
+    if (section.spec_section.trim()) setLastSpecSection(section.spec_section.trim());
+    setDraft((current) => {
+      if (current.sections.some(isWallcoveringZinsserPrimer)) return current;
+      return {
+        ...current,
+        sections: sortSdsSectionsBySpec([...current.sections, section]),
+      };
+    });
+    setWallcoveringBusy(false);
+    setError(null);
+    setSuccess("Added Zinsser 1-2-3 primer for wallcovering. Save to keep it.");
   }
 
   function openEditSection(section: SdsSection) {
@@ -746,9 +846,9 @@ export function SdsPacketPage() {
           </div>
           <div className="sds-options-actions stack">
             <p
-              className={`sds-readiness-line small${readiness.ready ? " sds-readiness-line--ok" : " sds-readiness-line--warn"}`}
+              className={`sds-readiness-line small${readinessOk ? " sds-readiness-line--ok" : " sds-readiness-line--warn"}`}
             >
-              {readiness.ready ? (
+              {readinessOk ? (
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
                   <circle cx="12" cy="12" r="9" />
                   <path d="m8 12 2.5 2.5L16 9" />
@@ -760,7 +860,7 @@ export function SdsPacketPage() {
                   <path d="M10.3 4.8 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.8a2 2 0 0 0-3.4 0z" />
                 </svg>
               )}
-              {readiness.sectionCount ? readiness.summaryLine : "No sections · nothing to build"}
+              {readinessText}
             </p>
             <div className="sds-package-actions">
               <button
@@ -908,6 +1008,30 @@ export function SdsPacketPage() {
             </div>
             <button type="button" className="btn btn-secondary btn-small" data-help="add-section" onClick={openAddSection}>
               Add section
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              data-help="got-wallcovering"
+              aria-pressed={wallcoveringAdded}
+              disabled={wallcoveringBusy}
+              title={
+                wallcoveringAdded
+                  ? "Remove the Zinsser 1-2-3 primer for wallcovering walls"
+                  : "Add Zinsser 1-2-3 primer for wallcovering walls"
+              }
+              onClick={() => void toggleWallcoveringPrimer()}
+            >
+              {wallcoveringAdded ? (
+                <>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden>
+                    <path d="m5 12 5 5L20 7" />
+                  </svg>
+                  Wallcovering added
+                </>
+              ) : (
+                "Got Wallcovering"
+              )}
             </button>
             <span className="sds-sections-toolbar-rule" aria-hidden />
             <button

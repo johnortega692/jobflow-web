@@ -64,10 +64,12 @@ function PaintRowMenu({
   total,
   tracked,
   noted,
+  pdfHidden,
   inPacket,
   packetDisabled,
   onTrack,
   onNote,
+  onPdfHidden,
   onIncludeInPacket,
   onAddToTransmittal,
   transmittalDisabled,
@@ -78,10 +80,12 @@ function PaintRowMenu({
   total: number;
   tracked: boolean;
   noted: boolean;
+  pdfHidden: boolean;
   inPacket: boolean;
   packetDisabled: boolean;
   onTrack: () => void;
   onNote: () => void;
+  onPdfHidden: () => void;
   onIncludeInPacket?: () => void;
   onAddToTransmittal?: () => void;
   transmittalDisabled?: boolean;
@@ -96,9 +100,16 @@ function PaintRowMenu({
   const place = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = 220;
+    const width = 210;
     const height =
-      (onDuplicate ? 132 : 96) + 36 + (onIncludeInPacket ? 36 : 0) + (onAddToTransmittal ? 36 : 0);
+      56 +
+      72 +
+      24 +
+      36 +
+      (onIncludeInPacket ? 36 : 0) +
+      (onAddToTransmittal ? 36 : 0) +
+      (onDuplicate ? 36 : 0) +
+      36;
     const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
     const below = rect.bottom + 6;
     const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
@@ -155,33 +166,41 @@ function PaintRowMenu({
       </button>
       {open && pos ? (
         <div className="paint-row-menu-pop" role="menu" style={{ top: pos.top, left: pos.left }}>
+          <div className="paint-row-menu-heading">This submittal</div>
           <button
             type="button"
-            role="menuitem"
-            className={tracked ? "is-on" : undefined}
-            aria-pressed={tracked}
+            role="menuitemcheckbox"
+            className="paint-row-menu-toggle"
+            aria-checked={!pdfHidden}
             title={
-              tracked
-                ? "On Material Tracker under Paint → Special orders. Click to remove it."
-                : "Add this finish to Material Tracker as a special order."
+              pdfHidden
+                ? "Hidden from the downloaded PDF. Click to show it."
+                : "Shown on the downloaded PDF. Click to hide it."
             }
-            onClick={() => {
-              setOpen(false);
-              onTrack();
-            }}
+            aria-label={
+              pdfHidden
+                ? `Show row ${index + 1} on the PDF`
+                : `Hide row ${index + 1} from the PDF`
+            }
+            onClick={() => onPdfHidden()}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-              <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
-              <circle cx="12" cy="10" r="2.2" />
+              <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+              <path d="M14 3v6h6" />
+              <path d="M8 13h3" />
+              <path d="M8 17h8" />
             </svg>
-            Track
+            Include in PDF
+            <span className={`paint-row-menu-switch${pdfHidden ? "" : " is-on"}`} aria-hidden>
+              <span className="paint-row-menu-switch-knob" />
+            </span>
           </button>
           <button
             type="button"
             role="menuitem"
             className={noted ? "is-on" : undefined}
             aria-pressed={noted}
-            title={noted ? "Note is shown under this color. Click to hide it." : "Show a note under this color."}
+            title={noted ? "Color note is shown under this color. Click to hide it." : "Show a color note under this color."}
             onClick={() => {
               setOpen(false);
               onNote();
@@ -193,8 +212,15 @@ function PaintRowMenu({
               <path d="M8 13h8" />
               <path d="M8 17h5" />
             </svg>
-            Note
+            Color note
+            {noted ? (
+              <svg className="paint-row-menu-trail" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+                <path d="m5 12 5 5L20 7" />
+              </svg>
+            ) : null}
           </button>
+          <div className="paint-row-menu-rule" role="separator" />
+          <div className="paint-row-menu-heading">Send to</div>
           {onIncludeInPacket ? (
             <button
               type="button"
@@ -220,7 +246,13 @@ function PaintRowMenu({
                 <path d="M12 18v-6" />
                 <path d="M9 15h6" />
               </svg>
-              Add to packet
+              Paint packet
+              {inPacket ? (
+                <svg className="paint-row-menu-trail" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+                  <path d="M21 12a9 9 0 1 1-2.6-6.3" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+              ) : null}
             </button>
           ) : null}
           {onAddToTransmittal ? (
@@ -242,9 +274,36 @@ function PaintRowMenu({
                 <path d="M22 2L11 13" />
                 <path d="M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>
-              Add to Transmittal
+              Transmittal
             </button>
           ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            className={tracked ? "is-on" : undefined}
+            aria-pressed={tracked}
+            title={
+              tracked
+                ? "On Material Tracker under Paint → Special orders. Click to remove it."
+                : "Add this finish to Material Tracker as a special order."
+            }
+            onClick={() => {
+              setOpen(false);
+              onTrack();
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
+              <circle cx="12" cy="10" r="2.2" />
+            </svg>
+            Special order tracker
+            {tracked ? (
+              <svg className="paint-row-menu-trail" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+                <path d="m5 12 5 5L20 7" />
+              </svg>
+            ) : null}
+          </button>
+          <div className="paint-row-menu-rule" role="separator" />
           {onDuplicate ? (
             <button
               type="button"
@@ -258,10 +317,9 @@ function PaintRowMenu({
                 <rect x="8" y="8" width="12" height="12" rx="2" />
                 <path d="M4 16V6a2 2 0 0 1 2-2h10" />
               </svg>
-              Copy
+              Duplicate row
             </button>
           ) : null}
-          <div className="paint-row-menu-rule" role="separator" />
           <button
             type="button"
             role="menuitem"
@@ -279,7 +337,7 @@ function PaintRowMenu({
               <path d="M10 11v6" />
               <path d="M14 11v6" />
             </svg>
-            Delete
+            Delete row
           </button>
         </div>
       ) : null}
@@ -608,29 +666,12 @@ export function PaintItemRow({
         ) : null}
 
         <div className="paint-row-actions" role="cell">
-          <button
-            type="button"
-            className={`paint-pdf-toggle${item.pdf_hidden ? " is-off" : ""}`}
-            aria-pressed={!item.pdf_hidden}
-            title={
-              item.pdf_hidden
-                ? "Hidden from the downloaded PDF. Click to show it."
-                : "Shown on the downloaded PDF. Click to hide it."
-            }
-            aria-label={
-              item.pdf_hidden
-                ? `Show row ${index + 1} on the PDF`
-                : `Hide row ${index + 1} from the PDF`
-            }
-            onClick={() => onChange({ pdf_hidden: !item.pdf_hidden })}
-          >
-            PDF
-          </button>
           <PaintRowMenu
             index={index}
             total={total}
             tracked={Boolean(item.special_order)}
             noted={noteOn}
+            pdfHidden={Boolean(item.pdf_hidden)}
             inPacket={inPacket}
             packetDisabled={!item.product.trim() && !item.manufacturer.trim()}
             onTrack={() => onChange({ special_order: !item.special_order })}
@@ -641,6 +682,7 @@ export function PaintItemRow({
                   : { show_note: true, note: (item.note ?? "").trim() ? item.note : PAINT_ITEM_NOTE_DEFAULT },
               )
             }
+            onPdfHidden={() => onChange({ pdf_hidden: !item.pdf_hidden })}
             onIncludeInPacket={onIncludeInPacket}
             onAddToTransmittal={onAddToTransmittal}
             transmittalDisabled={transmittalDisabled}

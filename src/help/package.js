@@ -64,6 +64,11 @@ export const packagePage = {
           text: "Opens a blank section. It starts with the last spec section you used. Library lists saved products so you can view a sheet and select that product.",
         },
         {
+          id: "got-wallcovering",
+          term: "Got Wallcovering",
+          text: "Adds a Zinsser 1-2-3 primer section under 09 91 23, described as Primer for wallcovering walls, with matching TDS and SDS. The button then reads Wallcovering added. Click it again to remove that section only. Save to keep the change.",
+        },
+        {
           id: "clear-all",
           term: "Clear all",
           text: "Asks, then removes every section from this packet. Save to keep the empty packet.",

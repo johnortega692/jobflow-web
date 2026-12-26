@@ -671,7 +671,7 @@ export function PaintSubmittalsPage() {
         return;
       }
       if (!result.marked) {
-        setStatus("Add a color or product on this finish, then turn Track on again.");
+        setStatus("Add a color or product on this finish, then turn Special order tracker on again.");
         return;
       }
       setStatus(`${name} is on Material Tracker, under Paint → Special orders.`);
@@ -931,7 +931,7 @@ export function PaintSubmittalsPage() {
   async function onAddToMaterialTracker() {
     const marked = draft.items.some((item) => item.special_order);
     if (!marked) {
-      setError("Mark Track on the paint finishes that are special orders.");
+      setError("Mark Special order tracker on the paint finishes that are special orders.");
       setStatus(null);
       return;
     }

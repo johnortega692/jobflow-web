@@ -18,6 +18,8 @@ export type PaintProduct = {
   voc?: string;
   /** VOC in g/L for one sheen. An empty string is blank for that sheen. */
   vocBySheen?: Record<string, string>;
+  /** Own manufacturer when this product is not made by the paint vendor. */
+  product_manufacturer?: string;
 };
 
 export const PAINT_PRODUCTS_KEY = "paint_products";
@@ -112,6 +114,7 @@ type FieldToolsPaintProductRow = {
   paired_topcoat_id?: unknown;
   voc?: unknown;
   voc_by_sheen?: unknown;
+  product_manufacturer?: unknown;
 };
 
 function manufacturerFromFieldToolsVendor(raw: string): string {
@@ -172,6 +175,8 @@ function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintPro
     const isPrimer = row.is_primer === true;
     const voc = typeof row.voc === "string" ? row.voc.trim() : "";
     const vocBySheen = vocBySheenFromRaw(row.voc_by_sheen);
+    const productManufacturer =
+      typeof row.product_manufacturer === "string" ? row.product_manufacturer.trim() : "";
     const vendorList = vendors.length ? vendors : category ? [category] : [""];
     for (const vendor of vendorList) {
       const manufacturer = manufacturerFromFieldToolsVendor(vendor);
@@ -188,6 +193,7 @@ function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintPro
         paired_topcoat_id: topcoat,
         ...(voc ? { voc } : {}),
         ...(vocBySheen ? { vocBySheen } : {}),
+        ...(productManufacturer ? { product_manufacturer: productManufacturer } : {}),
       });
     }
   }
@@ -371,6 +377,43 @@ export async function savePaintProductSheenVoc(
         product.id === id
           ? { ...product, vocBySheen: { ...product.vocBySheen, [finish]: next } }
           : product,
+      ),
+    };
+  }
+  return null;
+}
+
+/** Manufacturer printed for this product. Blank uses the paint vendor. */
+export function paintProductSheetManufacturer(product: {
+  manufacturer: string;
+  product_manufacturer?: string;
+}): string {
+  return product.product_manufacturer?.trim() || product.manufacturer.trim();
+}
+
+/** Default own manufacturer from a product name such as Zinsser 1-2-3. */
+export function defaultOwnManufacturer(productName: string): string {
+  return productName.trim().split(/\s+/)[0] ?? "";
+}
+
+/** Save or clear the product's own manufacturer. Blank uses the paint vendor. */
+export async function savePaintProductManufacturer(
+  productId: string,
+  manufacturer: string,
+): Promise<string | null> {
+  const id = productId.trim();
+  if (!id) return "This product is not in Field Tools.";
+  const next = manufacturer.trim();
+  const { error } = await supabase.rpc(
+    "save_paint_product_manufacturer" as never,
+    { p_id: id, p_manufacturer: next } as never,
+  );
+  if (error) return error.message;
+  if (fieldToolsCatalogCache) {
+    fieldToolsCatalogCache = {
+      ...fieldToolsCatalogCache,
+      products: fieldToolsCatalogCache.products.map((product) =>
+        product.id === id ? { ...product, product_manufacturer: next || undefined } : product,
       ),
     };
   }

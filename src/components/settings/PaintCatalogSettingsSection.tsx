@@ -7,6 +7,9 @@ import {
   paintProductIsHidden,
   paintProductSelectLabel,
   saveHiddenPaintProductNames,
+  defaultOwnManufacturer,
+  paintProductSheetManufacturer,
+  savePaintProductManufacturer,
   savePaintProductSheenVoc,
   savePaintProductTopcoat,
   savePaintProductVoc,
@@ -392,7 +395,7 @@ export function PaintCatalogSettingsSection({
         bytes: new Uint8Array(await file.arrayBuffer()),
         filename: file.name,
         kind,
-        manufacturer: paintManufacturerFullName(product.manufacturer),
+        manufacturer: paintManufacturerFullName(paintProductSheetManufacturer(product)),
         product: product.product,
         finish_type: finish,
       });
@@ -601,7 +604,9 @@ export function PaintCatalogSettingsSection({
                             <span className="paint-catalog-product-main">
                               <span className={`paint-catalog-chevron${open ? " is-open" : ""}`} aria-hidden="true" />
                               <span className="paint-catalog-product-title">{p.product}</span>
-                              {p.manufacturer ? <span className="paint-catalog-mfr">{p.manufacturer}</span> : null}
+                              {paintProductSheetManufacturer(p) ? (
+                                <span className="paint-catalog-mfr">{paintProductSheetManufacturer(p)}</span>
+                              ) : null}
                             </span>
                             {productSheenSlots(p).some(Boolean) ? (
                               <span className="paint-catalog-voc-note">Per sheen</span>
@@ -648,6 +653,80 @@ export function PaintCatalogSettingsSection({
                               </label>
                             </span>
                           </div>
+                          {open ? (
+                            <div
+                              className="paint-catalog-own-mfr"
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                            >
+                              <label className="paint-catalog-own-mfr-toggle">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(p.product_manufacturer?.trim())}
+                                  disabled={!p.id || readOnly}
+                                  onChange={(e) => {
+                                    if (!p.id) return;
+                                    const next = e.target.checked ? defaultOwnManufacturer(p.product) : "";
+                                    setProducts((list) =>
+                                      list.map((product) =>
+                                        product.id === p.id
+                                          ? { ...product, product_manufacturer: next || undefined }
+                                          : product,
+                                      ),
+                                    );
+                                    void savePaintProductManufacturer(p.id, next).then(async (err) => {
+                                      if (err) {
+                                        setError(err);
+                                        return;
+                                      }
+                                      setLibraryRows(await listProductSheetLibrary());
+                                      setMessage(
+                                        next
+                                          ? `${p.product} uses ${next} as its manufacturer.`
+                                          : `${p.product} uses the paint vendor as its manufacturer.`,
+                                      );
+                                    });
+                                  }}
+                                />
+                                Own manufacturer
+                              </label>
+                              {p.product_manufacturer?.trim() ? (
+                                <label className="paint-catalog-own-mfr-name">
+                                  Manufacturer name
+                                  <input
+                                    value={p.product_manufacturer}
+                                    aria-label={`Manufacturer name for ${p.product}`}
+                                    placeholder="Zinsser"
+                                    disabled={!p.id || readOnly}
+                                    onChange={(e) => {
+                                      const next = e.target.value;
+                                      setProducts((list) =>
+                                        list.map((product) =>
+                                          product.id === p.id ? { ...product, product_manufacturer: next } : product,
+                                        ),
+                                      );
+                                    }}
+                                    onBlur={(e) => {
+                                      if (!p.id) return;
+                                      const next = e.target.value.trim() || defaultOwnManufacturer(p.product);
+                                      void savePaintProductManufacturer(p.id, next).then(async (err) => {
+                                        if (err) {
+                                          setError(err);
+                                          return;
+                                        }
+                                        setProducts((list) =>
+                                          list.map((product) =>
+                                            product.id === p.id ? { ...product, product_manufacturer: next } : product,
+                                          ),
+                                        );
+                                        setLibraryRows(await listProductSheetLibrary());
+                                      });
+                                    }}
+                                  />
+                                </label>
+                              ) : null}
+                            </div>
+                          ) : null}
                           {open ? (
                             <label
                               className="paint-catalog-topcoat"

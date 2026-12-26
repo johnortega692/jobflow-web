@@ -98,6 +98,12 @@ export function paintItemProductVendor(
   return vendors.find((vendor) => manufacturerKey(vendor) === ownKey) ?? vendors[0]!;
 }
 
+function manufacturerFitsProduct(manufacturer: string, product: string): boolean {
+  const mfr = manufacturerKey(manufacturer);
+  const name = norm(product);
+  return Boolean(mfr) && (name === mfr || name.startsWith(`${mfr} `) || name.startsWith(`${mfr}-`));
+}
+
 /** Same product and sheen. Dunn Edwards and DE count as one manufacturer. Spec does not. */
 export function samePaintPackageProduct(
   left: { manufacturer: string; product: string; sheen: string },
@@ -107,7 +113,8 @@ export function samePaintPackageProduct(
   const a = manufacturerKey(left.manufacturer);
   const b = manufacturerKey(right.manufacturer);
   if (!a || !b) return true;
-  return a === b;
+  if (a === b) return true;
+  return manufacturerFitsProduct(left.manufacturer, left.product) || manufacturerFitsProduct(right.manufacturer, right.product);
 }
 
 /** Paint lines whose product and sheen match a section in this package. */
@@ -227,6 +234,12 @@ export function groupPaintItemsForPackage(
   for (const item of items) {
     if (!item.product.trim() && !item.manufacturer.trim()) continue;
     const vendor = paintItemProductVendor(item, products);
+    const catalogProduct = products.find(
+      (product) =>
+        norm(product.product) === norm(item.product) &&
+        manufacturerKey(product.manufacturer) === manufacturerKey(vendor),
+    );
+    const packetManufacturer = catalogProduct?.product_manufacturer?.trim() || vendor;
     const specSection = specForItem(item).trim();
     const mark = {
       label: item.label.trim(),
@@ -234,14 +247,14 @@ export function groupPaintItemsForPackage(
       location: item.floor.trim(),
     };
     for (const sheen of paintSheenParts(item.sheen, catalogSheens)) {
-      const key = `${paintProductKey(vendor, item.product, sheen)}|${norm(specSection)}`;
+      const key = `${paintProductKey(packetManufacturer, item.product, sheen)}|${norm(specSection)}`;
       let index = indexByKey.get(key);
       if (index === undefined) {
         index = groups.length;
         indexByKey.set(key, index);
         groups.push({
           key,
-          manufacturer: paintManufacturerFullName(vendor),
+          manufacturer: paintManufacturerFullName(packetManufacturer),
           product: item.product.trim(),
           sheen,
           specSection,

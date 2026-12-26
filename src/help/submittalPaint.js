@@ -65,8 +65,8 @@ export const submittalPaint = {
       items: [
         {
           id: "add-to-transmittal",
-          term: "Add to Transmittal",
-          text: "On a paint row more menu. Saves this package and adds that color as its own line on the current transmittal. The items more menu can still add the whole paint package.",
+          term: "Transmittal",
+          text: "On a paint row more menu under Send to. Saves this package and adds that color as its own line on the current transmittal. The items more menu can still add the whole paint package.",
         },
       ],
     },
