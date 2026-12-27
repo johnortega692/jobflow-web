@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { FieldToolsOrderViewModal } from "../components/fieldTools/FieldToolsOrderViewModal";
+import { MaterialOrderPoViewModal } from "../components/fieldTools/MaterialOrderPoViewModal";
 import { LastMinReceiptsModal } from "../components/fieldTools/LastMinReceiptsModal";
 import { PoSequencePanel } from "../components/fieldTools/PoSequencePanel";
 import { useAuth } from "../contexts/AuthContext";
@@ -719,25 +720,21 @@ export function ProjectPoPage() {
                             <PoReceiptIcon />
                           </button>
                         )}
-                        {row.source === "field_tools" ? (
-                          <button
-                            type="button"
-                            className="btn btn-ghost po-tracker-icon-btn"
-                            aria-label={`View PO ${row.poNumber}`}
-                            title="View"
-                            onClick={() =>
-                              setViewOrder({
-                                orderId: row.orderId,
-                                poNumber: row.poNumber,
-                                dispatchId: row.dispatchId,
-                              })
-                            }
-                          >
-                            <PoViewIcon />
-                          </button>
-                        ) : (
-                          <span className="muted small">PDF</span>
-                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost po-tracker-icon-btn"
+                          aria-label={`View PO ${row.poNumber}`}
+                          title="View"
+                          onClick={() =>
+                            setViewOrder({
+                              orderId: row.orderId,
+                              poNumber: row.poNumber,
+                              dispatchId: row.dispatchId,
+                            })
+                          }
+                        >
+                          <PoViewIcon />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -763,7 +760,7 @@ export function ProjectPoPage() {
         />
       )}
 
-      {viewOrder && viewRow && (
+      {viewOrder && viewRow && viewRow.source === "field_tools" && (
         <FieldToolsOrderViewModal
           orderId={viewOrder.orderId}
           poNumber={viewOrder.poNumber}
@@ -801,6 +798,19 @@ export function ProjectPoPage() {
               ),
             )
           }
+        />
+      )}
+
+      {viewOrder && viewRow && viewRow.source === "jobflow_material" && (
+        <MaterialOrderPoViewModal
+          poId={viewRow.orderId}
+          poNumber={viewOrder.poNumber}
+          receivedField={viewRow.receivedField}
+          completed={viewRow.completed}
+          trackingBusy={busyId === viewRow.dispatchId}
+          onToggleReceived={(next) => void toggleRow(viewRow, "receivedField", next)}
+          onToggleCompleted={(next) => void toggleRow(viewRow, "completed", next)}
+          onClose={() => setViewOrder(null)}
         />
       )}
     </div>

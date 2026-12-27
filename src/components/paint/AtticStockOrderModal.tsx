@@ -6,6 +6,7 @@ import type { ComposeEmailMethod } from "../../lib/paintUserSettings";
 import { composeEmailButtonLabel } from "../../lib/paintUserSettings";
 import { useLetterhead } from "../../contexts/LetterheadContext";
 import {
+  materialOrderItemsFromPaint,
   previewNextMaterialOrderPo,
   recordMaterialOrderPo,
   resolveMaterialOrderPo,
@@ -115,6 +116,7 @@ export function AtticStockOrderModal({
     setError(null);
     try {
       const poNumber = await resolveMaterialOrderPo({ jobNumber, overridePo: po.trim() });
+      const paintItems = selected.map((row) => row.item);
       await recordMaterialOrderPo({
         projectId,
         jobNumber,
@@ -124,9 +126,9 @@ export function AtticStockOrderModal({
         vendorLabel: vendor.name,
         createdBy,
         createdByName,
+        orderedItems: materialOrderItemsFromPaint(paintItems),
       });
       setPo(poNumber);
-      const paintItems = selected.map((row) => row.item);
       const plainBody = buildAtticStockEmailPlainBody(
         vendor,
         jobNumber,

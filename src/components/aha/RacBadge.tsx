@@ -1,4 +1,3 @@
-import { RAC_COLORS } from "../../lib/aha/rac";
 import type { RacLevel } from "../../lib/aha/types";
 
 const RAC_WORDS: Record<RacLevel, string> = {
@@ -14,11 +13,9 @@ type Props = {
 };
 
 export function RacBadge({ level, size }: Props) {
-  const colors = RAC_COLORS[level];
   return (
     <span
-      className={`aha-rac aha-rac--${size}`}
-      style={{ background: colors.background, color: colors.color }}
+      className={`aha-rac aha-rac--${size} aha-rac--${level}`}
       aria-label={`RAC ${level}, ${RAC_WORDS[level]}`}
     >
       {level}

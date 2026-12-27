@@ -351,7 +351,7 @@ export function FieldToolsOrderViewModal({
                 <img
                   src={haulOffPhoto}
                   alt="Haul out location"
-                  style={{ width: "100%", maxHeight: 320, objectFit: "contain", borderRadius: 8 }}
+                  style={{ width: "100%", maxHeight: 320, objectFit: "contain", borderRadius: "var(--radius)" }}
                 />
               </div>
             ) : null}

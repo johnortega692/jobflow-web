@@ -22,8 +22,8 @@
   list-style: none;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--mix-shade) 35%, transparent);
 }
 
 .job-search-combo-option {

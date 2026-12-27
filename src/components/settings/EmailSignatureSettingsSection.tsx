@@ -285,7 +285,7 @@ export function EmailSignatureSettingsSection({
     setError(null);
     try {
       const url = await uploadEmailSignatureLogo(user.id, file);
-      updateSignature({ signature_logo_url: url });
+      updateSignature({ signature_logo_url: await resolveLetterheadDisplayUrl(url) });
       setMessage("Email logo uploaded. Save to keep it.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Logo upload failed");

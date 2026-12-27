@@ -89,7 +89,7 @@
   right: 0;
   bottom: 0;
   z-index: 30;
-  box-shadow: -12px 0 32px color-mix(in srgb, black 45%, transparent);
+  box-shadow: -12px 0 32px color-mix(in srgb, var(--mix-shade) 45%, transparent);
 }
 
 .notes-dock--dragging {
@@ -358,14 +358,14 @@
   height: 1.35rem;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: transparent;
-  color: #8a9099;
+  color: var(--notes-muted);
   cursor: pointer;
 }
 
 .notes-dock-check:hover:not(:disabled) {
-  color: color-mix(in srgb, var(--ok) 70%, #8a9099);
+  color: color-mix(in srgb, var(--ok) 70%, var(--notes-muted));
 }
 
 .notes-dock-check.is-done,
@@ -394,7 +394,7 @@
   height: 1.2rem;
   padding: 0;
   border: none;
-  color: #8a9099;
+  color: var(--notes-muted);
 }
 
 .notes-dock-row .projects-followups-snooze-btn svg {

@@ -1,5 +1,3 @@
-import { RAIN_WATCH_BANNER_COLORS } from "../../lib/projectWeatherDisplay";
-
 export type RainWatchJob = {
   id: string;
   jobNumber: string;
@@ -16,13 +14,8 @@ type Props = {
 
 export function ProjectsRainWatchBanner({ jobs, active, onShowOnly, onOpen }: Props) {
   if (!jobs.length) return null;
-  const colors = RAIN_WATCH_BANNER_COLORS;
   return (
-    <div
-      className="projects-rain-watch"
-      role="status"
-      style={{ background: colors.background, color: colors.color, borderColor: colors.border }}
-    >
+    <div className="projects-rain-watch" role="status">
       <div className="projects-rain-watch-copy">
         <p className="projects-rain-watch-title">Rain watch</p>
         <ul className="projects-rain-watch-jobs">
@@ -40,7 +33,6 @@ export function ProjectsRainWatchBanner({ jobs, active, onShowOnly, onOpen }: Pr
       <button
         type="button"
         className={`projects-rain-watch-action${active ? " projects-rain-watch-action--on" : ""}`}
-        style={{ background: colors.actionBackground, color: colors.actionColor }}
         aria-pressed={active}
         onClick={onShowOnly}
       >

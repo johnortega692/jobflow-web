@@ -111,7 +111,7 @@ function ForemanMultiSelect({
           margin: 0,
           padding: "4px 8px",
           border: "1px solid var(--border)",
-          borderRadius: 8,
+          borderRadius: "var(--radius)",
           background: "var(--bg-elevated)",
           color: "var(--text)",
           cursor: "pointer",
@@ -130,7 +130,7 @@ function ForemanMultiSelect({
                   gap: 4,
                   maxWidth: "100%",
                   padding: "1px 4px 1px 8px",
-                  borderRadius: 999,
+                  borderRadius: "var(--radius)",
                   background: "var(--surface2)",
                   color: "var(--text)",
                   fontSize: 12,
@@ -193,9 +193,9 @@ function ForemanMultiSelect({
             display: "flex",
             flexDirection: "column",
             border: "1px solid var(--border)",
-            borderRadius: 10,
+            borderRadius: "var(--radius)",
             background: "var(--surface)",
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.4)",
+            boxShadow: "0 12px 32px color-mix(in srgb, var(--mix-shade) 40%, transparent)",
           }}
         >
           <div style={{ padding: 8, borderBottom: "1px solid var(--border)" }}>
@@ -267,7 +267,7 @@ function ForemanMultiSelect({
                 margin: 0,
                 padding: "4px 10px",
                 border: "1px solid var(--border)",
-                borderRadius: 8,
+                borderRadius: "var(--radius)",
                 background: "var(--surface2)",
                 color: "var(--text)",
                 cursor: "pointer",

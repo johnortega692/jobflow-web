@@ -6,9 +6,13 @@ import { DeliveryAddressModal } from "../components/wallcovering/DeliveryAddress
 import { useAuth } from "../contexts/AuthContext";
 import { useLetterhead } from "../contexts/LetterheadContext";
 import {
+  materialOrderItemsFromFrp,
+  materialOrderItemsFromTrack,
+  materialOrderItemsFromWallcovering,
   previewNextMaterialOrderPo,
   recordMaterialOrderPo,
   resolveMaterialOrderPo,
+  type MaterialOrderPoItem,
   type MaterialOrderPoScope,
 } from "../lib/materialOrderPo";
 import { loadContactDirectory } from "../lib/contactDirectory";
@@ -805,6 +809,7 @@ export function ProjectOrdersPage() {
     poNumber?: string;
     /** Job code for PO sequence (defaults to active material/FWP code). */
     poJobCode?: string;
+    orderedItems: MaterialOrderPoItem[];
     download: (poNumber: string) => Promise<void>;
   }): Promise<string> {
     const poNumber = await consumePoNumber(input.poNumber, input.poJobCode ?? activePoJobCode);
@@ -819,6 +824,7 @@ export function ProjectOrdersPage() {
       deliveryAddress: input.address,
       createdBy: user?.id ?? null,
       createdByName: profile.name.trim() || user?.email || "",
+      orderedItems: input.orderedItems,
     });
     return poNumber;
   }
@@ -829,6 +835,7 @@ export function ProjectOrdersPage() {
     vendor?: string,
     poNumber?: string,
   ): Promise<string> {
+    const formItems = wallcoveringItemsToOrderForm(items, vendor);
     return issueOrderPdf({
       scope: "wallcovering",
       jobNumber: wcJobNumber,
@@ -837,6 +844,7 @@ export function ProjectOrdersPage() {
       vendorLabel: vendor,
       poNumber,
       poJobCode: materialPoJobCode,
+      orderedItems: materialOrderItemsFromWallcovering(formItems),
       download: async (po) => {
         await downloadWallcoveringOrderForm(
           {
@@ -845,7 +853,7 @@ export function ProjectOrdersPage() {
             delivery_address: address,
             specifier: specifierNameWithAddress(project.architect, project.jobInfo),
             po_number: po,
-            items: wallcoveringItemsToOrderForm(items, vendor),
+            items: formItems,
           },
           branding,
           deliverySettings,
@@ -861,6 +869,7 @@ export function ProjectOrdersPage() {
     poNumber?: string,
   ): Promise<string> {
     if (!frpCatalog) throw new Error("FRP catalog unavailable.");
+    const formItems = frpItemsToOrderForm(items, frpCatalog);
     return issueOrderPdf({
       scope: "frp",
       jobNumber: wcJobNumber,
@@ -869,6 +878,7 @@ export function ProjectOrdersPage() {
       vendorLabel: vendor,
       poNumber,
       poJobCode: materialPoJobCode,
+      orderedItems: materialOrderItemsFromFrp(formItems),
       download: async (po) => {
         await downloadFrpOrderForm(
           {
@@ -877,7 +887,7 @@ export function ProjectOrdersPage() {
             delivery_address: address,
             specifier: specifierNameWithAddress(project.architect, project.jobInfo),
             po_number: po,
-            items: frpItemsToOrderForm(items, frpCatalog),
+            items: formItems,
           },
           branding,
           deliverySettings,
@@ -899,6 +909,7 @@ export function ProjectOrdersPage() {
     void loadTrackUsage().then(setTrackUsage);
     const jobNumber = fwpNum || wcJobNumber;
     const jobName = fwpName || wcJobName;
+    const formItems = trackItemsToOrderForm(items);
     return issueOrderPdf({
       scope: "fwp",
       jobNumber,
@@ -907,6 +918,7 @@ export function ProjectOrdersPage() {
       vendorLabel: vendor,
       poNumber,
       poJobCode: fwpPoJobCode,
+      orderedItems: materialOrderItemsFromTrack(formItems),
       download: async (po) => {
         await downloadTrackOrderForm(
           {
@@ -916,7 +928,7 @@ export function ProjectOrdersPage() {
             specifier: specifierNameWithAddress(project.architect, project.jobInfo),
             manufacturer: "APS",
             po_number: po,
-            items: trackItemsToOrderForm(items),
+            items: formItems,
           },
           branding,
           deliverySettings,

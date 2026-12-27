@@ -90,7 +90,7 @@
   margin: 0;
   padding: 0.55rem 0.7rem;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -99,7 +99,7 @@
 }
 
 .aha-list-row:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--mix-wash) 3%, transparent);
 }
 
 .aha-list-row:focus-visible,
@@ -158,7 +158,7 @@
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   text-align: left;
   cursor: pointer;
 }
@@ -279,7 +279,7 @@
   margin: 0;
   padding: 0.2rem 0.55rem 0.2rem 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface2);
   color: inherit;
   font: inherit;
@@ -297,9 +297,9 @@
   overflow: auto;
   padding: 0.3rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--bg-elevated);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--mix-shade) 35%, transparent);
 }
 
 .aha-switcher-option {
@@ -310,7 +310,7 @@
   margin: 0;
   padding: 0.45rem 0.55rem;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -337,17 +337,17 @@
 
 .aha-ready-pill {
   padding: 0.28rem 0.65rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, #eab308 22%, transparent);
-  color: #f5c451;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--rac-moderate) 22%, transparent);
+  color: var(--rac-moderate-text);
   font-size: 0.8rem;
   font-weight: 650;
   white-space: nowrap;
 }
 
 .aha-ready-pill--done {
-  background: color-mix(in srgb, #2f7d4a 24%, transparent);
-  color: #86efac;
+  background: color-mix(in srgb, var(--rac-low) 24%, transparent);
+  color: var(--phase-2-text);
 }
 
 .aha-tabs {
@@ -381,8 +381,8 @@
 
 .aha-tab-badge {
   padding: 1px 6px;
-  border-radius: 10px;
-  background: #222b40;
+  border-radius: var(--radius);
+  background: var(--aha-badge);
   color: var(--muted);
   font-size: 11px;
   line-height: 1.4;
@@ -392,14 +392,14 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #eab308;
+  background: var(--rac-moderate);
   flex: 0 0 auto;
 }
 
 .aha-job-badge {
   padding: 1px 4px;
-  border: 1px solid #3a4460;
-  border-radius: 4px;
+  border: 1px solid var(--aha-border);
+  border-radius: var(--radius);
   color: var(--muted);
   font-size: 10px;
   letter-spacing: 0.04em;
@@ -431,7 +431,7 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-size: 0.62rem;
   font-weight: 700;
 }
@@ -514,7 +514,7 @@
   margin-top: 0.25rem;
   padding: 0.3rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -523,7 +523,7 @@
   margin: 0;
   padding: 0.4rem 0.5rem;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: none;
   color: inherit;
   font: inherit;
@@ -532,11 +532,11 @@
 }
 
 .aha-more-menu button:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--mix-wash) 4%, transparent);
 }
 
 .aha-more-menu .aha-more-delete {
-  color: #f87171;
+  color: var(--aha-danger);
 }
 
 .aha-readiness-item {
@@ -557,7 +557,7 @@
 }
 
 .aha-input--needed {
-  box-shadow: inset 0 0 0 1px #eab308;
+  box-shadow: inset 0 0 0 1px var(--rac-moderate);
 }
 
 .aha-kicker {
@@ -593,6 +593,19 @@
   color: var(--muted);
 }
 
+.aha-step-block {
+  border-radius: var(--radius);
+  transition: background-color 0.12s ease;
+}
+
+.aha-step-block:hover {
+  background: var(--surface2);
+}
+
+.aha-step-block:hover .aha-step-num {
+  background: var(--bg-elevated);
+}
+
 .aha-step-block + .aha-step-block {
   margin-top: 0.35rem;
   padding-top: 0.7rem;
@@ -610,7 +623,7 @@
 .aha-step-block--dragover {
   outline: 2px dashed var(--accent);
   outline-offset: -2px;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .aha-step-num {
@@ -698,13 +711,13 @@
 }
 
 .aha-bullet--hazard {
-  background: rgba(234, 179, 8, 0.18);
-  color: #eab308;
+  background: color-mix(in srgb, var(--rac-moderate) 18%, transparent);
+  color: var(--rac-moderate);
 }
 
 .aha-bullet--control {
-  background: rgba(47, 125, 74, 0.22);
-  color: #5fd38d;
+  background: color-mix(in srgb, var(--rac-low) 22%, transparent);
+  color: var(--status-ok);
 }
 
 .aha-ref-chips {
@@ -719,7 +732,7 @@
   max-width: 100%;
   padding: 0.12rem 0.45rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface2);
   font-size: 0.72rem;
   font-weight: 600;
@@ -795,7 +808,7 @@
   margin-top: 0.7rem;
   padding: 0.85rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--bg) 45%, var(--surface));
 }
 
@@ -905,6 +918,14 @@
   border-top: 1px solid var(--border);
 }
 
+.aha-grid-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+.aha-grid-table tbody tr:hover td {
+  background: var(--surface2);
+}
+
 .aha-grid-table input,
 .aha-grid-table select,
 .aha-grid-table textarea {
@@ -923,7 +944,7 @@
   min-height: 0;
   padding: 0.4rem 0.45rem;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   resize: none;
   overflow: hidden;
@@ -931,7 +952,7 @@
 }
 
 .aha-cell-input:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--mix-wash) 3%, transparent);
 }
 
 .aha-cell-input:focus {
@@ -1101,12 +1122,12 @@
   height: 8px;
   margin-top: 0.28rem;
   border-radius: 50%;
-  background: #eab308;
+  background: var(--rac-moderate);
   flex: 0 0 auto;
 }
 
 .aha-readiness-item--ok .aha-readiness-dot {
-  background: #2f7d4a;
+  background: var(--rac-low);
 }
 
 .aha-rail .segmented-control {
@@ -1145,12 +1166,12 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #eab308;
+  background: var(--rac-moderate);
   flex: 0 0 auto;
 }
 
 .aha-dirty-note {
-  color: #eab308;
+  color: var(--rac-moderate);
   font-size: 0.75rem;
   font-weight: 700;
 }
@@ -1159,10 +1180,30 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-weight: 750;
   line-height: 1;
   flex: 0 0 auto;
+}
+
+.aha-rac--E {
+  background: var(--rac-extreme);
+  color: var(--rac-on);
+}
+
+.aha-rac--H {
+  background: var(--rac-high);
+  color: var(--rac-on);
+}
+
+.aha-rac--M {
+  background: var(--rac-moderate);
+  color: var(--rac-moderate-on);
+}
+
+.aha-rac--L {
+  background: var(--rac-low);
+  color: var(--rac-on);
 }
 
 .aha-rac--30 {
@@ -1180,7 +1221,7 @@
 .aha-rac--48 {
   width: 48px;
   height: 48px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   font-size: 1.25rem;
 }
 
@@ -1276,7 +1317,7 @@
 
 .aha-preview-group {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 0.45rem 0.6rem;
 }
 

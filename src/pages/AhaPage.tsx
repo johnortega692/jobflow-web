@@ -50,7 +50,7 @@ import {
   cleanAhaStep,
   copyLibrarySteps,
 } from "../lib/aha/display";
-import { RAC_COLORS, ahaNumber, overallRac } from "../lib/aha/rac";
+import { ahaNumber, overallRac } from "../lib/aha/rac";
 import type { AhaLibraryItem, AhaStandard, AhaStatus, ProjectAha } from "../lib/aha/types";
 import { useTradeDraftDirty } from "../lib/useTradeDraftDirty";
 import type { ProjectForm } from "../types/database";
@@ -719,10 +719,7 @@ export function AhaPage() {
                   <div className="aha-rac-legend">
                     {RAC_KEY.map((item) => (
                       <span key={item.level} className="aha-legend-item">
-                        <span
-                          className="aha-legend-pip"
-                          style={{ background: RAC_COLORS[item.level].background, color: RAC_COLORS[item.level].color }}
-                        >
+                        <span className={`aha-legend-pip aha-rac--${item.level}`}>
                           {item.level}
                         </span>
                         {item.level === "E" ? "Extreme" : item.label}

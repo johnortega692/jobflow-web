@@ -85,7 +85,7 @@
   width: auto;
   max-width: 11rem;
   margin-top: 0;
-  color-scheme: dark;
+  color-scheme: inherit;
 }
 
 .project-notes-waiting {
@@ -218,7 +218,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0.12rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface2);
   color: var(--text-secondary);
@@ -265,9 +265,9 @@
   min-width: 7.5rem;
   padding: 0.3rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-elevated);
-  box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--mix-shade) 35%, transparent);
 }
 
 .project-notes-snooze-menu .btn {

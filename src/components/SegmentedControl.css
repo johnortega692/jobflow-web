@@ -4,7 +4,7 @@
   align-items: stretch;
   gap: 0.25rem;
   padding: 0.2rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius);
   background: var(--surface2);
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   box-shadow:
@@ -18,15 +18,15 @@
   bottom: 0.2rem;
   left: 0;
   width: 0;
-  border-radius: 0.35rem;
+  border-radius: var(--radius);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--accent) 72%, white),
+    color-mix(in srgb, var(--accent) 72%, var(--mix-lift)),
     var(--accent)
   );
   box-shadow:
     0 2px 8px color-mix(in srgb, var(--accent) 50%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    inset 0 1px 0 color-mix(in srgb, var(--mix-lift) 25%, transparent);
   pointer-events: none;
   z-index: 0;
   transition:
@@ -39,7 +39,7 @@
   z-index: 1;
   padding: 0.35rem 0.85rem;
   border: none;
-  border-radius: 0.35rem;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font-size: 0.82rem;
@@ -53,7 +53,7 @@
 }
 
 .segmented-control__btn--active {
-  color: white;
+  color: var(--on-accent);
   font-weight: 600;
   background: transparent;
 }

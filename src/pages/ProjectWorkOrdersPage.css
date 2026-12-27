@@ -23,7 +23,7 @@
   min-height: 44px;
   margin: 0;
   padding: 0.15rem 0.2rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: var(--text);
   cursor: pointer;
 }
@@ -100,7 +100,7 @@
   max-width: 100%;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -111,7 +111,7 @@
   margin: 0;
   padding: 0.35rem 0.7rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -163,7 +163,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -280,7 +280,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0.12rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface2);
   color: var(--muted);
@@ -315,10 +315,10 @@
   display: inline-flex;
   align-items: center;
   padding: 0.12rem 0.5rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #a78bfa 40%, var(--border));
-  background: color-mix(in srgb, #a78bfa 16%, var(--surface));
-  color: color-mix(in srgb, #7c3aed 70%, var(--text));
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--phase-prime) 40%, var(--border));
+  background: color-mix(in srgb, var(--phase-prime) 16%, var(--surface));
+  color: color-mix(in srgb, var(--hue-violet) 70%, var(--text));
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.3;
@@ -368,7 +368,7 @@
   min-width: 0;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface2);
 }
 
@@ -393,7 +393,7 @@
   display: grid;
   gap: 0.1rem;
   padding: 0.4rem 0.35rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   text-align: center;
 }
@@ -485,8 +485,8 @@
   margin-top: 0.35rem;
   object-fit: contain;
   object-position: left center;
-  background: #fff;
-  border-radius: 4px;
+  background: var(--paper);
+  border-radius: var(--radius);
 }
 
 .field-tag-photo-head {
@@ -513,14 +513,14 @@
   border: 1px solid var(--border);
   background: none;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .field-tag-photos img {
   display: block;
   width: 72px;
   height: 56px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   object-fit: cover;
   background: var(--surface);
 }
@@ -532,7 +532,7 @@
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgba(0, 0, 0, 0.72);
+  background: color-mix(in srgb, var(--mix-shade) 72%, transparent);
 }
 
 .field-tag-lightbox-frame {
@@ -551,15 +551,15 @@
 .field-tag-lightbox-bar {
   width: min(960px, 92vw);
   justify-content: space-between;
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .field-tag-lightbox img {
   max-width: min(960px, 92vw);
   max-height: 78vh;
   object-fit: contain;
-  background: #fff;
-  border-radius: 8px;
+  background: var(--paper);
+  border-radius: var(--radius);
 }
 
 @media (max-width: 760px) {

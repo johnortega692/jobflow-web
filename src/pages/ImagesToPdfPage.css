@@ -19,8 +19,8 @@
   min-height: 180px;
   padding: 1.5rem;
   border: 2px dashed var(--border);
-  border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.02);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--mix-wash) 2%, transparent);
   cursor: pointer;
   text-align: center;
 }
@@ -34,8 +34,8 @@
 }
 
 .images-pdf-drop.is-over {
-  border-color: #60a5fa;
-  background: rgba(59, 130, 246, 0.12);
+  border-color: var(--hue-blue);
+  background: color-mix(in srgb, var(--focus-blue) 12%, transparent);
 }
 
 .images-pdf-drop-title {
@@ -79,22 +79,22 @@
   border: 1px solid var(--border);
   background: transparent;
   color: inherit;
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 0.25rem 0.75rem;
   cursor: pointer;
 }
 
 .images-pdf-zoom button.is-selected {
-  border-color: #60a5fa;
-  background: rgba(59, 130, 246, 0.18);
+  border-color: var(--hue-blue);
+  background: color-mix(in srgb, var(--focus-blue) 18%, transparent);
 }
 
 .images-pdf-stage {
   height: min(78vh, 920px);
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: #111;
+  border-radius: var(--radius);
+  background: var(--preview-stage-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -146,7 +146,7 @@
   gap: 0.45rem;
   padding: 0.55rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: var(--radius);
   background: var(--surface, transparent);
   cursor: grab;
 }
@@ -156,7 +156,7 @@
 }
 
 .images-pdf-item.is-selected {
-  border-color: #60a5fa;
+  border-color: var(--hue-blue);
 }
 
 .images-pdf-thumb {
@@ -176,8 +176,8 @@
   width: 100%;
   height: 88px;
   object-fit: contain;
-  background: rgba(0, 0, 0, 0.18);
-  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--mix-shade) 18%, transparent);
+  border-radius: var(--radius);
 }
 
 .images-pdf-item-copy {

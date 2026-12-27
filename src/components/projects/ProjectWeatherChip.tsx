@@ -1,4 +1,4 @@
-import { WEATHER_CHIP_COLORS, type WeatherChip, type WeatherChipKind } from "../../lib/projectWeatherDisplay";
+import { type WeatherChip, type WeatherChipKind } from "../../lib/projectWeatherDisplay";
 
 type Props = {
   chip: WeatherChip;
@@ -64,12 +64,10 @@ function WeatherIcon({ kind }: { kind: WeatherChipKind }) {
 }
 
 export function ProjectWeatherChip({ chip, onOpen, plain = false }: Props) {
-  const colors = WEATHER_CHIP_COLORS[chip.tone];
   return (
     <button
       type="button"
       className={`project-weather-chip project-weather-chip--${chip.tone}${plain ? " project-weather-chip--plain" : ""}`}
-      style={plain ? { color: colors.color } : { background: colors.background, color: colors.color }}
       onClick={(event) => {
         event.stopPropagation();
         onOpen();

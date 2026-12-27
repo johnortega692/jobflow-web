@@ -62,8 +62,12 @@ export function Layout() {
           <ToolsNavMenu />
         </nav>
         <div className="topbar-right">
-          <UserAccountMenu profile={profile} email={user?.email} onSignOut={() => signOut()} />
-          {!roleLoading && isAdmin && <span className="topbar-admin-badge">Admin</span>}
+          <UserAccountMenu
+            profile={profile}
+            email={user?.email}
+            isAdmin={!roleLoading && isAdmin}
+            onSignOut={() => signOut()}
+          />
         </div>
       </header>
       <main className="main-content">

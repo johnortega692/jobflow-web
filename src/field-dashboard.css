@@ -32,6 +32,11 @@
   background: var(--fd-bg);
 }
 
+.field-dashboard.field-dashboard--office {
+  --fd-bg: var(--bg);
+  background: var(--bg);
+}
+
 .field-dashboard.field-dashboard--dark {
   color-scheme: dark;
   --fd-bg: #12151c;
@@ -58,6 +63,11 @@
   --fd-warn-bg: #3d3420;
   --fd-warn-border: #6b5a2e;
   --fd-warn-text: #f0d48a;
+}
+
+.field-dashboard.field-dashboard--office.field-dashboard--dark {
+  --fd-bg: var(--bg);
+  background: var(--bg);
 }
 
 .field-dashboard.field-dashboard--mobile {

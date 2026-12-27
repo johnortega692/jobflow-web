@@ -5,7 +5,7 @@
 
 .cor-log-drop {
   border: 1px dashed var(--border, #c5cdd4);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 0.9rem 1rem;
   text-align: center;
   color: var(--muted, #5c6b76);
@@ -13,8 +13,8 @@
 }
 
 .cor-log-drop.is-over {
-  border-color: var(--accent, #3b82f6);
-  background: rgba(59, 130, 246, 0.08);
+  border-color: var(--accent, var(--focus-blue));
+  background: color-mix(in srgb, var(--focus-blue) 8%, transparent);
 }
 
 .cor-log-actions {
@@ -32,7 +32,7 @@
 }
 
 .cor-log-row.is-selected {
-  background: var(--bg-muted, rgba(0, 0, 0, 0.04));
+  background: var(--bg-muted, color-mix(in srgb, var(--mix-shade) 4%, transparent));
 }
 
 .cor-log-table-wrap .num {

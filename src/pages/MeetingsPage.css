@@ -49,7 +49,7 @@
   max-width: 16rem;
   padding: 0.15rem 0.35rem 0.15rem 0.65rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface2);
   color: var(--text);
   font-size: 12px;
@@ -84,8 +84,8 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--mix-shade) 40%, transparent);
 }
 
 .paint-meeting-download-menu button {
@@ -96,7 +96,7 @@
   border: 0;
   color: var(--text);
   padding: 0.5rem 0.65rem;
-  border-radius: 7px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -263,7 +263,7 @@
   margin: 0;
   padding: 0.15rem 0.25rem;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text);
   font-size: 0.95rem;
@@ -276,7 +276,7 @@
 }
 
 .paint-meeting-head-fields input[type="date"] {
-  color-scheme: dark;
+  color-scheme: inherit;
 }
 
 .paint-meeting-attendee,
@@ -308,7 +308,7 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -337,7 +337,7 @@
   justify-content: space-between;
   gap: 0.5rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 0.25rem 0.35rem 0.25rem 0.65rem;
   font-size: 0.85rem;
 }
@@ -393,7 +393,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -466,7 +466,7 @@
   margin: 0;
   padding: 0.05rem 0.4rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font-size: 0.68rem;
@@ -541,7 +541,7 @@
 .paint-meeting-jump a {
   flex: 0 0 auto;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 0.25rem 0.7rem;
   background: var(--surface);
   font-size: 0.85rem;
@@ -554,7 +554,7 @@
   width: auto;
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 0.25rem 0.7rem;
   background: transparent;
   color: var(--muted);
@@ -580,7 +580,7 @@
   width: auto;
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 0.3rem 0.7rem;
   background: var(--surface2);
   color: var(--text);

@@ -14,9 +14,9 @@ type Props = {
 type DragMode = "move" | "nw" | "ne" | "sw" | "se";
 
 const COLORS: Record<ScanBoxKind, string> = {
-  ewo: "#dc2626",
-  job: "#2563eb",
-  date: "#059669",
+  ewo: "var(--scan-ewo)",
+  job: "var(--scan-job)",
+  date: "var(--scan-date)",
 };
 
 const LABELS: Record<ScanBoxKind, string> = {

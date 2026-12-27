@@ -644,7 +644,7 @@ export function AhaLibrarySettingsSection({
             templates
               .filter((item) => !item.archived && (scopeFilter === "all" || item.scope === scopeFilter))
               .map((item) => (
-              <div key={item.id} className="row-between">
+              <div key={item.id} className="row-between aha-library-row">
                 <div>
                   <strong>{item.name}</strong>
                   <p className="muted small">
@@ -669,7 +669,7 @@ export function AhaLibrarySettingsSection({
                 {templates
                   .filter((item) => item.archived && (scopeFilter === "all" || item.scope === scopeFilter))
                   .map((item) => (
-                    <div key={item.id} className="row-between">
+                    <div key={item.id} className="row-between aha-library-row">
                       <div>
                         <strong>{item.name}</strong>
                         <p className="muted small">

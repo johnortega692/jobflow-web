@@ -127,21 +127,21 @@ export const HOURS_PER_MAN_WEEK = 40;
 export type ManpowerPhaseColor = { bg: string; border: string; text: string };
 
 export const MANPOWER_PHASE_PALETTE: ManpowerPhaseColor[] = [
-  { bg: "rgba(37, 99, 235, 0.18)", border: "#2563eb", text: "#93c5fd" },
-  { bg: "rgba(22, 163, 74, 0.18)", border: "#16a34a", text: "#86efac" },
-  { bg: "rgba(202, 138, 4, 0.2)", border: "#ca8a04", text: "#fde047" },
-  { bg: "rgba(147, 51, 234, 0.18)", border: "#9333ea", text: "#d8b4fe" },
-  { bg: "rgba(219, 39, 119, 0.18)", border: "#db2777", text: "#f9a8d4" },
-  { bg: "rgba(234, 88, 12, 0.18)", border: "#ea580c", text: "#fdba74" },
-  { bg: "rgba(8, 145, 178, 0.18)", border: "#0891b2", text: "#67e8f9" },
-  { bg: "rgba(101, 163, 13, 0.18)", border: "#65a30d", text: "#bef264" },
+  { bg: "var(--phase-1-bg)", border: "var(--phase-1)", text: "var(--phase-1-text)" },
+  { bg: "var(--phase-2-bg)", border: "var(--phase-2)", text: "var(--phase-2-text)" },
+  { bg: "var(--phase-3-bg)", border: "var(--phase-3)", text: "var(--phase-3-text)" },
+  { bg: "var(--phase-4-bg)", border: "var(--phase-4)", text: "var(--phase-4-text)" },
+  { bg: "var(--phase-5-bg)", border: "var(--phase-5)", text: "var(--phase-5-text)" },
+  { bg: "var(--phase-6-bg)", border: "var(--phase-6)", text: "var(--phase-6-text)" },
+  { bg: "var(--phase-7-bg)", border: "var(--phase-7)", text: "var(--phase-7-text)" },
+  { bg: "var(--phase-8-bg)", border: "var(--phase-8)", text: "var(--phase-8-text)" },
 ];
 
 /** @deprecated Prefer phaseColorAtIndex — coat palette kept for old CSS vars. */
 export const PHASE_COLORS: Record<LegacyManpowerPhaseId, ManpowerPhaseColor> = {
-  prime: { bg: "rgba(167, 139, 250, 0.22)", border: "#a78bfa", text: "#c4b5fd" },
-  final: { bg: "rgba(79, 140, 255, 0.2)", border: "#4f8cff", text: "#9ec0ff" },
-  punch: { bg: "rgba(45, 212, 191, 0.18)", border: "#2dd4bf", text: "#5eead4" },
+  prime: { bg: "var(--phase-prime-bg)", border: "var(--phase-prime)", text: "var(--phase-prime-text)" },
+  final: { bg: "var(--phase-final-bg)", border: "var(--phase-final)", text: "var(--phase-final-text)" },
+  punch: { bg: "var(--phase-punch-bg)", border: "var(--phase-punch)", text: "var(--phase-punch-text)" },
 };
 
 export function phaseColorAtIndex(index: number): ManpowerPhaseColor {

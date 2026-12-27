@@ -5,6 +5,7 @@ import type { FieldToolsOrder, FieldToolsOrderType } from "../types/fieldToolsOr
 import { poOrderedItemLabels } from "./fieldToolsOrderView";
 import {
   listMaterialOrderPosForJobs,
+  materialOrderPoItemLabel,
   materialOrderScopeLabel,
   updateMaterialOrderPoTracking,
 } from "./materialOrderPo";
@@ -253,7 +254,9 @@ export async function listPoDispatchesForJobs(lookups: PoJobLookup[]): Promise<F
       paperReceiptAt: null,
       paperReceiptBy: "",
       paintEntered: false,
-      orderedItems: [materialOrderScopeLabel(row.scope)],
+      orderedItems: row.orderedItems.length
+        ? row.orderedItems.map(materialOrderPoItemLabel)
+        : [materialOrderScopeLabel(row.scope)],
       lastMinPlaced: "",
       lastMinAmount: "",
     };

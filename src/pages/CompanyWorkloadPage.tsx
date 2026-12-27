@@ -1,15 +1,32 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CompanyWorkloadCalendar } from "../components/workload/CompanyWorkloadCalendar";
 import {
   fetchCompanyManpowerActiveCrew,
   fetchCompanyManpowerActiveProjects,
   fetchCompanyManpowerWorkload,
 } from "../lib/companyManpowerWorkload";
-import { readWorkloadDarkMode, writeWorkloadDarkMode } from "../lib/fieldViewPrefs";
+import { readOfficeTheme } from "../lib/officeTheme";
 import "../field-dashboard.css";
 
+function useOfficeDarkMode(): boolean {
+  const [darkMode, setDarkMode] = useState(() => readOfficeTheme() === "dark");
+
+  useEffect(() => {
+    const sync = () => setDarkMode(readOfficeTheme() === "dark");
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    window.addEventListener("storage", sync);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  return darkMode;
+}
+
 export function CompanyWorkloadPage() {
-  const [darkMode, setDarkMode] = useState(readWorkloadDarkMode);
+  const darkMode = useOfficeDarkMode();
 
   const fetchWeeks = useCallback(
     (fromWeek: string, toWeek: string) => fetchCompanyManpowerWorkload(fromWeek, toWeek),
@@ -19,13 +36,8 @@ export function CompanyWorkloadPage() {
   const fetchActiveCrew = useCallback(() => fetchCompanyManpowerActiveCrew(), []);
   const fetchActiveProjects = useCallback(() => fetchCompanyManpowerActiveProjects(), []);
 
-  const handleDarkModeChange = useCallback((value: boolean) => {
-    setDarkMode(value);
-    writeWorkloadDarkMode(value);
-  }, []);
-
   return (
-    <div className={`field-dashboard${darkMode ? " field-dashboard--dark" : ""}`}>
+    <div className={`field-dashboard field-dashboard--office${darkMode ? " field-dashboard--dark" : ""}`}>
       <div className="stack field-workload-page" style={{ maxWidth: 1200, margin: "0 auto" }}>
         <div>
           <h1 className="field-workload-page-title">Company workload</h1>
@@ -40,7 +52,7 @@ export function CompanyWorkloadPage() {
           fetchActiveProjects={fetchActiveProjects}
           loadingMessage="Loading company workload…"
           darkMode={darkMode}
-          onDarkModeChange={handleDarkModeChange}
+          showThemeToggle={false}
         />
       </div>
     </div>

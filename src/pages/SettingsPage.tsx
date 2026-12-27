@@ -26,6 +26,7 @@ import { WorkOrderSettingsSection } from "../components/settings/WorkOrderSettin
 import { useAuth } from "../contexts/AuthContext";
 import { useLetterhead } from "../contexts/LetterheadContext";
 import { uploadLetterheadLogo } from "../lib/letterheadSettings";
+import { resolveLetterheadDisplayUrl } from "../lib/letterheadLogo";
 import { LetterheadLogoImg } from "../components/LetterheadLogoImg";
 import { useSettingsDirtyTracker } from "../lib/useSettingsDirtyTracker";
 import { jobRoleLabel } from "../types/jobRoles";
@@ -317,7 +318,7 @@ export function SettingsPage() {
     setMessage(null);
     try {
       const url = await uploadLetterheadLogo(user.id, file, { orgShared: isAdmin });
-      setSettings({ logo_url: url });
+      setSettings({ logo_url: await resolveLetterheadDisplayUrl(url) });
       setMessage("Logo uploaded. Save to keep it.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Logo upload failed");
@@ -333,7 +334,7 @@ export function SettingsPage() {
     setMessage(null);
     try {
       const url = await uploadLetterheadLogo(user.id, file, { orgShared: isAdmin, kind: "label" });
-      setSettings({ label_logo_url: url });
+      setSettings({ label_logo_url: await resolveLetterheadDisplayUrl(url) });
       setMessage("Label logo uploaded. Save to keep it.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Label logo upload failed");
@@ -349,7 +350,7 @@ export function SettingsPage() {
     setMessage(null);
     try {
       const url = await uploadLetterheadLogo(user.id, file, { orgShared: isAdmin, kind: "field" });
-      setSettings({ field_tools_logo_url: url });
+      setSettings({ field_tools_logo_url: await resolveLetterheadDisplayUrl(url) });
       setMessage("Field Tools logo uploaded. Save to keep it.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Field Tools logo upload failed");

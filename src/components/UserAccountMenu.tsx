@@ -1,13 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { UserHeaderIdentity } from "./UserHeaderIdentity";
+import { readOfficeTheme, writeOfficeTheme, type OfficeTheme } from "../lib/officeTheme";
 import type { UserProfile } from "../types/userProfile";
 
 type Props = {
   profile: UserProfile;
   email?: string | null;
+  isAdmin?: boolean;
   onSignOut: () => void;
 };
+
+function initialsFor(name: string, email?: string | null): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  const local = email?.trim().split("@")[0] ?? "";
+  return local ? local.slice(0, 2).toUpperCase() : "?";
+}
 
 function ChevronIcon({ up }: { up: boolean }) {
   return (
@@ -114,11 +123,14 @@ function SignOutIcon() {
   );
 }
 
-export function UserAccountMenu({ profile, email, onSignOut }: Props) {
+export function UserAccountMenu({ profile, email, isAdmin = false, onSignOut }: Props) {
   const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useState<OfficeTheme>(() => readOfficeTheme());
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const hasIdentity = Boolean(profile.name.trim() || profile.title.trim() || email?.trim());
+  const name = profile.name.trim() || email?.trim() || "Account";
+  const title = profile.title.trim();
+  const menuEmail = email?.trim() || profile.email.trim();
 
   useEffect(() => {
     if (!open) return;
@@ -144,6 +156,11 @@ export function UserAccountMenu({ profile, email, onSignOut }: Props) {
     };
   }, [open]);
 
+  function chooseTheme(next: OfficeTheme) {
+    writeOfficeTheme(next);
+    setTheme(next);
+  }
+
   return (
     <div className="user-account-menu" ref={rootRef}>
       <button
@@ -155,18 +172,27 @@ export function UserAccountMenu({ profile, email, onSignOut }: Props) {
         aria-label="Account menu"
         onClick={() => setOpen((value) => !value)}
       >
-        {hasIdentity ? (
-          <UserHeaderIdentity profile={profile} email={email} />
-        ) : (
-          <span className="user-header-identity-line">Account</span>
-        )}
+        <span className="user-account-menu-avatar" aria-hidden="true">
+          {initialsFor(profile.name, email)}
+        </span>
+        <span className="user-account-menu-name">{name}</span>
         <span className="user-account-menu-chevron">
           <ChevronIcon up={open} />
         </span>
       </button>
 
       {open ? (
-        <div id={menuId} className="user-account-menu-dropdown" role="menu">
+        <div id={menuId} className="user-account-menu-dropdown user-account-menu-panel" role="menu">
+          <div className="user-account-menu-header">
+            <div className="user-account-menu-header-name">
+              <strong>{name}</strong>
+              {isAdmin ? <span className="user-account-admin-badge">Admin</span> : null}
+            </div>
+            {title ? <span className="user-account-menu-header-title">{title}</span> : null}
+            {menuEmail ? <span className="user-account-menu-header-email">{menuEmail}</span> : null}
+          </div>
+          <div className="user-account-menu-divider" role="separator" />
+          <div className="user-account-menu-label">Tools</div>
           <Link
             to="/brush-out-request"
             role="menuitem"
@@ -188,6 +214,29 @@ export function UserAccountMenu({ profile, email, onSignOut }: Props) {
             <span>Field view</span>
           </Link>
           <div className="user-account-menu-divider" role="separator" />
+          <div className="user-account-menu-label" id={`${menuId}-appearance`}>
+            Appearance
+          </div>
+          <div className="user-account-theme" role="group" aria-labelledby={`${menuId}-appearance`}>
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={theme === "light"}
+              className="user-account-theme-btn"
+              onClick={() => chooseTheme("light")}
+            >
+              Light
+            </button>
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={theme === "dark"}
+              className="user-account-theme-btn"
+              onClick={() => chooseTheme("dark")}
+            >
+              Dark
+            </button>
+          </div>
           <Link
             to="/settings"
             role="menuitem"
@@ -201,7 +250,7 @@ export function UserAccountMenu({ profile, email, onSignOut }: Props) {
           <button
             type="button"
             role="menuitem"
-            className="user-account-menu-item"
+            className="user-account-menu-item user-account-menu-item--danger"
             onClick={() => {
               setOpen(false);
               onSignOut();
