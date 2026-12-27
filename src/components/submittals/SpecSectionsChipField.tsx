@@ -10,7 +10,7 @@ import {
 type Props = {
   selected: string[];
   disabled?: boolean;
-  maxSections: number;
+  maxSections?: number;
   onAdd: (section: string) => void;
   onRemove: (index: number) => void;
 };
@@ -22,7 +22,7 @@ export function SpecSectionsChipField({ selected, disabled, maxSections, onAdd, 
   const [catalog, setCatalog] = useState<string[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const atCap = selected.length >= maxSections;
+  const atCap = typeof maxSections === "number" && selected.length >= maxSections;
 
   useEffect(() => {
     let cancelled = false;

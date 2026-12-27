@@ -5,6 +5,7 @@ import {
   imageFileFromDataTransfer,
   type ExtractedPaintRow,
 } from "../lib/paintImageImport";
+import type { PaintProduct } from "../lib/paintCatalog";
 
 type PreviewState = {
   rows: ExtractedPaintRow[];
@@ -12,11 +13,17 @@ type PreviewState = {
 };
 
 type Props = {
-  onImported: (rows: ExtractedPaintRow[]) => void;
+  onImported?: (rows: ExtractedPaintRow[], sections?: string[]) => boolean | void;
+  products?: PaintProduct[];
+  sheens?: string[];
+  specSections?: string[];
+  existingLabelsBySection?: string[][];
   /** Kept for call-site compatibility; drop zone layout is the same either way. */
   layout?: "stack" | "row";
   /** When set, the paint items card is the drop target and the standalone zone is not rendered. */
   children?: (zone: ImportZone) => ReactNode;
+  /** Hand the file to the Import schedule page instead of opening the review popup. */
+  onFilePicked?: (file: File) => void | Promise<void>;
 };
 
 export type ImportZone = {
@@ -91,7 +98,15 @@ function SpinnerIcon() {
   );
 }
 
-export function PaintImageImport({ onImported, children }: Props) {
+export function PaintImageImport({
+  onImported,
+  products,
+  sheens,
+  specSections,
+  existingLabelsBySection,
+  children,
+  onFilePicked,
+}: Props) {
   const zoneRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -125,10 +140,12 @@ export function PaintImageImport({ onImported, children }: Props) {
     setPreview({ rows, imageUrl });
   }
 
-  function confirmPreview(rows: ExtractedPaintRow[]) {
-    onImported(rows);
+  function confirmPreview(rows: ExtractedPaintRow[], sections: string[]) {
+    const ok = onImported?.(rows, sections);
+    if (ok === false) return false;
     setLastCount(rows.length);
     closePreview();
+    return true;
   }
 
   function cancelImport() {
@@ -151,6 +168,18 @@ export function PaintImageImport({ onImported, children }: Props) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError("Choose an image file (PNG, JPG, etc.).");
+      return;
+    }
+
+    if (onFilePicked && (file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg"))) {
+      setError("SVG files cannot be used for paint schedule import. Choose a PNG, JPG, or another photo.");
+      return;
+    }
+
+    if (onFilePicked) {
+      setError(null);
+      void onFilePicked(file);
+      if (inputRef.current) inputRef.current.value = "";
       return;
     }
 
@@ -278,6 +307,10 @@ export function PaintImageImport({ onImported, children }: Props) {
           <PaintImportPreviewModal
             rows={preview.rows}
             imageUrl={preview.imageUrl}
+            products={products}
+            sheens={sheens}
+            specSections={specSections}
+            existingLabelsBySection={existingLabelsBySection}
             onConfirm={confirmPreview}
             onCancel={closePreview}
           />
@@ -388,6 +421,10 @@ export function PaintImageImport({ onImported, children }: Props) {
         <PaintImportPreviewModal
           rows={preview.rows}
           imageUrl={preview.imageUrl}
+          products={products}
+          sheens={sheens}
+          specSections={specSections}
+          existingLabelsBySection={existingLabelsBySection}
           onConfirm={confirmPreview}
           onCancel={closePreview}
         />

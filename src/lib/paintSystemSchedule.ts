@@ -19,7 +19,7 @@ import {
 import { sectionHasAttachment, sortSdsSectionsBySpec } from "./sdsSectionModel";
 import {
   leadSpecSection,
-  paintItemSpecScope,
+  paintItemSpecSection,
   type PaintItem,
   type PaintPackageScheduleSnapshot,
   type PaintSubmittalData,
@@ -563,7 +563,6 @@ export function packageSectionPrimerHint(
 /** Spec sections actually used by the paint schedule, lead first. */
 export function paintScheduleSpecLabel(paint: PaintSubmittalData): string {
   const lead = leadSpecSection(paint).trim();
-  const secondary = paint.spec_sections?.[1]?.trim() ?? "";
   const labels: string[] = [];
   const seen = new Set<string>();
   const push = (value: string) => {
@@ -575,7 +574,7 @@ export function paintScheduleSpecLabel(paint: PaintSubmittalData): string {
   };
   for (const item of paint.items) {
     if (paintItemIsPlaceholder(item) || !item.product.trim()) continue;
-    push(paintItemSpecScope(item) === "secondary" && secondary ? secondary : lead);
+    push(paintItemSpecSection(item, paint));
   }
   if (!labels.length) push(lead);
   return labels.join("; ");

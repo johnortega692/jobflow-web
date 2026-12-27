@@ -2,7 +2,11 @@
 
 import { emptyPaintItem, type PaintItem } from "../types/tradeDocuments";
 import { authFetch } from "./apiAuth";
-import { matchCatalogPaintProduct, type PaintProduct } from "./paintCatalog";
+import {
+  formatSheenSelection,
+  matchCatalogPaintProduct,
+  type PaintProduct,
+} from "./paintCatalog";
 
 export type ExtractedPaintRow = {
   label: string;
@@ -10,21 +14,127 @@ export type ExtractedPaintRow = {
   color: string;
   product?: string;
   sheen?: string;
+  surfaces?: string;
+  unclear?: boolean;
+  productCheck?: boolean;
+  sheenCheck?: boolean;
+  specIndex?: number;
 };
+
+function foldName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function splitImportList(value: string): string[] {
+  return value
+    .split(/\s*(?:,|;|\/|&|\band\b)\s*/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** Display hints must never be stored as product or sheen text. */
+export function savedImportedPaintText(value: string | undefined): string {
+  const trimmed = (value ?? "").trim();
+  const key = trimmed.toLowerCase();
+  if (!trimmed || key === "not listed" || key === "check") return "";
+  return trimmed;
+}
+
+function importedHintFlags(value: string | undefined): { text: string; check: boolean } {
+  const trimmed = (value ?? "").trim();
+  const key = trimmed.toLowerCase();
+  if (key === "check") return { text: "", check: true };
+  return { text: savedImportedPaintText(trimmed), check: false };
+}
+
+export function catalogPaintProductMatch(
+  products: PaintProduct[],
+  rawProduct: string,
+): PaintProduct | undefined {
+  const folded = foldName(rawProduct);
+  if (!folded) return undefined;
+  return products.find((product) => foldName(product.product) === folded);
+}
+
+/** Closest catalog name contained in the schedule wording. Never applied automatically. */
+export function suggestCatalogPaintProduct(
+  products: PaintProduct[],
+  rawProduct: string,
+): PaintProduct | undefined {
+  const folded = foldName(rawProduct);
+  if (!folded || catalogPaintProductMatch(products, rawProduct)) return undefined;
+  const candidates = products.filter((product) => {
+    const name = foldName(product.product);
+    return Boolean(name) && (folded.startsWith(`${name} `) || name.startsWith(`${folded} `));
+  });
+  candidates.sort((a, b) => foldName(b.product).length - foldName(a.product).length);
+  return candidates[0];
+}
+
+/** Match catalog names when exact. Keep unmatched schedule wording. Blank stays blank. */
+export function prepareImportedPaintRow(
+  row: ExtractedPaintRow,
+  _products: PaintProduct[] = [],
+  sheens: string[] = [],
+): ExtractedPaintRow {
+  const product = "";
+  const manufacturer = row.manufacturer;
+
+  const sheenHint = importedHintFlags(row.sheen);
+  const rawSheen = sheenHint.text;
+  let sheen = "";
+  let sheenCheck = Boolean(row.sheenCheck || sheenHint.check);
+  if (rawSheen) {
+    const matched: string[] = [];
+    let unmatched = false;
+    for (const part of splitImportList(rawSheen)) {
+      const hit = sheens.find((option) => foldName(option) === foldName(part));
+      if (hit) {
+        if (!matched.some((item) => foldName(item) === foldName(hit))) matched.push(hit);
+      } else {
+        unmatched = true;
+        if (!matched.some((item) => foldName(item) === foldName(part))) matched.push(part);
+      }
+    }
+    sheen = formatSheenSelection(matched);
+    if (unmatched) sheenCheck = true;
+  }
+
+  return {
+    ...row,
+    manufacturer,
+    product,
+    sheen,
+    surfaces: (row.surfaces ?? "").trim(),
+    productCheck: false,
+    sheenCheck: Boolean(sheenCheck || row.unclear),
+  };
+}
 
 export function paintItemsFromExtractedRows(
   rows: ExtractedPaintRow[],
   products: PaintProduct[] = [],
 ): PaintItem[] {
   return rows.map((row) => {
-    const matched = matchCatalogPaintProduct(products, row.product ?? "", row.manufacturer);
+    const product = savedImportedPaintText(row.product);
+    const sheen = savedImportedPaintText(row.sheen);
+    const matched = matchCatalogPaintProduct(products, product, row.manufacturer);
+    const surfaces = (row.surfaces ?? "").trim();
     return {
       ...emptyPaintItem(),
       label: row.label,
       manufacturer: matched.manufacturer || row.manufacturer,
       color: row.color,
-      product: matched.product,
-      sheen: (row.sheen ?? "").trim(),
+      product: product || matched.product,
+      sheen,
+      note: surfaces,
+      show_note: Boolean(surfaces),
+      spec_index: row.specIndex ?? 0,
     };
   });
 }
@@ -68,7 +178,7 @@ export async function imageFileFromClipboard(): Promise<File | null> {
   return null;
 }
 
-const MAX_IMAGE_BYTES = 3_500_000;
+export const MAX_IMAGE_BYTES = 3_500_000;
 
 async function readApiJson(res: Response): Promise<{ items?: ExtractedPaintRow[]; error?: string }> {
   const text = await res.text();

@@ -13,6 +13,7 @@ import { ProjectRfisPage } from "./pages/ProjectRfisPage";
 import { RfiEditorPage } from "./pages/RfiEditorPage";
 import { SubmittalsPage } from "./pages/SubmittalsPage";
 import { PaintSubmittalsPage } from "./pages/PaintSubmittalsPage";
+import { PaintImportedSchedulePage, PaintScheduleImportPage } from "./pages/PaintScheduleImportPage";
 import { WallcoveringSubmittalsPage } from "./pages/WallcoveringSubmittalsPage";
 import { TransmittalPage } from "./pages/TransmittalPage";
 import { SdsPacketPage } from "./pages/SdsPacketPage";
@@ -87,6 +88,9 @@ export default function App() {
               <Route path="submittals" element={<SubmittalsHubLayout />}>
                 <Route index element={<SubmittalsPage />} />
                 <Route path="paint" element={<PaintSubmittalsPage />} />
+                <Route path="paint/import-schedule" element={<PaintScheduleImportPage />} />
+                <Route path="paint/imported-schedule" element={<PaintImportedSchedulePage />} />
+                <Route path="paint/imported-schedule/:importId" element={<PaintImportedSchedulePage />} />
                 <Route path="wallcovering" element={<WallcoveringSubmittalsPage />} />
                 <Route path="frp" element={<FrpSubmittalsPage />} />
                 <Route path="package" element={<SdsPacketPage />} />

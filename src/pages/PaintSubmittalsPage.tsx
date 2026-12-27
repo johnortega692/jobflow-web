@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { HelpButton } from "../components/help/HelpButton";
 import { HelpFrame } from "../components/help/HelpFrame";
 import { StartRevisionFromHistoryModal } from "../components/submittals/StartRevisionFromHistoryModal";
@@ -8,6 +8,7 @@ import { AtticStockOrderModal } from "../components/paint/AtticStockOrderModal";
 import { EmailVendorModal } from "../components/paint/EmailVendorModal";
 import { PaintOrderSamplesModal } from "../components/paint/PaintOrderSamplesModal";
 import { ImportBrushoutPrepModal } from "../components/paint/ImportBrushoutPrepModal";
+import { PaintAddMenu } from "../components/paint/PaintAddMenu";
 import { PaintBulkAddModal } from "../components/paint/PaintBulkAddModal";
 import { PaintSubmittalMetaPanel } from "../components/paint/PaintSubmittalMetaPanel";
 import { PaintItemRow } from "../components/paint/PaintItemRow";
@@ -27,7 +28,6 @@ import {
   type PaintProduct,
 } from "../lib/paintCatalog";
 import {
-  applyPaintAutoLabels,
   dropPaintPlaceholders,
   paintColorColumnCh,
   paintItemsReadiness,
@@ -35,7 +35,13 @@ import {
 } from "../lib/paintItemLabels";
 import { paintRevisionChangeLabel } from "../lib/paintBrushouts";
 import { syncApprovedBrushoutPrimers } from "../lib/approvedBrushouts";
-import { paintItemsFromExtractedRows, type ExtractedPaintRow } from "../lib/paintImageImport";
+import {
+  discardPaintScheduleDraft,
+  listCompletedPaintScheduleImports,
+  loadOpenPaintScheduleDraft,
+  setPendingPaintScheduleFile,
+  type PaintScheduleImportRecord,
+} from "../lib/paintScheduleImport";
 import { icbiProjectManager, icbiSuperEmail, icbiSuperintendent, jobArchitectAddressOneLine, jobFullAddressOneLine, projectPrintInfo } from "../lib/jobInfo";
 import { downloadPaintSubmittal } from "../lib/paintSubmittalPrint";
 import {
@@ -75,20 +81,27 @@ import { useTradeDraftDirty } from "../lib/useTradeDraftDirty";
 import { useUnsavedNavigationGuard } from "../contexts/UnsavedNavigationContext";
 import type { ProjectForm } from "../types/database";
 import {
+  applyPaintDraftAutoLabels,
   defaultPaintSubmittal,
   emptyPaintItem,
-  leadSpecSection,
   normalizePaintSubmittal,
   normalizeSdsPacket,
   normalizeTransmittal,
+  paintAnySpecShowFloor,
   paintDualSpecEnabled,
-  paintItemSpecScope,
+  paintItemSpecIndex,
+  paintItemSpecSection,
+  paintSpecAssignment,
+  paintSpecAutoLabel,
   paintSpecSectionShortLabel,
+  paintSpecSectionsOf,
+  paintSpecShowFloor,
   paintSubjectForType,
+  setPaintSpecAutoLabel,
+  setPaintSpecShowFloor,
   withPaintSpecSections,
   type BrushoutPrepLink,
   type PaintItem,
-  type PaintItemSpecScope,
   type PaintSubmittalData,
   type SdsPacketData,
   type SubmittalHistoryEntry,
@@ -110,6 +123,8 @@ export function PaintSubmittalsPage() {
   const { user } = useAuth();
   const { branding, profile } = useLetterhead();
   const { project, projectId, setProject } = useOutletContext<Ctx>();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { tradeData, saving, error, setError, save, loading } = useProjectTradeData(projectId);
   const [draft, setDraft] = useState<PaintSubmittalData>(defaultPaintSubmittal());
   const [history, setHistory] = useState<SubmittalHistoryEntry[]>([]);
@@ -119,6 +134,7 @@ export function PaintSubmittalsPage() {
   const [colors, setColors] = useState<PaintColorsDb | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkSpecIndex, setBulkSpecIndex] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [startRevisionOpen, setStartRevisionOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -129,17 +145,21 @@ export function PaintSubmittalsPage() {
   const [toolbarMenu, setToolbarMenu] = useState<"new" | "order" | null>(null);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingDraft, setTrackingDraft] = useState("");
-  const [itemsMenu, setItemsMenu] = useState<"add" | "more" | null>(null);
+  const [itemsMenu, setItemsMenu] = useState<"more" | null>(null);
   const [focusNewOnly, setFocusNewOnly] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const itemsActionsRef = useRef<HTMLDivElement>(null);
   const trackingSkipCommitRef = useRef(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [importDraft, setImportDraft] = useState<PaintScheduleImportRecord | null>(null);
+  const [completedImports, setCompletedImports] = useState<PaintScheduleImportRecord[]>([]);
+  const [importStoreError, setImportStoreError] = useState<string | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const [trackerBusy, setTrackerBusy] = useState(false);
   const [transmittalBusy, setTransmittalBusy] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
-  const [dragOverScope, setDragOverScope] = useState<PaintItemSpecScope | null>(null);
+  const [dragOverScope, setDragOverScope] = useState<number | null>(null);
   const [clearItemsConfirm, setClearItemsConfirm] = useState(false);
   const [userSettings, setUserSettings] = useState<Awaited<ReturnType<typeof loadPaintUserSettings>> | null>(
     null,
@@ -217,6 +237,42 @@ export function PaintSubmittalsPage() {
       syncBaseline({ draft: d, history: h });
     }
   }, [loading, tradeData, syncBaseline]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [open, completed] = await Promise.all([
+        loadOpenPaintScheduleDraft(projectId),
+        listCompletedPaintScheduleImports(projectId),
+      ]);
+      if (cancelled) return;
+      if (open.error || completed.error) {
+        setImportStoreError(open.error?.message ?? completed.error?.message ?? null);
+        setImportDraft(null);
+        setCompletedImports([]);
+        return;
+      }
+      setImportStoreError(null);
+      setImportDraft(open.draft);
+      setCompletedImports(completed.rows);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  useEffect(() => {
+    const show = searchParams.get("show");
+    if (!show || loading) return;
+    const ids = show.split(",").map((id) => id.trim()).filter(Boolean);
+    const first = ids
+      .map((id) => document.querySelector(`[data-paint-item-id="${CSS.escape(id)}"]`))
+      .find((node) => node instanceof HTMLElement);
+    if (first instanceof HTMLElement) {
+      first.scrollIntoView({ block: "center" });
+      first.classList.add("paint-item-row--shown");
+    }
+  }, [draft.items, loading, searchParams]);
 
   useEffect(() => {
     if (!toolbarMenu) return;
@@ -369,10 +425,8 @@ export function PaintSubmittalsPage() {
     return draft.items.filter((item) => paintRevisionChangeLabel(item, previouslyOrderedItems) === "NEW").length;
   }, [draft.items, previouslyOrderedItems, showRevisionChange]);
   const autoLabel = draft.auto_label !== false;
+  const specSections = paintSpecSectionsOf(draft);
   const secondaryOn = paintDualSpecEnabled(draft);
-  const secondaryLabel = paintSpecSectionShortLabel(draft.spec_sections?.[1] ?? "");
-  const secondarySection = draft.spec_sections?.[1] ?? "";
-  const leadSection = draft.spec_sections?.[0] ?? draft.spec_section;
   const itemsReadiness = useMemo(
     () => paintItemsReadiness(omitCatalogPrimerItems(draft.items, catalogProducts)),
     [draft.items, catalogProducts],
@@ -387,11 +441,9 @@ export function PaintSubmittalsPage() {
   }, [draft.items, catalogProducts]);
   const productPacket = useMemo(() => normalizeSdsPacket(tradeData.sds_packet), [tradeData.sds_packet]);
   const paintLinkGaps = useMemo(() => {
-    const lead = leadSpecSection(draft);
-    const secondary = draft.spec_sections?.[1]?.trim() ?? "";
     const groups = paintPackageGroupsFromSchedule(
       draft.items,
-      (item) => (paintItemSpecScope(item) === "secondary" && secondary ? secondary : lead),
+      (item) => paintItemSpecSection(item, draft),
       catalogProducts,
     );
     return paintPackageGaps(groups, productPacket.sections, productPacket.product_links);
@@ -413,32 +465,21 @@ export function PaintSubmittalsPage() {
     return { tone: "ok" as const, text: `Complete · all in Packet #${packageNumber}` };
   }, [itemsReadiness.missingColor, paintLinkGaps.scheduleOnly, productPacket.submittal_number]);
 
-  const primaryIndexed = useMemo(
-    () =>
+  const indexedBySpec = useMemo(() => {
+    const count = Math.max(1, specSections.length);
+    return Array.from({ length: count }, (_, specIndex) =>
       draft.items
         .map((item, index) => ({ item, index }))
-        .filter(({ item }) => !secondaryOn || paintItemSpecScope(item) === "primary")
+        .filter(({ item }) => !secondaryOn || paintItemSpecIndex(item, count) === specIndex)
         .filter(
           ({ item }) =>
             !focusNewOnly ||
             !showRevisionChange ||
             paintRevisionChangeLabel(item, previouslyOrderedItems) === "NEW",
         ),
-    [draft.items, secondaryOn, focusNewOnly, showRevisionChange, previouslyOrderedItems],
-  );
-  const secondaryIndexed = useMemo(
-    () =>
-      draft.items
-        .map((item, index) => ({ item, index }))
-        .filter(({ item }) => paintItemSpecScope(item) === "secondary")
-        .filter(
-          ({ item }) =>
-            !focusNewOnly ||
-            !showRevisionChange ||
-            paintRevisionChangeLabel(item, previouslyOrderedItems) === "NEW",
-        ),
-    [draft.items, focusNewOnly, showRevisionChange, previouslyOrderedItems],
-  );
+    );
+  }, [draft.items, secondaryOn, specSections.length, focusNewOnly, showRevisionChange, previouslyOrderedItems]);
+  const primaryIndexed = indexedBySpec[0] ?? [];
 
   useEffect(() => {
     if (!showRevisionChange) setFocusNewOnly(false);
@@ -464,12 +505,15 @@ export function PaintSubmittalsPage() {
     }));
   }
 
-  function addPaintRow(scope: PaintItemSpecScope = "primary") {
+  function addPaintRow(specIndex = 0) {
     updateDraft((d) => {
-      const enabled = d.auto_label !== false;
-      const row = emptyPaintItem();
-      row.spec_scope = scope;
-      if (enabled) row.label = paintRowAutoLabel(d.items.length);
+      const count = Math.max(1, paintSpecSectionsOf(d).length);
+      const enabled = paintSpecAutoLabel(d, specIndex);
+      const row = { ...emptyPaintItem(), ...paintSpecAssignment(specIndex) };
+      if (enabled) {
+        const inSpec = d.items.filter((item) => paintItemSpecIndex(item, count) === specIndex).length;
+        row.label = paintRowAutoLabel(inSpec);
+      }
       return { ...d, items: [...d.items, row] };
     });
   }
@@ -477,7 +521,7 @@ export function PaintSubmittalsPage() {
   function clearPaintItems() {
     updateDraft((d) => ({
       ...d,
-      items: withMaybeAutoLabels([emptyPaintItem()], d.auto_label !== false),
+      items: withMaybeAutoLabels([emptyPaintItem()], d),
     }));
     setClearItemsConfirm(false);
     setStatus("Cleared paint items. Save to keep changes.");
@@ -490,27 +534,28 @@ export function PaintSubmittalsPage() {
   }
 
   /** Move a row into a CSI table (append within that scope). Works even when the target table is empty. */
-  function moveItemToScope(from: number, scope: PaintItemSpecScope) {
+  function moveItemToScope(from: number, specIndex: number) {
     updateDraft((d) => {
       const current = d.items[from];
       if (!current) return d;
-      if (paintItemSpecScope(current) === scope) return d;
+      const count = Math.max(1, paintSpecSectionsOf(d).length);
+      if (paintItemSpecIndex(current, count) === specIndex) return d;
 
       const without = d.items.filter((_, i) => i !== from);
-      const moved = { ...current, spec_scope: scope };
+      const moved = { ...current, ...paintSpecAssignment(specIndex) };
       let insertAt = without.length;
 
       for (let i = without.length - 1; i >= 0; i--) {
-        if (paintItemSpecScope(without[i]!) === scope) {
+        if (paintItemSpecIndex(without[i]!, count) === specIndex) {
           insertAt = i + 1;
           break;
         }
       }
 
-      if (!without.some((item) => paintItemSpecScope(item) === scope)) {
-        if (scope === "primary") {
-          const firstSecondary = without.findIndex((item) => paintItemSpecScope(item) === "secondary");
-          insertAt = firstSecondary >= 0 ? firstSecondary : without.length;
+      if (!without.some((item) => paintItemSpecIndex(item, count) === specIndex)) {
+        if (specIndex === 0) {
+          const firstOther = without.findIndex((item) => paintItemSpecIndex(item, count) !== 0);
+          insertAt = firstOther >= 0 ? firstOther : without.length;
         } else {
           insertAt = without.length;
         }
@@ -518,7 +563,7 @@ export function PaintSubmittalsPage() {
 
       const next = [...without];
       next.splice(insertAt, 0, moved);
-      return { ...d, items: withMaybeAutoLabels(next, d.auto_label !== false) };
+      return { ...d, items: withMaybeAutoLabels(next, d) };
     });
   }
 
@@ -526,8 +571,9 @@ export function PaintSubmittalsPage() {
     indexedRows: { item: PaintItem; index: number }[],
     options: {
       showFloor: boolean;
+      autoLabel: boolean;
       ariaLabel: string;
-      scope: PaintItemSpecScope;
+      scope: number;
       emptyHint?: string;
     },
   ) {
@@ -598,7 +644,7 @@ export function PaintSubmittalsPage() {
             revisionChange={
               showRevisionChange ? paintRevisionChangeLabel(item, previouslyOrderedItems) : null
             }
-            autoLabel={autoLabel}
+            autoLabel={options.autoLabel}
             dragging={dragFrom === index}
             dragOver={dragOver === index}
             onChange={(patch) => patchItem(index, patch)}
@@ -632,7 +678,7 @@ export function PaintSubmittalsPage() {
                 if (!source) return d;
                 const copy = { ...source, special_order: false };
                 const items = [...d.items.slice(0, index + 1), copy, ...d.items.slice(index + 1)];
-                return { ...d, items: withMaybeAutoLabels(items, d.auto_label !== false) };
+                return { ...d, items: withMaybeAutoLabels(items, d) };
               })
             }
             onRemove={() =>
@@ -641,7 +687,7 @@ export function PaintSubmittalsPage() {
                   d.items.length > 1 ? d.items.filter((_, i) => i !== index) : d.items;
                 return {
                   ...d,
-                  items: withMaybeAutoLabels(filtered, d.auto_label !== false),
+                  items: withMaybeAutoLabels(filtered, d),
                 };
               })
             }
@@ -656,8 +702,8 @@ export function PaintSubmittalsPage() {
     );
   }
 
-  function withMaybeAutoLabels(items: PaintItem[], enabled: boolean): PaintItem[] {
-    return enabled ? applyPaintAutoLabels(items) : items;
+  function withMaybeAutoLabels(items: PaintItem[], draftState: PaintSubmittalData): PaintItem[] {
+    return applyPaintDraftAutoLabels({ ...draftState, items });
   }
 
   async function applyTrackToMaterialTracker(next: PaintSubmittalData, index: number, on: boolean) {
@@ -694,12 +740,10 @@ export function PaintSubmittalsPage() {
       setStatus("Choose a product on this row, then add it to the packet.");
       return;
     }
-    const lead = leadSpecSection(draft);
-    const secondary = draft.spec_sections?.[1]?.trim() ?? "";
     const groups = paintPackageGroupsForItem(
       item,
       draft.items,
-      (row) => (paintItemSpecScope(row) === "secondary" && secondary ? secondary : lead),
+      (row) => paintItemSpecSection(row, draft),
       catalogProducts,
     );
     if (!groups.length) {
@@ -777,11 +821,19 @@ export function PaintSubmittalsPage() {
       return;
     }
     updateDraft((d) => {
-      const enabled = d.auto_label !== false;
+      const count = Math.max(1, paintSpecSectionsOf(d).length);
+      const current = d.items[index];
+      const specIndex = current ? paintItemSpecIndex(current, count) : 0;
+      const enabled = paintSpecAutoLabel(d, specIndex);
       const items = d.items.map((item, i) => {
         if (i !== index) return item;
         const next = { ...item, ...patch };
-        if (enabled) next.label = paintRowAutoLabel(index);
+        if (enabled) {
+          const position = d.items
+            .slice(0, index + 1)
+            .filter((row) => paintItemSpecIndex(row, count) === specIndex).length - 1;
+          next.label = paintRowAutoLabel(Math.max(0, position));
+        }
         return next;
       });
       return { ...d, items };
@@ -790,12 +842,13 @@ export function PaintSubmittalsPage() {
 
   function reorderItems(from: number, to: number) {
     updateDraft((d) => {
-      const targetScope = paintItemSpecScope(d.items[to]!);
+      const count = Math.max(1, paintSpecSectionsOf(d).length);
+      const targetIndex = paintItemSpecIndex(d.items[to]!, count);
       const scoped = d.items.map((item, i) =>
-        i === from ? { ...item, spec_scope: targetScope } : item,
+        i === from ? { ...item, ...paintSpecAssignment(targetIndex) } : item,
       );
       const moved = moveItem(scoped, from, to);
-      return { ...d, items: withMaybeAutoLabels(moved, d.auto_label !== false) };
+      return { ...d, items: withMaybeAutoLabels(moved, d) };
     });
   }
 
@@ -813,21 +866,59 @@ export function PaintSubmittalsPage() {
     return window.confirm(`${parts.join("\n\n")}\n\nContinue?`);
   }
 
-  function onImported(rows: ExtractedPaintRow[]) {
-    const mapped = paintItemsFromExtractedRows(rows, products).map((item) => ({
-      ...item,
-      spec_scope: "primary" as const,
-    }));
-    updateDraft((d) => {
-      const existing = dropPaintPlaceholders(d.items);
-      const merged = [...existing, ...mapped];
-      const items = merged.length ? merged : [emptyPaintItem()];
-      return {
-        ...d,
-        items: withMaybeAutoLabels(items, d.auto_label !== false),
-      };
-    });
+  async function saveBeforeImport(): Promise<boolean> {
+    const dirty =
+      isDirty ||
+      Boolean(trackingOpen && trackingDraft.trim() && trackingDraft.trim() !== (draft.packet_tracking?.trim() ?? ""));
+    if (!dirty) return true;
+    const nextDraft = draftWithPendingTracking();
+    const ok = await persist(nextDraft, history);
+    if (!ok) {
+      setError((current) =>
+        current
+          ? `${current} The import page was not opened, and the paint edits are still here.`
+          : "Could not save the paint edits, so the import page was not opened.",
+      );
+      return false;
+    }
+    return true;
+  }
+
+  async function openImportSchedule(file?: File | null) {
+    if (file && (file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg"))) {
+      setError("SVG files cannot be used for paint schedule import. Choose a PNG, JPG, or another photo.");
+      return;
+    }
+    setImportBusy(true);
     setError(null);
+    const saved = await saveBeforeImport();
+    if (!saved) {
+      setImportBusy(false);
+      return;
+    }
+    const open = await loadOpenPaintScheduleDraft(projectId);
+    if (open.error) {
+      setImportStoreError(open.error.message);
+      setImportBusy(false);
+      return;
+    }
+    if (open.draft && file) {
+      const replace = window.confirm("An unfinished import is already open. Discard it and start a new import?");
+      if (!replace) {
+        setImportBusy(false);
+        navigate(`/projects/${projectId}/submittals/paint/import-schedule`);
+        return;
+      }
+      const discardError = await discardPaintScheduleDraft(open.draft);
+      if (discardError) {
+        setImportStoreError(discardError.message);
+        setImportBusy(false);
+        return;
+      }
+    }
+    if (file) setPendingPaintScheduleFile(file);
+    setImportBusy(false);
+    navigate(`/projects/${projectId}/submittals/paint/import-schedule`);
   }
 
   function loadHistoryItems(items: PaintItem[], replace: boolean) {
@@ -898,6 +989,7 @@ export function PaintSubmittalsPage() {
             date: draft.date,
             specSection: draft.spec_section,
             specSectionSecondary: draft.spec_sections?.[1],
+            specSections: draft.spec_sections,
             packetTracking: draft.packet_tracking,
           },
         );
@@ -995,6 +1087,7 @@ export function PaintSubmittalsPage() {
           submittal_number: nextDraft.submittal_number,
           package_type: nextDraft.package_type,
           spec_section: nextDraft.spec_section,
+          spec_sections: nextDraft.spec_sections,
         },
         logRow,
         autoOn,
@@ -1065,7 +1158,7 @@ export function PaintSubmittalsPage() {
       subject: paintSubjectForType("new"),
       auto_label: false,
       packet_tracking: undefined,
-      items: withMaybeAutoLabels([emptyPaintItem()], false),
+      items: [emptyPaintItem()],
     };
     const leadOnly = (draft.spec_sections?.[0] || draft.spec_section || "").trim();
     if (draft.packet_tracking?.trim()) {
@@ -1084,6 +1177,8 @@ export function PaintSubmittalsPage() {
             packageType: draft.package_type,
             date: draft.date,
             specSection: draft.spec_section,
+            specSectionSecondary: draft.spec_sections?.[1],
+            specSections: draft.spec_sections,
             packetTracking: draft.packet_tracking,
           },
         ),
@@ -1364,7 +1459,51 @@ export function PaintSubmittalsPage() {
         onCreateNextRevision={draftLocked ? onCreateRevision : undefined}
       />
 
-      <PaintImageImport onImported={onImported}>
+      {importStoreError ? <div className="banner banner-error">{importStoreError}</div> : null}
+      {importDraft ? (
+        <div className="banner paint-schedule-import-banner">
+          <span>An unfinished paint schedule import is saved.</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            onClick={() => void openImportSchedule()}
+          >
+            Resume
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            onClick={() => {
+              void discardPaintScheduleDraft(importDraft).then((discardError) => {
+                if (discardError) setImportStoreError(discardError.message);
+                else setImportDraft(null);
+              });
+            }}
+          >
+            Discard
+          </button>
+        </div>
+      ) : null}
+      {completedImports.length ? (
+        <div className="banner paint-schedule-import-banner">
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            onClick={() => {
+              void saveBeforeImport().then((ok) => {
+                if (ok) navigate(`/projects/${projectId}/submittals/paint/imported-schedule`);
+              });
+            }}
+          >
+            View imported schedule
+          </button>
+          {completedImports.length > 1 ? (
+            <span className="muted small">{completedImports.length} saved imports</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      <PaintImageImport onFilePicked={(file) => void openImportSchedule(file)}>
         {(zone) => (
       <section
         className={`card stack paint-items-section${zone.dragOver ? " paint-items-section--drop" : ""}`}
@@ -1411,12 +1550,14 @@ export function PaintSubmittalsPage() {
             ) : null}
           </div>
           <div className="paint-items-toolbar-actions" ref={itemsActionsRef}>
+            {!secondaryOn ? (
+              <>
             <button
               type="button"
-              className={`paint-toggle-btn${draft.show_floor === true ? " is-on" : ""}`}
-              aria-pressed={draft.show_floor === true}
-              title={secondaryOn ? "Location column on the primary table" : "Show the location column"}
-              onClick={() => setDraft({ ...draft, show_floor: draft.show_floor !== true })}
+              className={`paint-toggle-btn${paintSpecShowFloor(draft, 0) ? " is-on" : ""}`}
+              aria-pressed={paintSpecShowFloor(draft, 0)}
+              title="Show the location column"
+              onClick={() => updateDraft((d) => setPaintSpecShowFloor(d, 0, !paintSpecShowFloor(d, 0)))}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                 <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
@@ -1430,12 +1571,7 @@ export function PaintSubmittalsPage() {
               aria-pressed={autoLabel}
               title="Label rows in order"
               onClick={() => {
-                const enabled = !autoLabel;
-                updateDraft((d) => ({
-                  ...d,
-                  auto_label: enabled,
-                  items: enabled ? applyPaintAutoLabels(d.items) : d.items,
-                }));
+                updateDraft((d) => setPaintSpecAutoLabel(d, 0, !paintSpecAutoLabel(d, 0)));
               }}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -1444,6 +1580,17 @@ export function PaintSubmittalsPage() {
               </svg>
               Auto-label
             </button>
+            <PaintAddMenu
+              helpId="add-row"
+              bulkDisabled={catalogLoading}
+              onAddRow={() => addPaintRow(0)}
+              onAddMultiple={() => {
+                setBulkSpecIndex(0);
+                setBulkOpen(true);
+              }}
+            />
+              </>
+            ) : null}
             {showRevisionChange ? (
               <button
                 type="button"
@@ -1455,12 +1602,22 @@ export function PaintSubmittalsPage() {
                 New{newItemCount ? ` ${newItemCount}` : ""}
               </button>
             ) : null}
-            <span className="paint-items-actions-rule" aria-hidden />
             <button
               type="button"
               className="btn btn-secondary paint-items-action-btn paint-import-schedule-btn"
               title={zone.error ?? "Paste (Ctrl+V), drop an image, or choose a file"}
-              onClick={() => (zone.importing ? zone.cancelImport() : zone.openFilePicker())}
+              disabled={importBusy || saving}
+              onClick={() => {
+                if (zone.importing) {
+                  zone.cancelImport();
+                  return;
+                }
+                if (importDraft) {
+                  void openImportSchedule();
+                  return;
+                }
+                zone.openFilePicker();
+              }}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                 <path d="M4 8V5h4" />
@@ -1471,58 +1628,6 @@ export function PaintSubmittalsPage() {
               </svg>
               {zone.importing ? "Reading…" : "Import schedule"}
             </button>
-            {!secondaryOn && (
-              <div className="paint-items-menu-anchor paint-split-btn">
-                <button
-                  type="button"
-                  className="btn btn-secondary paint-items-action-btn paint-split-btn-main"
-                  data-help="add-row"
-                  onClick={() => addPaintRow("primary")}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                  Add row
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary paint-items-action-btn paint-split-btn-caret"
-                  aria-label="Add row options"
-                  aria-haspopup="menu"
-                  aria-expanded={itemsMenu === "add"}
-                  onClick={() => setItemsMenu((open) => (open === "add" ? null : "add"))}
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-                {itemsMenu === "add" ? (
-                  <div className="paint-items-menu" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setItemsMenu(null);
-                        addPaintRow("primary");
-                      }}
-                    >
-                      Add row
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={catalogLoading}
-                      onClick={() => {
-                        setItemsMenu(null);
-                        setBulkOpen(true);
-                      }}
-                    >
-                      Add multiple…
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            )}
             <div className="paint-items-menu-anchor">
               <button
                 type="button"
@@ -1612,67 +1717,82 @@ export function PaintSubmittalsPage() {
 
         {secondaryOn ? (
           <>
-            <div className="paint-items-scope-block">
-              <div className="paint-items-scope-heading">
-                <div>
-                  <h4>Primary · {leadSection || "Spec section"}</h4>
-                  <p className="muted small">{primaryIndexed.length} line(s)</p>
+            {specSections.map((section, specIndex) => {
+              const rows = indexedBySpec[specIndex] ?? [];
+              const shortLabel = specIndex === 0 ? "Primary" : paintSpecSectionShortLabel(section);
+              const isLead = specIndex === 0;
+              return (
+                <div className="paint-items-scope-block" key={`${section}-${specIndex}`}>
+                  <div className="paint-items-scope-heading">
+                    <div>
+                      <h4>
+                        {shortLabel} · {section || "Spec section"}
+                      </h4>
+                      <p className="muted small">
+                        {rows.length} line(s)
+                      </p>
+                    </div>
+                    <div className="paint-add-buttons">
+                      <button
+                        type="button"
+                        className={`paint-toggle-btn${paintSpecShowFloor(draft, specIndex) ? " is-on" : ""}`}
+                        aria-pressed={paintSpecShowFloor(draft, specIndex)}
+                        title={`Show the location column on ${shortLabel}`}
+                        onClick={() =>
+                          updateDraft((d) => setPaintSpecShowFloor(d, specIndex, !paintSpecShowFloor(d, specIndex)))
+                        }
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                          <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
+                          <circle cx="12" cy="10" r="2.5" />
+                        </svg>
+                        Location
+                      </button>
+                      <button
+                        type="button"
+                        className={`paint-toggle-btn${paintSpecAutoLabel(draft, specIndex) ? " is-on" : ""}`}
+                        aria-pressed={paintSpecAutoLabel(draft, specIndex)}
+                        title={`Label ${shortLabel} rows in order`}
+                        onClick={() =>
+                          updateDraft((d) => setPaintSpecAutoLabel(d, specIndex, !paintSpecAutoLabel(d, specIndex)))
+                        }
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                          <path d="M8 6h13M8 12h13M8 18h13" />
+                          <path d="M3 6h.01M3 12h.01M3 18h.01" />
+                        </svg>
+                        Auto-label
+                      </button>
+                      <PaintAddMenu
+                        helpId={isLead ? "add-row" : undefined}
+                        bulkDisabled={catalogLoading}
+                        onAddRow={() => addPaintRow(specIndex)}
+                        onAddMultiple={() => {
+                          setBulkSpecIndex(specIndex);
+                          setBulkOpen(true);
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {renderPaintItemsTable(rows, {
+                    showFloor: paintSpecShowFloor(draft, specIndex),
+                    autoLabel: paintSpecAutoLabel(draft, specIndex),
+                    ariaLabel: `${shortLabel} paint items`,
+                    scope: specIndex,
+                    emptyHint: focusNewOnly
+                      ? `No NEW colors in ${shortLabel}.`
+                      : `Drop rows here for ${shortLabel}`,
+                  })}
                 </div>
-                <div className="paint-add-buttons">
-                  <button type="button" className="btn btn-primary btn-small" data-help="add-row" onClick={() => addPaintRow("primary")}>
-                    + Add row
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-small"
-                    disabled={catalogLoading}
-                    onClick={() => setBulkOpen(true)}
-                  >
-                    Add multiple…
-                  </button>
-                </div>
-              </div>
-              {renderPaintItemsTable(primaryIndexed, {
-                showFloor: draft.show_floor === true,
-                ariaLabel: "Primary paint items",
-                scope: "primary",
-                emptyHint: focusNewOnly ? "No NEW colors in the primary spec." : "Drop rows here for the primary spec",
-              })}
-            </div>
-
-            <div className="paint-items-scope-block">
-              <div className="paint-items-scope-heading">
-                <div>
-                  <h4>
-                    {secondaryLabel} · {secondarySection}
-                  </h4>
-                  <p className="muted small">{secondaryIndexed.length} line(s) · no location column</p>
-                </div>
-                <div className="paint-add-buttons">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-small"
-                    onClick={() => addPaintRow("secondary")}
-                  >
-                    + Add row
-                  </button>
-                </div>
-              </div>
-              {renderPaintItemsTable(secondaryIndexed, {
-                showFloor: false,
-                ariaLabel: `${secondaryLabel} paint items`,
-                scope: "secondary",
-                emptyHint: focusNewOnly
-                  ? `No NEW colors in ${secondaryLabel}.`
-                  : `Drag ⠿ rows here from primary for ${secondaryLabel}`,
-              })}
-            </div>
+              );
+            })}
           </>
         ) : (
           renderPaintItemsTable(primaryIndexed, {
-            showFloor: draft.show_floor === true,
+            showFloor: paintSpecShowFloor(draft, 0),
+            autoLabel: paintSpecAutoLabel(draft, 0),
             ariaLabel: "Paint items",
-            scope: "primary",
+            scope: 0,
             emptyHint: focusNewOnly ? "No NEW colors on this revision." : undefined,
           })
         )}
@@ -1685,17 +1805,27 @@ export function PaintSubmittalsPage() {
         <PaintBulkAddModal
           products={products}
           sheenOptions={sheens}
-          autoLabel={autoLabel}
-          nextAutoLabelIndex={dropPaintPlaceholders(draft.items).length}
+          autoLabel={paintSpecAutoLabel(draft, bulkSpecIndex)}
+          nextAutoLabelIndex={
+            dropPaintPlaceholders(draft.items).filter(
+              (item) => paintItemSpecIndex(item, specSections.length) === bulkSpecIndex,
+            ).length
+          }
+          existingLabels={draft.items.map((item) => item.label)}
+          sectionLabels={draft.items
+            .filter((item) => paintItemSpecIndex(item, specSections.length) === bulkSpecIndex)
+            .map((item) => item.label)}
+          sectionLabel={
+            secondaryOn
+              ? `${bulkSpecIndex === 0 ? "Primary" : paintSpecSectionShortLabel(specSections[bulkSpecIndex] ?? "")} · ${specSections[bulkSpecIndex] || "Spec section"}`
+              : undefined
+          }
           onAdd={(items, opts) =>
             updateDraft((d) => {
               const kept = dropPaintPlaceholders(d.items);
-              const merged = [...kept, ...items];
-              if (opts.turnOffAutoLabel) {
-                return { ...d, auto_label: false, items: merged };
-              }
-              const enabled = d.auto_label !== false;
-              return { ...d, items: withMaybeAutoLabels(merged, enabled) };
+              const merged = [...kept, ...items.map((item) => ({ ...item, ...paintSpecAssignment(bulkSpecIndex) }))];
+              const next = opts.turnOffAutoLabel ? setPaintSpecAutoLabel({ ...d, items: merged }, bulkSpecIndex, false) : { ...d, items: merged };
+              return { ...next, items: withMaybeAutoLabels(next.items, next) };
             })
           }
           onClose={() => setBulkOpen(false)}
@@ -1760,7 +1890,7 @@ export function PaintSubmittalsPage() {
           pmName={icbiProjectManager(project.jobInfo)}
           items={omitCatalogPrimerItems(draft.items, catalogProducts)}
           vendors={userSettings.vendors}
-          includeLocation={draft.show_floor === true}
+          includeLocation={paintAnySpecShowFloor(draft)}
           onClose={() => setSamplesOpen(false)}
         />
       )}
@@ -1782,7 +1912,7 @@ export function PaintSubmittalsPage() {
           foremanEmail={project.jobInfo?.icbi_foreman_email}
           composeEmailMethod={userSettings.compose_email_method}
           previouslyOrderedItems={omitCatalogPrimerItems(previouslyOrderedItems, catalogProducts)}
-          includeItemFloor={draft.show_floor === true}
+          includeItemFloor={paintAnySpecShowFloor(draft)}
           onOrderVendor={async (vendor) => {
             const label = paintVendorLabelFromOrder(vendor);
             if (!label) return;

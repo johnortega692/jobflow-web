@@ -113,6 +113,7 @@ function paintDataFromHistory(entry: SubmittalHistoryEntry): PaintSubmittalData 
     spec_section: entry.spec_section,
     spec_section_secondary: entry.spec_section_secondary,
     spec_section_secondary_label: entry.spec_section_secondary_label,
+    spec_sections: entry.spec_sections,
     date: entry.date,
     items: entry.items as PaintItem[],
     revision_note: entry.revision_note,
@@ -155,7 +156,7 @@ function frpDataFromHistory(entry: SubmittalHistoryEntry): FrpSubmittalData {
   });
 }
 
-function resolvePaintData(
+export function resolvePaintData(
   tradeData: ProjectTradeData,
   submittalNumber: number,
 ): PaintSubmittalData | undefined {

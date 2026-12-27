@@ -67,6 +67,11 @@ export function buildRevisionDraftFromHistory(
         spec_section: entry.spec_section?.trim() || "09 91 23 - Interior Painting",
         spec_section_secondary: entry.spec_section_secondary?.trim() || undefined,
         spec_section_secondary_label: entry.spec_section_secondary_label?.trim() || undefined,
+        spec_sections: entry.spec_sections?.length
+          ? entry.spec_sections
+          : [entry.spec_section?.trim() || "09 91 23 - Interior Painting", entry.spec_section_secondary?.trim() || ""].filter(
+              Boolean,
+            ),
         date: formatToday(),
         items: items.length ? items : [emptyPaintItem()],
         revision_note: note,

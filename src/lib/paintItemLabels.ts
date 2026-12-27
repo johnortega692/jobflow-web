@@ -16,6 +16,22 @@ export function applyPaintAutoLabels(items: PaintItem[]): PaintItem[] {
   return items.map((item, index) => ({ ...item, label: paintRowAutoLabel(index) }));
 }
 
+/** Auto-label each spec table on its own: A, B, C within that table. */
+export function applyPaintAutoLabelsBySpec(
+  items: PaintItem[],
+  specIndexOf: (item: PaintItem) => number,
+  enabledForSpec: (specIndex: number) => boolean,
+): PaintItem[] {
+  const counters = new Map<number, number>();
+  return items.map((item) => {
+    const specIndex = specIndexOf(item);
+    if (!enabledForSpec(specIndex)) return item;
+    const next = counters.get(specIndex) ?? 0;
+    counters.set(specIndex, next + 1);
+    return { ...item, label: paintRowAutoLabel(next) };
+  });
+}
+
 /** Empty starter row (auto-label A, no color/product). Label alone does not count. */
 export function paintItemIsPlaceholder(item: PaintItem): boolean {
   return (

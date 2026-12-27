@@ -54,10 +54,10 @@ export function issueSubmittalDraft(
       packageType: issued.package_type,
       date: issued.date,
       specSection: issued.spec_section,
-      ...(scope === "paint" && "spec_section_secondary" in issued
+      ...(scope === "paint" && "spec_sections" in issued
         ? {
-            specSectionSecondary: issued.spec_section_secondary,
-            specSectionSecondaryLabel: issued.spec_section_secondary_label,
+            specSections: issued.spec_sections,
+            specSectionSecondary: issued.spec_sections?.[1],
           }
         : {}),
       ...(scope === "paint" && "packet_tracking" in issued ? { packetTracking: issued.packet_tracking } : {}),

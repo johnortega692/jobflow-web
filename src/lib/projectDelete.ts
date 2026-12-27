@@ -12,6 +12,7 @@ export type CompletedProjectRow = {
 
 const SDS_BUCKET = "sds-files";
 const RFI_BUCKET = "rfi-files";
+const PAINT_SCHEDULE_BUCKET = "paint-schedule-imports";
 
 function parseRfiAttachedFiles(data: unknown): string[] {
   if (!data || typeof data !== "object") return [];
@@ -69,9 +70,10 @@ async function cleanupProjectStorage(projectId: string): Promise<void> {
     workOrdersRes.data?.map((row) => parseWorkOrderData(row.data).source_storage_path).filter(Boolean) ?? [];
 
   const rfiPaths = rfisRes.data?.flatMap((row) => parseRfiAttachedFiles(row.data)) ?? [];
-  const [rfiPrefixPaths, sdsPrefixPaths] = await Promise.all([
+  const [rfiPrefixPaths, sdsPrefixPaths, paintSchedulePaths] = await Promise.all([
     listStoragePaths(RFI_BUCKET, projectId),
     listStoragePaths(SDS_BUCKET, projectId),
+    listStoragePaths(PAINT_SCHEDULE_BUCKET, projectId),
   ]);
 
   await Promise.all([
@@ -84,6 +86,7 @@ async function cleanupProjectStorage(projectId: string): Promise<void> {
       /* best-effort */
     }),
     removeStoragePaths(SDS_BUCKET, sdsPrefixPaths),
+    removeStoragePaths(PAINT_SCHEDULE_BUCKET, paintSchedulePaths),
   ]);
 }
 

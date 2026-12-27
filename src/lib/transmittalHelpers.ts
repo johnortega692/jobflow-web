@@ -340,7 +340,15 @@ export type PaintTransmittalSource = {
   submittal_number: number;
   package_type: string;
   spec_section: string;
+  spec_sections?: string[];
 };
+
+export function paintTransmittalSpecSections(paint: PaintTransmittalSource): string[] {
+  const sections = (paint.spec_sections ?? []).map((section) => section.trim()).filter(Boolean);
+  if (sections.length) return sections;
+  const lead = paint.spec_section.trim();
+  return lead ? [lead] : [""];
+}
 
 export function paintSubmittalAsPending(
   paint: PaintTransmittalSource,
@@ -362,31 +370,16 @@ export function paintSubmittalAsPending(
   });
 }
 
-function paintPendingIndex(
-  transmittal: TransmittalData,
-  paint: PaintTransmittalSource,
-  logRowId: string,
-): number {
+function paintPendingIndexes(transmittal: TransmittalData, paint: PaintTransmittalSource): number[] {
   const number = String(paint.submittal_number);
-  return (transmittal.pending_submittal_queue ?? []).findIndex((item) => {
-    if (logRowId && item.log_row_id.trim() === logRowId) return true;
-    return item.source === "paint_submittal" && item.trade_submittal_number.trim() === number;
-  });
+  return (transmittal.pending_submittal_queue ?? [])
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item.source === "paint_submittal" && item.trade_submittal_number.trim() === number)
+    .map(({ index }) => index);
 }
 
-function paintEnclosureAlreadyListed(
-  transmittal: TransmittalData,
-  pendingIndex: number,
-  logRowId: string,
-  description: string,
-): boolean {
-  const queue = transmittal.pending_submittal_queue ?? [];
-  const pendingId = pendingIndex >= 0 ? queue[pendingIndex]?.id : "";
-  return transmittal.enclosures.some((row) => {
-    if (logRowId && row.log_row_id?.trim() === logRowId) return true;
-    if (pendingId && row.pending_id === pendingId) return true;
-    return Boolean(description) && row.description.trim() === description;
-  });
+function paintSpecAlreadyListed(transmittal: TransmittalData, description: string): boolean {
+  return Boolean(description) && transmittal.enclosures.some((row) => row.description.trim() === description);
 }
 
 /** Add this paint package to the current transmittal enclosure list and turn on its sheet. */
@@ -396,48 +389,41 @@ export function addPaintSubmittalToTransmittal(
   logRow: SubmittalLogRow | null,
   autoAllowed: readonly TransmittalContentKey[] = defaultTransmittalContentAutoOn(),
 ): { transmittal: TransmittalData; added: boolean; already: boolean } {
-  const pending = logRow ? logRowAsPending(logRow) : paintSubmittalAsPending(paint, "");
-  const item: PendingSubmittalItem = {
-    ...pending,
-    source: pending.source || "paint_submittal",
-    trade_submittal_number: pending.trade_submittal_number.trim() || String(paint.submittal_number),
-  };
-  const logRowId = item.log_row_id.trim();
-  const pendingIndex = paintPendingIndex(transmittal, paint, logRowId);
-  const description = logRow
-    ? stripPdfFilenameFromEnclosureDescription(logRowEnclosureDescription(logRow))
-    : pendingItemEnclosureDescription(item);
-  const already = paintEnclosureAlreadyListed(transmittal, pendingIndex, logRowId, description);
-
+  const specs = paintTransmittalSpecSections(paint);
+  const logRowId = logRow?.id?.trim() ?? "";
   let next = transmittal;
   let added = false;
-  if (!already) {
-    if (pendingIndex >= 0) {
-      const result = appendPendingToEnclosures(next, [pendingIndex]);
-      next = removePendingItems(result.transmittal, [pendingIndex]);
-      added = result.added > 0;
-    } else if (logRow?.id) {
-      const result = appendLogRowsToEnclosures(next, [logRow]);
-      next = result.transmittal;
-      added = result.added > 0;
-    } else {
-      const enclosures = [...next.enclosures.filter((row) => row.description.trim())];
-      enclosures.push({
-        ...emptyEnclosure(),
-        description,
-        included: true,
-        copies: "1",
-      });
-      next = { ...next, enclosures: enclosures.length ? enclosures : [emptyEnclosure()] };
-      added = true;
-    }
-  } else if (pendingIndex >= 0) {
-    next = removePendingItems(next, [pendingIndex]);
+  let attachedLogRow = Boolean(
+    logRowId && next.enclosures.some((row) => row.log_row_id?.trim() === logRowId),
+  );
+
+  for (const spec of specs) {
+    const item = paintSubmittalAsPending({ ...paint, spec_section: spec }, attachedLogRow ? "" : logRowId);
+    const description = pendingItemEnclosureDescription(item);
+    if (paintSpecAlreadyListed(next, description)) continue;
+    const enclosures = [...next.enclosures.filter((row) => row.description.trim())];
+    enclosures.push({
+      ...emptyEnclosure(),
+      description,
+      included: true,
+      copies: "1",
+      ...(attachedLogRow || !logRowId ? {} : { log_row_id: logRowId }),
+    });
+    next = { ...next, enclosures: enclosures.length ? enclosures : [emptyEnclosure()] };
+    added = true;
+    if (logRowId) attachedLogRow = true;
   }
 
-  next = applyPendingSheetIncludes(next, [item]);
-  next = applyInferredContentFlags(next, inferContentKeysFromPending(item), autoAllowed);
-  return { transmittal: next, added, already };
+  const pendingIndexes = paintPendingIndexes(next, paint);
+  if (pendingIndexes.length) next = removePendingItems(next, pendingIndexes);
+
+  const sheetItem = paintSubmittalAsPending(
+    { ...paint, spec_section: specs[0] ?? paint.spec_section },
+    logRowId,
+  );
+  next = applyPendingSheetIncludes(next, [sheetItem]);
+  next = applyInferredContentFlags(next, inferContentKeysFromPending(sheetItem), autoAllowed);
+  return { transmittal: next, added, already: !added };
 }
 
 export function paintItemTransmittalDescription(

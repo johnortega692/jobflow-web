@@ -7,13 +7,13 @@ import { normalizeTransmittalContract, type TransmittalContract } from "../lib/j
 import { normalizeTransmittalNumbersOnRead } from "../lib/transmittalPerContract.js";
 import { DEFAULT_TRANSMITTAL_REMARK } from "../lib/transmittalRemarks.js";
 import { normalizeSdsSection as normalizeSdsSectionRow, sortSdsSectionsBySpec } from "../lib/sdsSectionModel.js";
-import { applyPaintAutoLabels, paintItemsSuggestAutoLabel } from "../lib/paintItemLabels.js";
+import { applyPaintAutoLabelsBySpec, paintItemsSuggestAutoLabel } from "../lib/paintItemLabels.js";
 import { groupPaintItemsForPackage, paintPackageSectionsFromGroups } from "../lib/paintPackageLink.js";
 import { applyFrpAutoLabels, frpItemsSuggestAutoLabel, parseFrpQtyField } from "../lib/frpItemLabels.js";
 import { applyWcAutoLabels, parseWcQtyField, wcItemsHaveFloor, wcItemsSuggestAutoLabel } from "../lib/wcItemLabels.js";
 import { migrateTrackItems, normalizeWcComponents, refreshComponentTags } from "../lib/wcComponents.js";
 
-/** Paint dual-table model is binary (`primary` | `secondary`); chip UI is capped to match. */
+/** Wallcovering still uses two CSI tables. Paint packages can add more spec sections. */
 export const MAX_PAINT_SPEC_SECTIONS = 2;
 
 /** Which CSI table a paint line belongs to when optional 2nd spec is enabled. */
@@ -40,6 +40,8 @@ export function nextPaintRevisionChange(current: PaintRevisionChange): PaintRevi
 }
 
 export type PaintItem = {
+  /** Stable row id. Import adds reuse the draft item id so a retry cannot add the same row twice. */
+  id?: string;
   label: string;
   floor: string;
   manufacturer: string;
@@ -53,6 +55,8 @@ export type PaintItem = {
   revision_change?: PaintRevisionChange;
   /** Defaults to primary. Used when package has an optional 2nd spec. */
   spec_scope?: PaintItemSpecScope;
+  /** 0-based index into the package `spec_sections` list. */
+  spec_index?: number;
   /**
    * Primer chosen on this finish. Null follows the product's paired primer.
    * "none" is an explicit self-priming override. A uuid overrides to that primer.
@@ -272,7 +276,6 @@ export type PaintSubmittalData = {
   subject: string;
   /**
    * Ordered CSI sections for this package. Index 0 is the lead section.
-   * Paint UI caps at {@link MAX_PAINT_SPEC_SECTIONS} (binary item scopes).
    * Optional on legacy drafts; {@link normalizePaintSubmittal} always fills it.
    */
   spec_sections?: string[];
@@ -304,6 +307,10 @@ export type PaintSubmittalData = {
   show_floor?: boolean;
   /** When true, labels are A, B, C… by row order and read-only. */
   auto_label?: boolean;
+  /** Per spec-section Location column. Index matches `spec_sections`. */
+  spec_show_floor?: boolean[];
+  /** Per spec-section auto-label. Index matches `spec_sections`. */
+  spec_auto_label?: boolean[];
 };
 
 export type BrushoutPrepLink = {
@@ -328,6 +335,8 @@ export type SubmittalHistoryEntry = {
   /** Optional 2nd CSI when the issued paint package used dual specs. */
   spec_section_secondary?: string;
   spec_section_secondary_label?: string;
+  /** Full ordered CSI list for paint packages with more than one spec table. */
+  spec_sections?: string[];
   /** Prior revisions are locked once a new revision is created or the package is issued. */
   locked?: boolean;
   /** Mailed paint packet number for this submittal and revision. */
@@ -1044,6 +1053,7 @@ export function emptyPaintItem(): PaintItem {
     sheen: "",
     previous_color: "",
     spec_scope: "primary",
+    spec_index: 0,
     primer_override_id: null,
     pdf_hidden: false,
     special_order: false,
@@ -1053,7 +1063,48 @@ export function emptyPaintItem(): PaintItem {
 }
 
 export function paintItemSpecScope(item: PaintItem): PaintItemSpecScope {
+  if (typeof item.spec_index === "number" && Number.isFinite(item.spec_index)) {
+    return Math.trunc(item.spec_index) === 1 ? "secondary" : "primary";
+  }
   return item.spec_scope === "secondary" ? "secondary" : "primary";
+}
+
+/** Which CSI table a paint line belongs to. Legacy secondary rows map to index 1. */
+export function paintItemSpecIndex(item: PaintItem, sectionCount: number): number {
+  const count = Math.max(1, sectionCount);
+  if (typeof item.spec_index === "number" && Number.isFinite(item.spec_index)) {
+    const index = Math.trunc(item.spec_index);
+    if (index > 0 && index < count) return index;
+    if (index === 0 && item.spec_scope === "secondary" && count >= 2) return 1;
+    if (index >= 0 && index < count) return index;
+  }
+  if (item.spec_scope === "secondary" && count >= 2) return 1;
+  return 0;
+}
+
+export function paintSpecAssignment(index: number): Pick<PaintItem, "spec_index" | "spec_scope"> {
+  const spec_index = Math.max(0, Math.trunc(index));
+  return {
+    spec_index,
+    spec_scope: spec_index === 1 ? "secondary" : "primary",
+  };
+}
+
+export function paintSpecSectionsOf(
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section">,
+): string[] {
+  const sections = (data.spec_sections ?? []).map((section) => section.trim()).filter(Boolean);
+  if (sections.length) return sections;
+  const lead = data.spec_section?.trim() ?? "";
+  return lead ? [lead] : [];
+}
+
+export function paintItemSpecSection(
+  item: PaintItem,
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section">,
+): string {
+  const sections = paintSpecSectionsOf(data);
+  return sections[paintItemSpecIndex(item, sections.length || 1)] ?? leadSpecSection(data);
 }
 
 function dedupeSpecSections(sections: string[]): string[] {
@@ -1089,9 +1140,90 @@ export function leadSpecSection(
   return data.spec_section?.trim() ?? "";
 }
 
-/** True when a 2nd CSI table should show (chip[1] present). */
+/** True when more than one CSI table should show. */
 export function paintDualSpecEnabled(data: Pick<PaintSubmittalData, "spec_sections">): boolean {
   return (data.spec_sections?.length ?? 0) >= 2;
+}
+
+function paintBoolFlags(
+  raw: unknown,
+  count: number,
+  fallback: (index: number) => boolean,
+): boolean[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return Array.from({ length: Math.max(1, count) }, (_, index) =>
+    typeof list[index] === "boolean" ? Boolean(list[index]) : fallback(index),
+  );
+}
+
+/** Location column flags, one per spec table. Legacy packages keep Location on the lead table only. */
+export function paintSpecShowFloorFlags(
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section" | "show_floor" | "spec_show_floor">,
+): boolean[] {
+  const count = Math.max(1, paintSpecSectionsOf(data).length);
+  return paintBoolFlags(data.spec_show_floor, count, (index) => index === 0 && data.show_floor === true);
+}
+
+export function paintSpecShowFloor(
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section" | "show_floor" | "spec_show_floor">,
+  specIndex: number,
+): boolean {
+  return paintSpecShowFloorFlags(data)[specIndex] === true;
+}
+
+export function paintAnySpecShowFloor(
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section" | "show_floor" | "spec_show_floor">,
+): boolean {
+  return paintSpecShowFloorFlags(data).some(Boolean);
+}
+
+/** Auto-label flags, one per spec table. Legacy packages copy the package auto-label onto every table. */
+export function paintSpecAutoLabelFlags(
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section" | "auto_label" | "spec_auto_label">,
+): boolean[] {
+  const count = Math.max(1, paintSpecSectionsOf(data).length);
+  const fallback = data.auto_label !== false;
+  return paintBoolFlags(data.spec_auto_label, count, () => fallback);
+}
+
+export function paintSpecAutoLabel(
+  data: Pick<PaintSubmittalData, "spec_sections" | "spec_section" | "auto_label" | "spec_auto_label">,
+  specIndex: number,
+): boolean {
+  return paintSpecAutoLabelFlags(data)[specIndex] === true;
+}
+
+export function applyPaintDraftAutoLabels(draft: PaintSubmittalData): PaintItem[] {
+  const sections = paintSpecSectionsOf(draft);
+  const flags = paintSpecAutoLabelFlags(draft);
+  return applyPaintAutoLabelsBySpec(
+    draft.items,
+    (item) => paintItemSpecIndex(item, sections.length),
+    (specIndex) => flags[specIndex] === true,
+  );
+}
+
+export function setPaintSpecShowFloor(
+  draft: PaintSubmittalData,
+  specIndex: number,
+  on: boolean,
+): PaintSubmittalData {
+  const spec_show_floor = paintSpecShowFloorFlags(draft);
+  if (specIndex < 0 || specIndex >= spec_show_floor.length) return draft;
+  spec_show_floor[specIndex] = on;
+  return { ...draft, spec_show_floor, show_floor: spec_show_floor[0] === true };
+}
+
+export function setPaintSpecAutoLabel(
+  draft: PaintSubmittalData,
+  specIndex: number,
+  on: boolean,
+): PaintSubmittalData {
+  const spec_auto_label = paintSpecAutoLabelFlags(draft);
+  if (specIndex < 0 || specIndex >= spec_auto_label.length) return draft;
+  spec_auto_label[specIndex] = on;
+  const next = { ...draft, spec_auto_label, auto_label: spec_auto_label[0] !== false };
+  return on ? { ...next, items: applyPaintDraftAutoLabels(next) } : next;
 }
 
 /** Short label derived from CSI title (e.g. "Exterior Painting"). */
@@ -1104,23 +1236,30 @@ export function paintSpecSectionShortLabel(section: string, fallback = "Secondar
 }
 
 export function paintScopeForSpecIndex(index: number): PaintItemSpecScope | null {
-  if (index === 0) return "primary";
-  if (index === 1) return "secondary";
-  return null;
+  if (index < 0) return null;
+  return index === 1 ? "secondary" : "primary";
 }
 
 /**
  * Persist ordered specs + lead mirror. Does not write secondary legacy fields.
- * Caps length at {@link MAX_PAINT_SPEC_SECTIONS}.
  */
 export function withPaintSpecSections(
   draft: PaintSubmittalData,
   sections: string[],
 ): PaintSubmittalData {
-  const spec_sections = dedupeSpecSections(sections).slice(0, MAX_PAINT_SPEC_SECTIONS);
+  const spec_sections = dedupeSpecSections(sections);
+  const count = Math.max(1, spec_sections.length);
+  const show = paintSpecShowFloorFlags({ ...draft, spec_sections });
+  const auto = paintSpecAutoLabelFlags({ ...draft, spec_sections });
+  const spec_show_floor = Array.from({ length: count }, (_, index) => show[index] ?? false);
+  const spec_auto_label = Array.from({ length: count }, (_, index) => auto[index] ?? draft.auto_label !== false);
   return {
     ...draft,
     spec_sections,
+    spec_show_floor,
+    spec_auto_label,
+    show_floor: spec_show_floor[0] === true,
+    auto_label: spec_auto_label[0] !== false,
     // TODO: remove once downstream reads leadSpecSection()
     spec_section: spec_sections[0] ?? "",
     spec_section_secondary: undefined,
@@ -1145,11 +1284,8 @@ export function removePaintSpecSection(
   if (index < 0 || index >= sections.length) {
     return { ok: true, draft };
   }
-  const scope = paintScopeForSpecIndex(index);
-  const itemCount =
-    scope == null
-      ? 0
-      : draft.items.filter((item) => paintItemSpecScope(item) === scope).length;
+  const sectionCount = sections.length;
+  const itemCount = draft.items.filter((item) => paintItemSpecIndex(item, sectionCount) === index).length;
 
   if (itemCount > 0 && !options?.confirmed) {
     const label = sections[index] ?? "this section";
@@ -1161,13 +1297,20 @@ export function removePaintSpecSection(
   }
 
   sections.splice(index, 1);
-  let items = draft.items;
-  if (sections.length < 2) {
-    items = items.map((item) =>
-      paintItemSpecScope(item) === "secondary" ? { ...item, spec_scope: "primary" as const } : item,
-    );
-  }
-  return { ok: true, draft: withPaintSpecSections({ ...draft, items }, sections) };
+  const items = draft.items.map((item) => {
+    const current = paintItemSpecIndex(item, sectionCount);
+    if (current === index) return { ...item, ...paintSpecAssignment(0) };
+    if (current > index) return { ...item, ...paintSpecAssignment(current - 1) };
+    return { ...item, ...paintSpecAssignment(current) };
+  });
+  const spec_show_floor = paintSpecShowFloorFlags(draft);
+  const spec_auto_label = paintSpecAutoLabelFlags(draft);
+  spec_show_floor.splice(index, 1);
+  spec_auto_label.splice(index, 1);
+  return {
+    ok: true,
+    draft: withPaintSpecSections({ ...draft, items, spec_show_floor, spec_auto_label }, sections),
+  };
 }
 
 export function addPaintSpecSection(
@@ -1177,7 +1320,7 @@ export function addPaintSpecSection(
   const value = section.trim();
   if (!value) return draft;
   const current = draft.spec_sections ?? [];
-  if (current.includes(value) || current.length >= MAX_PAINT_SPEC_SECTIONS) return draft;
+  if (current.includes(value)) return draft;
   return withPaintSpecSections(draft, [...current, value]);
 }
 
@@ -1467,21 +1610,48 @@ export function normalizePaintSubmittal(raw: Partial<PaintSubmittalData> | null 
     ...i,
     color_hex: typeof i.color_hex === "string" ? i.color_hex.trim() : "",
     revision_change: parsePaintRevisionChange(i.revision_change),
-    spec_scope: i.spec_scope === "secondary" ? ("secondary" as const) : ("primary" as const),
+    spec_scope: i.spec_scope === "secondary" || i.spec_index === 1 ? ("secondary" as const) : ("primary" as const),
+    spec_index:
+      typeof i.spec_index === "number" && Number.isFinite(i.spec_index)
+        ? Math.max(0, Math.trunc(i.spec_index))
+        : i.spec_scope === "secondary"
+          ? 1
+          : 0,
     primer_override_id: normalizePrimerOverrideId(i.primer_override_id),
     pdf_hidden: i.pdf_hidden === true,
     special_order: i.special_order === true,
     note: typeof i.note === "string" ? i.note : "",
     show_note: i.show_note === true,
+    id: typeof i.id === "string" && i.id.trim() ? i.id.trim() : undefined,
   }));
   const auto_label =
     typeof raw.auto_label === "boolean" ? raw.auto_label : paintItemsSuggestAutoLabel(items);
   const resolved = normalizePaintSpecSections(raw);
   const spec_sections = resolved.length ? resolved : [...(base.spec_sections ?? [base.spec_section])];
+  const spec_show_floor = paintSpecShowFloorFlags({
+    spec_sections,
+    spec_section: spec_sections[0] ?? "",
+    show_floor: raw.show_floor,
+    spec_show_floor: raw.spec_show_floor,
+  });
+  const spec_auto_label = paintSpecAutoLabelFlags({
+    spec_sections,
+    spec_section: spec_sections[0] ?? "",
+    auto_label,
+    spec_auto_label: raw.spec_auto_label,
+  });
+  const scopedItems = items.map((item) => ({
+    ...item,
+    ...paintSpecAssignment(paintItemSpecIndex(item, spec_sections.length)),
+  }));
   return {
     ...base,
     ...raw,
-    items: auto_label ? applyPaintAutoLabels(items) : items,
+    items: applyPaintAutoLabelsBySpec(
+      scopedItems,
+      (item) => paintItemSpecIndex(item, spec_sections.length),
+      (specIndex) => spec_auto_label[specIndex] === true,
+    ),
     revision_number: normalizeRevisionNumber(raw.revision_number),
     issue_status: normalizeSubmittalIssueStatus(raw.issue_status),
     package_type: "Paint Brush-Outs / Color Samples",
@@ -1502,8 +1672,10 @@ export function normalizePaintSubmittal(raw: Partial<PaintSubmittalData> | null 
     // Stop writing legacy secondary fields; keep read-path via normalizePaintSpecSections.
     spec_section_secondary: undefined,
     spec_section_secondary_label: undefined,
-    show_floor: raw.show_floor === true,
-    auto_label,
+    spec_show_floor,
+    spec_auto_label,
+    show_floor: spec_show_floor[0] === true,
+    auto_label: spec_auto_label[0] !== false,
     brushout_pushed:
       raw.brushout_pushed && typeof raw.brushout_pushed === "object"
         ? Object.fromEntries(

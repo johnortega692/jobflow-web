@@ -43,12 +43,11 @@ import {
   SDS_PACKET_TYPES,
   defaultSdsPacket,
   emptySdsSection,
-  leadSpecSection,
   normalizePaintSubmittal,
   normalizeSdsPacket,
   normalizeSdsPacketHistory,
   normalizeWallcoveringSubmittal,
-  paintItemSpecScope,
+  paintItemSpecSection,
   sdsPacketOutputName,
   sdsSectionsFromWallcoveringItems,
   startNewSdsPackage,
@@ -214,11 +213,9 @@ export function SdsPacketPage() {
   );
 
   const paintLinkGaps = useMemo(() => {
-    const lead = leadSpecSection(paintSubmittal);
-    const secondary = paintSubmittal.spec_sections?.[1]?.trim() ?? "";
     const groups = paintPackageGroupsFromSchedule(
       paintSubmittal.items,
-      (item) => (paintItemSpecScope(item) === "secondary" && secondary ? secondary : lead),
+      (item) => paintItemSpecSection(item, paintSubmittal),
       products,
     );
     return paintPackageGaps(groups, draft.sections, draft.product_links);
@@ -328,11 +325,9 @@ export function SdsPacketPage() {
 
   function paintScheduleGroups(catalog: PaintProduct[] = products): PaintPackageGroup[] {
     const paint = normalizePaintSubmittal(tradeData.paint_submittal);
-    const lead = leadSpecSection(paint);
-    const secondary = paint.spec_sections?.[1]?.trim() ?? "";
     return paintPackageGroupsFromSchedule(
       paint.items,
-      (item) => (paintItemSpecScope(item) === "secondary" && secondary ? secondary : lead),
+      (item) => paintItemSpecSection(item, paint),
       catalog,
     );
   }

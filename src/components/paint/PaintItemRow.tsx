@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   abbreviateVendorKey,
   formatSheenSelection,
@@ -96,6 +97,7 @@ function PaintRowMenu({
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const place = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
@@ -120,7 +122,9 @@ function PaintRowMenu({
     if (!open) return;
     place();
     function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     }
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape") setOpen(false);
@@ -164,8 +168,8 @@ function PaintRowMenu({
           <circle cx="12" cy="19" r="1.7" />
         </svg>
       </button>
-      {open && pos ? (
-        <div className="paint-row-menu-pop" role="menu" style={{ top: pos.top, left: pos.left }}>
+      {open && pos ? createPortal(
+        <div ref={menuRef} className="paint-row-menu-pop" role="menu" style={{ top: pos.top, left: pos.left }}>
           <div className="paint-row-menu-heading">This submittal</div>
           <button
             type="button"
@@ -339,7 +343,8 @@ function PaintRowMenu({
             </svg>
             Delete row
           </button>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   );
@@ -507,6 +512,7 @@ export function PaintItemRow({
       <div
         className={`paint-item-row${dragging ? " paint-item-row--dragging" : ""}${dragOver ? " paint-item-row--dragover" : ""}`}
         data-index={index}
+        data-paint-item-id={item.id || undefined}
         role="row"
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}

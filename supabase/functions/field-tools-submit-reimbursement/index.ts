@@ -82,6 +82,28 @@ function fileName(employeeName: string, dateIso: string): string {
   return `${dateIso}_${slug}_Reimbursement.pdf`;
 }
 
+function receiptFileName(employeeName: string, dateIso: string, lineNumber: number): string {
+  const slug = employeeName.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "Employee";
+  return `${dateIso}_${slug}_Receipt_${lineNumber}.pdf`;
+}
+
+type StoredLine = {
+  expense_date?: unknown;
+  description?: unknown;
+  amount?: unknown;
+  job_number?: unknown;
+  job_name?: unknown;
+  cost_code?: unknown;
+};
+
+function linesFromStored(raw: unknown): StoredLine[] {
+  return Array.isArray(raw) ? raw.filter((item) => item && typeof item === "object") as StoredLine[] : [];
+}
+
+function receiptsFromStored(raw: unknown): Record<string, unknown>[] {
+  return Array.isArray(raw) ? raw.filter((item) => item && typeof item === "object") as Record<string, unknown>[] : [];
+}
+
 function isSignature(raw: string): boolean {
   const value = raw.trim();
   return value.length > 80 && value.length < 500_000 && /^data:image\/(png|jpeg|jpg);base64,/i.test(value);
@@ -180,6 +202,94 @@ Deno.serve(async (req) => {
     const modules = Array.isArray(access?.modules) ? access.modules.map(String) : [];
     if (role !== "admin" && !modules.includes("reimbursements")) {
       return jsonResponse({ ok: false, error: "You do not have Reimbursements." }, 403);
+    }
+
+    if (strField(body.action) === "add_receipt") {
+      const requestId = asUuid(body.request_id);
+      if (!requestId) return jsonResponse({ ok: false, error: "That request was not found." }, 400);
+      const lineIndex = Number(body.line_index);
+      if (!Number.isInteger(lineIndex) || lineIndex < 0) {
+        return jsonResponse({ ok: false, error: "Choose the expense for this receipt." }, 400);
+      }
+      const pdfBase64 = normalizePdfBase64(strField(body.pdf_base64));
+      if (!isPdfBase64(pdfBase64)) {
+        return jsonResponse({ ok: false, error: "The receipt is too large to email. Take the photo again." }, 400);
+      }
+
+      const { data: request, error: requestErr } = await supabase
+        .from("field_tools_reimbursements")
+        .select("id, employee_name, employee_email, submitted_by_profile_id, submitted_by_email, date_submitted, lines, email_status, followup_receipts")
+        .eq("id", requestId)
+        .maybeSingle();
+      if (requestErr) return jsonResponse({ ok: false, error: requestErr.message }, 500);
+      if (!request) return jsonResponse({ ok: false, error: "That request was not found." }, 404);
+      const employeeId = strField(request.employee_profile_id);
+      const submittedBy = strField(request.submitted_by_profile_id);
+      if (role !== "admin" && role !== "super" && submittedBy !== callerId && employeeId !== callerId) {
+        return jsonResponse({ ok: false, error: "Access denied" }, 403);
+      }
+      if (request.email_status !== "sent") {
+        return jsonResponse({ ok: false, error: "This request has not been emailed yet." }, 400);
+      }
+      const lines = linesFromStored(request.lines);
+      const line = lines[lineIndex];
+      if (!line) return jsonResponse({ ok: false, error: "Choose the expense for this receipt." }, 400);
+
+      const { data: mail } = await supabase.from("field_tools_reimbursement_mail").select("to_email").eq("id", 1).maybeSingle();
+      const addresses = parseEmailList(String(mail?.to_email ?? ""));
+      if (!addresses.length) return jsonResponse({ ok: true, emailed: false, reason: "no_address" });
+
+      const to = addresses[0]!;
+      const cc = new Set(addresses.slice(1).filter((email) => email !== to));
+      for (const email of [strField(request.employee_email), strField(request.submitted_by_email), strField(sessionResult.profile.email)]) {
+        const valid = parseEmailList(email)[0];
+        if (valid && valid !== to) cc.add(valid);
+      }
+      const ccList = [...cc].join(", ");
+      const employeeName = cleanText(request.employee_name, 120) || "Employee";
+      const submittedDate = strField(request.date_submitted);
+      const lineNumber = lineIndex + 1;
+      const description = cleanText(line.description, 200);
+      const amount = strField(line.amount);
+      const cents = amountCents(amount) ?? 0;
+      const subject = `Receipt added — ${employeeName} — expense ${lineNumber} — ${formatFormDate(submittedDate)}`.slice(0, 200);
+      const text = [
+        "RECEIPT ADDED",
+        employeeName,
+        `Original request: ${formatFormDate(submittedDate)}`,
+        `Added by: ${cleanText(sessionResult.profile.name, 120) || "Field"}`,
+        "",
+        `${lineNumber}. ${formatFormDate(strField(line.expense_date))}  ${description}  ${cents ? formatMoney(cents) : amount}  Job ${cleanText(line.job_number, 40)}  Cost code ${cleanText(line.cost_code, 40)}`,
+        "",
+        "The receipt photo is attached. This follows the reimbursement that was already emailed.",
+      ].join("\n");
+      const html = `<pre style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.4;white-space:pre-wrap;margin:0">${escapeHtml(text)}</pre>`;
+      const sent = await sendJobFlowNotification({
+        to,
+        cc: ccList,
+        subject,
+        htmlBody: html,
+        text,
+        attachmentName: receiptFileName(employeeName, submittedDate, lineNumber),
+        attachmentBase64: pdfBase64,
+        jobFlowOnly: true,
+      });
+      if (!sent.ok) {
+        return jsonResponse({ ok: true, emailed: false, reason: "email_failed", id: requestId, to, error: sent.message.slice(0, 300) });
+      }
+      const nextReceipts = [
+        ...receiptsFromStored(request.followup_receipts),
+        {
+          line_index: lineIndex,
+          sent_at: new Date().toISOString(),
+          sent_by_name: cleanText(sessionResult.profile.name, 120) || "Field",
+        },
+      ].slice(-90);
+      await supabase
+        .from("field_tools_reimbursements")
+        .update({ followup_receipts: nextReceipts, updated_at: new Date().toISOString() })
+        .eq("id", requestId);
+      return jsonResponse({ ok: true, emailed: true, id: requestId, to, cc: ccList });
     }
 
     const parsed = linesFromBody(body.lines);

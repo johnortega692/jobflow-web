@@ -32,7 +32,29 @@ export type ExtractedPaintRow = {
   label: string;
   manufacturer: string;
   color: string;
+  product: string;
+  sheen: string;
+  surfaces: string;
+  unclear: boolean;
 };
+
+export const EXTRACTED_PAINT_FIELDS = [
+  "label",
+  "manufacturer",
+  "color",
+  "product",
+  "sheen",
+  "surfaces",
+  "unclear",
+] as const;
+
+function savedExtractedText(value: unknown): { text: string; check: boolean } {
+  const trimmed = String(value ?? "").trim();
+  const key = trimmed.toLowerCase();
+  if (!trimmed || key === "not listed") return { text: "", check: false };
+  if (key === "check") return { text: "", check: true };
+  return { text: trimmed, check: false };
+}
 
 function abbreviateManufacturer(name: string): string {
   const upper = name.toUpperCase().trim();
@@ -42,7 +64,26 @@ function abbreviateManufacturer(name: string): string {
   return name.trim();
 }
 
-function normalizeRow(raw: Record<string, unknown>): ExtractedPaintRow | null {
+function splitList(value: string): string[] {
+  return value
+    .split(/\s*(?:,|;|\/|&|\band\b)\s*/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function joinUnique(parts: string[]): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    const key = part.toLowerCase();
+    if (!part || seen.has(key)) continue;
+    seen.add(key);
+    out.push(part);
+  }
+  return out.join(", ");
+}
+
+export function normalizeExtractedPaintRow(raw: Record<string, unknown>): ExtractedPaintRow | null {
   const label = String(raw.label ?? "").trim();
   if (!label) return null;
   let manufacturer = String(raw.manufacturer ?? "").trim();
@@ -58,21 +99,88 @@ function normalizeRow(raw: Record<string, unknown>): ExtractedPaintRow | null {
     }
   }
   if (manufacturer) manufacturer = abbreviateManufacturer(manufacturer);
+  const sheen = savedExtractedText(raw.sheen);
+  const unclearRaw = raw.unclear;
+  const unclear =
+    unclearRaw === true ||
+    String(unclearRaw ?? "")
+      .trim()
+      .toLowerCase() === "true" ||
+    sheen.check;
 
-  return { label, manufacturer, color };
+  return {
+    label,
+    manufacturer,
+    color,
+    product: "",
+    sheen: sheen.text,
+    surfaces: String(raw.surfaces ?? raw.surface ?? "").trim(),
+    unclear,
+  };
 }
 
-const PROMPT = `Look at this image of a paint schedule or paint color table. Extract every paint item you can see.
+/** Pull the JSON array out of a model reply that may include a sentence or a code fence. */
+export function parseExtractedPaintJson(text: string): Record<string, unknown>[] {
+  const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
+  const start = cleaned.indexOf("[");
+  const end = cleaned.lastIndexOf("]");
+  const candidate = start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(candidate);
+  } catch {
+    throw new Error("The schedule reader did not return paint rows. Try a clearer screenshot of the table.");
+  }
+  if (Array.isArray(parsed)) return parsed as Record<string, unknown>[];
+  if (parsed && typeof parsed === "object" && Array.isArray((parsed as { items?: unknown }).items)) {
+    return (parsed as { items: Record<string, unknown>[] }).items;
+  }
+  throw new Error("Claude did not return a JSON array.");
+}
 
-For each item return ONLY:
+/** One row per label. Combine sheens and surfaces from repeated schedule lines. */
+export function mergeExtractedPaintRows(rows: ExtractedPaintRow[]): ExtractedPaintRow[] {
+  const merged: ExtractedPaintRow[] = [];
+  const indexByLabel = new Map<string, number>();
+  for (const row of rows) {
+    const key = row.label.trim().toLowerCase();
+    const existingIndex = indexByLabel.get(key);
+    if (existingIndex == null) {
+      indexByLabel.set(key, merged.length);
+      merged.push({ ...row });
+      continue;
+    }
+    const current = merged[existingIndex]!;
+    merged[existingIndex] = {
+      label: current.label,
+      manufacturer: current.manufacturer || row.manufacturer,
+      color: current.color || row.color,
+      product: "",
+      sheen: joinUnique([...splitList(current.sheen), ...splitList(row.sheen)]),
+      surfaces: joinUnique([...splitList(current.surfaces), ...splitList(row.surfaces)]),
+      unclear: current.unclear || row.unclear,
+    };
+  }
+  return merged;
+}
+
+export const EXTRACT_PAINT_PROMPT = `Look at this image of a paint schedule or paint color table. Extract every paint item you can see.
+
+Return ONE object per label. If the same label appears on more than one line for different surfaces, merge those lines into that one object.
+
+For each item return:
 - label: item ID (e.g. PT-1, P-15, PT-02)
 - manufacturer: paint manufacturer if visible (e.g. Benjamin Moore, Sherwin-Williams, Dunn-Edwards, Kelly Moore, PPG, Behr)
 - color: color name and/or code WITHOUT the manufacturer prefix (e.g. "Simply White 2143-70", "Dark & Stormy DET572")
+- product: always "". Do not extract or guess a product. The user chooses the product.
+- sheen: every finish listed for that label, combined (e.g. "eggshell, semi-gloss, flat"). Use "" if no sheen is listed. Do not invent a sheen.
+- surfaces: surfaces named for that label, such as walls, doors/frames, or ceilings. Use "" if none are shown.
+- unclear: true if a sheen is hard to read or ambiguous, otherwise false.
 
-Do NOT extract product line, sheen/finish, floor, or location. Ignore those columns even if they are in the image.
+Ignore product, floor, and location columns even if they are in the image.
 
 Return ONLY a JSON array of objects with those keys. No markdown. Example:
-[{"label":"PT-1","manufacturer":"Kelly Moore","color":"Whitest White KMW43"}]`;
+[{"label":"P-15","manufacturer":"BM","color":"White","product":"","sheen":"eggshell, semi-gloss, flat","surfaces":"walls, doors/frames","unclear":false}]`;
 
 export async function runExtractPaint(body: {
   image_base64?: string;
@@ -108,7 +216,7 @@ export async function runExtractPaint(body: {
               type: "image",
               source: { type: "base64", media_type: mediaType, data: b64 },
             },
-            { type: "text", text: PROMPT },
+            { type: "text", text: EXTRACT_PAINT_PROMPT },
           ],
         },
       ],
@@ -133,13 +241,11 @@ export async function runExtractPaint(body: {
   }
   if (!text) throw new Error("Claude returned no text.");
 
-  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
-  const arr = JSON.parse(text) as Record<string, unknown>[];
-  if (!Array.isArray(arr)) throw new Error("Claude did not return a JSON array.");
+  const arr = parseExtractedPaintJson(text);
 
-  const items = arr
-    .map((row) => normalizeRow(row))
-    .filter((row): row is ExtractedPaintRow => row !== null);
+  const items = mergeExtractedPaintRows(
+    arr.map((row) => normalizeExtractedPaintRow(row)).filter((row): row is ExtractedPaintRow => row !== null),
+  );
 
   if (!items.length) throw new Error("No paint items found in the image.");
   return { items };

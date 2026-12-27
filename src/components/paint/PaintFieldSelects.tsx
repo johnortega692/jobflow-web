@@ -180,11 +180,13 @@ export function PaintProductSelect({
   products,
   onChange,
   ariaLabel,
+  emptyLabel = "— Select product —",
 }: {
   value: string;
   products: PaintProduct[];
   onChange: (productName: string, manufacturer: string, display: string) => void;
   ariaLabel?: string;
+  emptyLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -265,7 +267,7 @@ export function PaintProductSelect({
         onClick={() => setOpen((next) => !next)}
       >
         <span className={closedLabel ? undefined : "paint-product-select-placeholder"}>
-          {closedLabel || "— Select product —"}
+          {closedLabel || emptyLabel}
         </span>
       </button>
       {open ? (
@@ -288,7 +290,7 @@ export function PaintProductSelect({
             className={!value ? "is-selected" : undefined}
             onClick={() => choose("")}
           >
-            — Select product —
+            {emptyLabel}
           </button>
           {groups.map((group) => (
             <div key={group.manufacturer}>

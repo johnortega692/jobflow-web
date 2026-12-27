@@ -452,6 +452,7 @@ export function BrushOutRequestPage() {
           sheenOptions={sheens}
           autoLabel={false}
           nextAutoLabelIndex={dropPaintPlaceholders(draft.items).length}
+          existingLabels={draft.items.map((item) => item.label)}
           onAdd={(items) =>
             setDraft((d) => ({
               ...d,

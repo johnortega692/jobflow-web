@@ -40,6 +40,7 @@ import {
   defaultFrpSubmittalNum,
   defaultPaintSubmittalNum,
   defaultWallcoveringSubmittalNum,
+  resolvePaintData,
 } from "../lib/transmittalCombine";
 import {
   addTransmittalHistoryEntry,
@@ -56,6 +57,7 @@ import {
   type TransmittalContentKey,
 } from "../lib/transmittalCategories";
 import {
+  addPaintSubmittalToTransmittal,
   appendLogRowsToEnclosures,
   appendPendingToEnclosures,
   applyPendingSheetIncludes,
@@ -76,6 +78,7 @@ import {
   defaultTransmittal,
   emptyEnclosure,
   normalizeTransmittal,
+  paintSpecSectionsOf,
   type TransmittalData,
   type TransmittalEnclosure,
 } from "../types/tradeDocuments";
@@ -402,14 +405,49 @@ export function TransmittalPage() {
       setError("No log rows to add.");
       return;
     }
-    const { transmittal: next, added, skipped } = appendLogRowsToEnclosures(draft, rows);
+    const paintRows = rows.filter((row) => row.scope.trim() === "Paint");
+    const otherRows = rows.filter((row) => row.scope.trim() !== "Paint");
+    let next = draft;
+    let added = 0;
+    let skipped = 0;
+    const autoOn = contentAutoOn.length ? contentAutoOn : await loadTransmittalContentAutoOn();
+    for (const row of paintRows) {
+      const num = Number.parseInt(row.trade_submittal_number.trim(), 10);
+      const paint = Number.isFinite(num) ? resolvePaintData(tradeData, num) : undefined;
+      if (paint && paintSpecSectionsOf(paint).length > 1) {
+        const result = addPaintSubmittalToTransmittal(
+          next,
+          {
+            submittal_number: paint.submittal_number,
+            package_type: paint.package_type,
+            spec_section: paint.spec_section,
+            spec_sections: paint.spec_sections,
+          },
+          row,
+          autoOn,
+        );
+        next = result.transmittal;
+        if (result.added) added += 1;
+        else skipped += 1;
+        continue;
+      }
+      const result = appendLogRowsToEnclosures(next, [row]);
+      next = result.transmittal;
+      added += result.added;
+      skipped += result.skipped;
+    }
+    if (otherRows.length) {
+      const result = appendLogRowsToEnclosures(next, otherRows);
+      next = result.transmittal;
+      added += result.added;
+      skipped += result.skipped;
+    }
     if (!added && !skipped) {
       setError("No log rows to add.");
       return;
     }
     setLogPickerOpen(false);
     const inferred = rows.flatMap((row) => inferContentKeysFromPending(logRowAsPending(row)));
-    const autoOn = contentAutoOn.length ? contentAutoOn : await loadTransmittalContentAutoOn();
     const saved = applyInferredContentFlags(next, inferred, autoOn);
     await persistTransmittal(saved);
     const linkedSheets = saved.include_paint_sheet || saved.include_wc_sheet || saved.include_frp_sheet;

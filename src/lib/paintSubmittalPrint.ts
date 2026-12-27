@@ -13,8 +13,10 @@ import { paintSubmittalFilename, pdfTitleFromFilename } from "./pdfFilenames";
 import type { ProjectPrintInfo } from "./jobInfo";
 import type { PaintItem, PaintSubmittalData } from "../types/tradeDocuments";
 import {
-  paintItemSpecScope,
+  paintItemSpecIndex,
   paintSecondarySpecEnabled,
+  paintSpecSectionsOf,
+  paintSpecShowFloor,
 } from "../types/tradeDocuments";
 import { downloadTradeSubmittalPdf, type SubmittalPdfFloorSection } from "./tradeSubmittalPdf";
 import { paintRevisionChangeLabel } from "./paintBrushouts";
@@ -255,46 +257,41 @@ function paintSectionColumns(
   };
 }
 
-function secondarySpecSection(data: PaintSubmittalData): string {
-  return data.spec_sections?.[1]?.trim() || data.spec_section_secondary?.trim() || "";
-}
-
 export function buildPaintSubmittalSections(
   data: PaintSubmittalData,
   previousItems: PaintItem[] = [],
 ): SubmittalPdfFloorSection[] {
   const isSub = data.submittal_type === "substitution";
   const markRevision = !isSub && previousItems.some((row) => row.color.trim() || row.label.trim());
-  const showLocation = data.show_floor === true;
-  const cols = paintSectionColumns(isSub, markRevision, showLocation);
   const items = data.items.filter((i) => !i.pdf_hidden && (i.color.trim() || i.label.trim()));
+  const specSections = paintSpecSectionsOf(data);
   const secondaryOn = paintSecondarySpecEnabled(data);
-  const primaryItems = secondaryOn
-    ? items.filter((i) => paintItemSpecScope(i) === "primary")
-    : items;
-  const secondaryItems = secondaryOn
-    ? items.filter((i) => paintItemSpecScope(i) === "secondary")
-    : [];
-
   const sections: SubmittalPdfFloorSection[] = [];
-  if (primaryItems.length) {
-    sections.push({
-      ...cols,
-      rows: paintItemRowsForPdf(primaryItems, isSub, previousItems, showLocation),
-      rowNotes: primaryItems.map(paintItemNote),
-    });
+
+  if (!secondaryOn) {
+    const showLocation = paintSpecShowFloor(data, 0);
+    if (items.length) {
+      sections.push({
+        ...paintSectionColumns(isSub, markRevision, showLocation),
+        rows: paintItemRowsForPdf(items, isSub, previousItems, showLocation),
+        rowNotes: items.map(paintItemNote),
+      });
+    }
+    return sections;
   }
 
-  if (secondaryItems.length) {
-    const secondaryCols = paintSectionColumns(isSub, markRevision, false);
+  specSections.forEach((spec, specIndex) => {
+    const scoped = items.filter((item) => paintItemSpecIndex(item, specSections.length) === specIndex);
+    if (!scoped.length) return;
+    const isLead = specIndex === 0;
+    const showLocation = paintSpecShowFloor(data, specIndex);
     sections.push({
-      bannerSubject: data.subject,
-      bannerSpec: secondarySpecSection(data),
-      ...secondaryCols,
-      rows: paintItemRowsForPdf(secondaryItems, isSub, previousItems, false),
-      rowNotes: secondaryItems.map(paintItemNote),
+      ...(isLead ? {} : { bannerSubject: data.subject, bannerSpec: spec }),
+      ...paintSectionColumns(isSub, markRevision, showLocation),
+      rows: paintItemRowsForPdf(scoped, isSub, previousItems, showLocation),
+      rowNotes: scoped.map(paintItemNote),
     });
-  }
+  });
 
   return sections;
 }
@@ -341,29 +338,29 @@ export function buildPaintSubmittalHtml(
   const isSub = data.submittal_type === "substitution";
   const markRevision = !isSub && previousItems.some((row) => row.color.trim() || row.label.trim());
   const items = data.items.filter((i) => !i.pdf_hidden && (i.color.trim() || i.label.trim()));
+  const specSections = paintSpecSectionsOf(data);
   const secondaryOn = paintSecondarySpecEnabled(data);
-  const primaryItems = secondaryOn
-    ? items.filter((i) => paintItemSpecScope(i) === "primary")
-    : items;
-  const secondaryItems = secondaryOn
-    ? items.filter((i) => paintItemSpecScope(i) === "secondary")
-    : [];
+  const tables = !secondaryOn
+    ? items.length
+      ? (() => {
+          const showLocation = paintSpecShowFloor(data, 0);
+          return `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(items, isSub, previousItems, showLocation)}</tbody></table>`;
+        })()
+      : ""
+    : specSections
+        .map((spec, specIndex) => {
+          const scoped = items.filter((item) => paintItemSpecIndex(item, specSections.length) === specIndex);
+          if (!scoped.length) return "";
+          const isLead = specIndex === 0;
+          const showLocation = paintSpecShowFloor(data, specIndex);
+          const table = `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(scoped, isSub, previousItems, showLocation)}</tbody></table>`;
+          return isLead ? table : `${submittalSubjectSpecBannerHtml(data.subject, spec)}${table}`;
+        })
+        .join("");
 
-  const showLocation = data.show_floor === true;
-  const primaryTables = primaryItems.length
-    ? `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(primaryItems, isSub, previousItems, showLocation)}</tbody></table>`
-    : "";
-
-  const secondaryTables =
-    secondaryItems.length === 0
-      ? ""
-      : `${submittalSubjectSpecBannerHtml(data.subject, secondarySpecSection(data))}
-      <table><thead>${paintTableHead(isSub, markRevision, false)}</thead><tbody>${paintTableRows(secondaryItems, isSub, previousItems, false)}</tbody></table>`;
-
-  const bodyTables =
-    !primaryTables && !secondaryTables
-      ? `<div style="text-align:center;color:#999;font-style:italic;padding:30px;">No paint items.</div>`
-      : `${primaryTables}${secondaryTables}`;
+  const bodyTables = tables
+    ? tables
+    : `<div style="text-align:center;color:#999;font-style:italic;padding:30px;">No paint items.</div>`;
 
   const pageTitle = pdfTitleFromFilename(saveFilename ?? "Paint_Submittal");
 

@@ -5,7 +5,6 @@ import { SpecSectionsChipField } from "../submittals/SpecSectionsChipField";
 import { SubmittalIssueStatusPill } from "../submittals/SubmittalIssueStatusPill";
 import {
   addPaintSpecSection,
-  MAX_PAINT_SPEC_SECTIONS,
   PAINT_SUBMITTAL_TYPES,
   removePaintSpecSection,
   type PaintSubmittalData,
@@ -126,7 +125,6 @@ export function PaintSubmittalMetaPanel({
       <SpecSectionsChipField
         selected={draft.spec_sections ?? []}
         disabled={draftLocked}
-        maxSections={MAX_PAINT_SPEC_SECTIONS}
         onAdd={(section) => onSpecSectionsChange((d) => addPaintSpecSection(d, section))}
         onRemove={(index) =>
           onSpecSectionsChange((d) => {

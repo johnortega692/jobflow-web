@@ -170,6 +170,9 @@ export function normalizeHistoryEntry(raw: SubmittalHistoryEntry): SubmittalHist
     spec_section: raw.spec_section?.trim() || undefined,
     spec_section_secondary: raw.spec_section_secondary?.trim() || undefined,
     spec_section_secondary_label: raw.spec_section_secondary_label?.trim() || undefined,
+    spec_sections: Array.isArray(raw.spec_sections)
+      ? raw.spec_sections.map((section) => String(section ?? "").trim()).filter(Boolean)
+      : undefined,
     date: raw.date?.trim() ? formatSubmittalDisplayDate(raw.date) : raw.date,
     packet_tracking: raw.packet_tracking?.trim() || undefined,
   };
@@ -230,6 +233,7 @@ export function addSubmittalToHistory(
     specSection?: string;
     specSectionSecondary?: string;
     specSectionSecondaryLabel?: string;
+    specSections?: string[];
     packetTracking?: string;
   },
 ): SubmittalHistoryEntry[] {
@@ -257,6 +261,7 @@ export function addSubmittalToHistory(
     spec_section: options?.specSection?.trim() || undefined,
     spec_section_secondary: options?.specSectionSecondary?.trim() || undefined,
     spec_section_secondary_label: options?.specSectionSecondaryLabel?.trim() || undefined,
+    spec_sections: options?.specSections?.map((section) => section.trim()).filter(Boolean),
     issue_status: issueStatus,
     locked,
     packet_tracking: options?.packetTracking?.trim() || undefined,
@@ -424,6 +429,7 @@ type SnapshotDraft = {
   spec_section?: string;
   spec_section_secondary?: string;
   spec_section_secondary_label?: string;
+  spec_sections?: string[];
 };
 
 /** Keep the current editor package in history so New package / Open this package can go back. */
@@ -447,8 +453,9 @@ export function snapshotSubmittalDraftToHistory(
       packageType: draft.package_type,
       date: draft.date,
       specSection: draft.spec_section,
-      specSectionSecondary: draft.spec_section_secondary,
+      specSectionSecondary: draft.spec_section_secondary ?? draft.spec_sections?.[1],
       specSectionSecondaryLabel: draft.spec_section_secondary_label,
+      specSections: draft.spec_sections,
     },
   );
 }
