@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import type { PDFDocument, PDFImage } from "https://esm.sh/pdf-lib@1.17.1";
+import { decode, encode } from "https://esm.sh/fast-png@6.2.0";
 import { resolveDisplayCompanyName } from "../displayCompanyName.ts";
 import { downloadLetterheadLogo } from "../letterheadLogo.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
@@ -76,14 +77,77 @@ function imagePixelSize(bytes: Uint8Array): { width: number; height: number } | 
   return null;
 }
 
-function pngPixelCount(bytes: Uint8Array): number | null {
-  const size = imagePixelSize(bytes);
-  if (!size || bytes[0] !== 0x89) return null;
-  return size.width * size.height;
-}
-
 const EMAIL_LOGO_MAX_W = 200;
 const EMAIL_LOGO_MAX_H = 52;
+const EMAIL_LOGO_MAX_BYTES = 400_000;
+const MAX_LOGO_PIXELS = 2_000_000;
+const PREPARED_LOGO_MAX_W = 800;
+const PREPARED_LOGO_MAX_H = 400;
+
+type PreparedLogo = { bytes: Uint8Array; type: string };
+
+function logoNeedsShrink(bytes: Uint8Array): boolean {
+  if (bytes.length > EMAIL_LOGO_MAX_BYTES) return true;
+  const size = imagePixelSize(bytes);
+  return size != null && size.width * size.height > MAX_LOGO_PIXELS;
+}
+
+function boxResize(
+  src: Uint8Array,
+  sw: number,
+  sh: number,
+  channels: number,
+  dw: number,
+  dh: number,
+): Uint8Array {
+  const out = new Uint8Array(dw * dh * channels);
+  for (let y = 0; y < dh; y++) {
+    const y0 = Math.floor((y * sh) / dh);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * sh) / dh));
+    for (let x = 0; x < dw; x++) {
+      const x0 = Math.floor((x * sw) / dw);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * sw) / dw));
+      const count = (x1 - x0) * (y1 - y0);
+      const sums = new Array<number>(channels).fill(0);
+      for (let sy = y0; sy < y1; sy++) {
+        for (let sx = x0; sx < x1; sx++) {
+          const si = (sy * sw + sx) * channels;
+          for (let c = 0; c < channels; c++) sums[c]! += src[si + c]!;
+        }
+      }
+      const di = (y * dw + x) * channels;
+      for (let c = 0; c < channels; c++) out[di + c] = Math.round(sums[c]! / count);
+    }
+  }
+  return out;
+}
+
+function shrinkOversizedPng(bytes: Uint8Array): PreparedLogo | null {
+  try {
+    const decoded = decode(bytes);
+    const channels = decoded.channels;
+    const depth = decoded.depth ?? 8;
+    if (depth !== 8 || (channels !== 1 && channels !== 3 && channels !== 4)) return null;
+    const scale = Math.min(PREPARED_LOGO_MAX_W / decoded.width, PREPARED_LOGO_MAX_H / decoded.height, 1);
+    const dw = Math.max(1, Math.round(decoded.width * scale));
+    const dh = Math.max(1, Math.round(decoded.height * scale));
+    const data = decoded.data instanceof Uint8Array ? decoded.data : new Uint8Array(decoded.data);
+    const resized = scale < 1 ? boxResize(data, decoded.width, decoded.height, channels, dw, dh) : data;
+    const encoded = encode({ width: dw, height: dh, data: resized, channels, depth: 8 });
+    if (!encoded.length || encoded.length > EMAIL_LOGO_MAX_BYTES) return null;
+    const pixels = dw * dh;
+    if (pixels > MAX_LOGO_PIXELS) return null;
+    return { bytes: encoded, type: "image/png" };
+  } catch {
+    return null;
+  }
+}
+
+function logoForOutput(loaded: { bytes: Uint8Array; type: string }): PreparedLogo | null {
+  if (!loaded.bytes.length) return null;
+  if (!logoNeedsShrink(loaded.bytes)) return { bytes: loaded.bytes, type: loaded.type || "image/png" };
+  return shrinkOversizedPng(loaded.bytes);
+}
 
 function emailLogoDisplaySize(bytes: Uint8Array): { width: number; height: number } | null {
   const size = imagePixelSize(bytes);
@@ -120,10 +184,10 @@ export async function embedLogoImage(doc: PDFDocument, logoUrl: string): Promise
   try {
     const loaded = await downloadLetterheadLogo(letterheadAdmin(), url);
     if (!loaded) return null;
-    const bytes = loaded.bytes;
-    const pixels = pngPixelCount(bytes);
-    if (pixels != null && pixels > 2_000_000) return null;
-    const type = loaded.type.toLowerCase();
+    const prepared = logoForOutput(loaded);
+    if (!prepared) return null;
+    const bytes = prepared.bytes;
+    const type = prepared.type.toLowerCase();
     if (type.includes("png") || url.toLowerCase().includes(".png")) return doc.embedPng(bytes);
     if (type.includes("jpeg") || type.includes("jpg") || /\.jpe?g/i.test(url)) return doc.embedJpg(bytes);
     return doc.embedPng(bytes);
@@ -144,11 +208,10 @@ export async function embedLogoUrlInHtml(html: string, logoUrl: string): Promise
   try {
     const loaded = await downloadLetterheadLogo(letterheadAdmin(), url);
     if (!loaded) return html;
-    const bytes = loaded.bytes;
-    if (!bytes.length || bytes.length > 400_000) return html;
-    const pixels = pngPixelCount(bytes);
-    if (pixels != null && pixels > 2_000_000) return html;
-    const type = loaded.type.split(";")[0]?.trim() || "image/png";
+    const prepared = logoForOutput(loaded);
+    if (!prepared) return html;
+    const bytes = prepared.bytes;
+    const type = prepared.type.split(";")[0]?.trim() || "image/png";
     let binary = "";
     for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
     const dataUrl = `data:${type};base64,${btoa(binary)}`;

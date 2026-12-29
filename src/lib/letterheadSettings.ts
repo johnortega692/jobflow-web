@@ -203,14 +203,49 @@ export async function saveLetterheadSettings(
   });
 }
 
-export async function uploadEmailSignatureLogo(userId: string, file: File): Promise<string> {
+const LETTERHEAD_MAX_EDGE = 1200;
+const LETTERHEAD_MAX_BYTES = 400_000;
+
+async function shrinkLetterheadUpload(file: File): Promise<{ file: File; ext: string }> {
   const ext = file.name.split(".").pop()?.toLowerCase() || "png";
   const safeExt = ["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(ext) ? ext : "png";
+  if (safeExt === "svg" || typeof createImageBitmap !== "function" || typeof document === "undefined") {
+    return { file, ext: safeExt };
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const longest = Math.max(bitmap.width, bitmap.height);
+      const scale = Math.min(1, LETTERHEAD_MAX_EDGE / longest);
+      if (scale === 1 && file.size <= LETTERHEAD_MAX_BYTES) return { file, ext: safeExt };
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return { file, ext: safeExt };
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) return { file, ext: safeExt };
+      const name = file.name.replace(/\.[^.]+$/, "") || "logo";
+      return { file: new File([blob], `${name}.png`, { type: "image/png" }), ext: "png" };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return { file, ext: safeExt };
+  }
+}
+
+export async function uploadEmailSignatureLogo(userId: string, file: File): Promise<string> {
+  const prepared = await shrinkLetterheadUpload(file);
+  const safeExt = prepared.ext;
   const path = `${userId}/signature-logo.${safeExt}`;
 
-  const { error: uploadError } = await supabase.storage.from("letterhead").upload(path, file, {
+  const { error: uploadError } = await supabase.storage.from("letterhead").upload(path, prepared.file, {
     upsert: true,
-    contentType: file.type || `image/${safeExt}`,
+    contentType: prepared.file.type || `image/${safeExt}`,
   });
   if (uploadError) throw new Error(uploadError.message);
 
@@ -224,15 +259,15 @@ export async function uploadLetterheadLogo(
   file: File,
   options?: { orgShared?: boolean; kind?: "logo" | "label" | "field" },
 ): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-  const safeExt = ["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(ext) ? ext : "png";
+  const prepared = await shrinkLetterheadUpload(file);
+  const safeExt = prepared.ext;
   const base =
     options?.kind === "label" ? "label-logo" : options?.kind === "field" ? "field-tools-logo" : "logo";
   const path = options?.orgShared ? `org/${base}.${safeExt}` : `${userId}/${base}.${safeExt}`;
 
-  const { error: uploadError } = await supabase.storage.from("letterhead").upload(path, file, {
+  const { error: uploadError } = await supabase.storage.from("letterhead").upload(path, prepared.file, {
     upsert: true,
-    contentType: file.type || `image/${safeExt}`,
+    contentType: prepared.file.type || `image/${safeExt}`,
   });
   if (uploadError) throw new Error(uploadError.message);
 
