@@ -38,6 +38,7 @@ import {
 } from "../lib/budgetPerContract";
 import { parseBudgetExcelFile } from "../lib/budgetExcelImport";
 import { loadBudgetLibrary, downloadBudgetExcel, saveBudgetLibrary } from "../lib/budgetLibrary";
+import { loadBudgetAutoPushKeywords } from "../lib/budgetAutoPushKeywordSettings";
 import { downloadBudgetPdf, downloadHoursPdf } from "../lib/budgetExportPdf";
 import { budgetHoursPdfFilename, budgetPdfFilename } from "../lib/pdfFilenames";
 import {
@@ -112,6 +113,11 @@ export function BudgetPage() {
   useEffect(() => {
     void loadLib();
   }, [loadLib]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void loadBudgetAutoPushKeywords(user.id);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!loading) {
@@ -573,18 +579,17 @@ export function BudgetPage() {
     });
   }
 
-  function runAutoPush() {
+  async function runAutoPush() {
     if (!requireLines("auto-push")) return;
     if (!draft.buckets.length) {
       setError("Add buckets first.");
       return;
     }
+    await loadBudgetAutoPushKeywords(user?.id);
     const { lines, matchedRule, matchedCode } = autoPushLines(draft.lines, draft.buckets);
     const matched = matchedRule + matchedCode;
     if (!matched) {
-      setError(
-        "No lines matched auto-push rules (Materials→970, Walking Paint→901, Paint Clean→990, or PDF code match).",
-      );
+      setError("No lines matched Auto-push keywords or a PDF code.");
       return;
     }
     patch({ lines });
@@ -979,7 +984,7 @@ export function BudgetPage() {
             <button
               type="button"
               className="btn btn-secondary btn-sm budget-toolbar-btn"
-              onClick={runAutoPush}
+              onClick={() => void runAutoPush()}
               title="Auto-assign lines to buckets using rules"
             >
               <BudgetIconAutoPush />

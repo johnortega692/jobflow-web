@@ -9,22 +9,25 @@ import {
   type CostCodeRecord,
   defaultBudgetLibrary,
 } from "../types/budgetMaker.js";
+import { budgetAutoPushKeywordEntries } from "./budgetAutoPushKeywords.js";
 
-export const AUTO_PUSH_RULES: {
+export type AutoPushRule = {
   cost_code: string;
   description_contains?: string[];
   description_exact?: string[];
   category_contains?: string[];
-}[] = [
-  { cost_code: "990", description_contains: ["paint clean"] },
-  { cost_code: "901", description_contains: ["walking paint"] },
-  {
-    cost_code: "970",
-    description_contains: ["materials"],
-    description_exact: ["materials"],
-    category_contains: ["material"],
-  },
-];
+};
+
+export function autoPushRules(): AutoPushRule[] {
+  return budgetAutoPushKeywordEntries().map((entry) => ({
+    cost_code: entry.costCode,
+    description_contains: entry.keywords,
+    category_contains: entry.categoryKeywords,
+  }));
+}
+
+/** Built-in Auto-push rules. Saved company keywords replace these at runtime. */
+export const AUTO_PUSH_RULES: AutoPushRule[] = autoPushRules();
 
 export function fmtCell(value: unknown): string {
   if (value == null || value === "") return "";
@@ -507,7 +510,7 @@ export function bucketDisplay(
   return bucketLabel(buckets[idx], idx, lib, opts);
 }
 
-function lineMatchesRule(line: BudgetScanLine, rule: (typeof AUTO_PUSH_RULES)[0]): boolean {
+function lineMatchesRule(line: BudgetScanLine, rule: AutoPushRule): boolean {
   const desc = line.Description.toLowerCase();
   const cat = line.Category.toLowerCase();
   for (const exact of rule.description_exact ?? []) {
@@ -527,8 +530,12 @@ function bucketIndexForCostCode(buckets: BudgetBucket[], costCode: string): numb
   return idx >= 0 ? idx : null;
 }
 
-function autoPushBucketForLine(line: BudgetScanLine, buckets: BudgetBucket[]): number | null {
-  for (const rule of AUTO_PUSH_RULES) {
+function autoPushBucketForLine(
+  line: BudgetScanLine,
+  buckets: BudgetBucket[],
+  rules: AutoPushRule[],
+): number | null {
+  for (const rule of rules) {
     if (!lineMatchesRule(line, rule)) continue;
     const idx = bucketIndexForCostCode(buckets, rule.cost_code);
     if (idx != null) return idx;
@@ -536,7 +543,11 @@ function autoPushBucketForLine(line: BudgetScanLine, buckets: BudgetBucket[]): n
   return null;
 }
 
-export function autoPushLines(lines: BudgetScanLine[], buckets: BudgetBucket[]): {
+export function autoPushLines(
+  lines: BudgetScanLine[],
+  buckets: BudgetBucket[],
+  rules: AutoPushRule[] = autoPushRules(),
+): {
   lines: BudgetScanLine[];
   matchedRule: number;
   matchedCode: number;
@@ -554,7 +565,7 @@ export function autoPushLines(lines: BudgetScanLine[], buckets: BudgetBucket[]):
   let matchedCode = 0;
   const next = lines.map((line) => {
     if (line.Hidden || line.Bucket.trim()) return line;
-    const ruleIdx = autoPushBucketForLine(line, buckets);
+    const ruleIdx = autoPushBucketForLine(line, buckets, rules);
     if (ruleIdx != null) {
       matchedRule++;
       return { ...line, Bucket: String(ruleIdx) };

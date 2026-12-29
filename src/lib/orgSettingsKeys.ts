@@ -31,6 +31,7 @@ export const ORG_SETTINGS_KEYS = [
   "budget_library",
   "spec_sections",
   "gc_cost_code_keywords",
+  "budget_auto_push_keywords",
   "transmittal_content_auto_on",
   "startup_checklist_default_enabled",
   "aha_standard_ppe",

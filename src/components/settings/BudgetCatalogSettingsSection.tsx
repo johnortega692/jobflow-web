@@ -12,17 +12,19 @@ import {
   type CostClassRecord,
   type CostCodeRecord,
 } from "../../types/budgetMaker";
+import { AutoPushKeywordsSettingsSection } from "./AutoPushKeywordsSettingsSection";
 import { CostCodeKeywordsSettingsSection } from "./CostCodeKeywordsSettingsSection";
 import type { SettingsSectionActions, SettingsSectionBindings } from "./settingsSectionTypes";
 import { SharedSettingsNotice } from "./SharedSettingsNotice";
 
-type CatalogTab = "codes" | "classes" | "templates" | "keywords";
+type CatalogTab = "codes" | "classes" | "templates" | "keywords" | "auto-push";
 
 const TABS: { id: CatalogTab; label: string }[] = [
   { id: "codes", label: "Cost codes" },
   { id: "classes", label: "Cost classes" },
   { id: "templates", label: "Templates" },
   { id: "keywords", label: "Cost code keywords" },
+  { id: "auto-push", label: "Auto-push keywords" },
 ];
 
 type TrackData = {
@@ -60,8 +62,10 @@ export function BudgetCatalogSettingsSection({
   const catalogDirtyRef = useRef(false);
   const keywordsDirtyRef = useRef(false);
   const keywordsActionsRef = useRef<SettingsSectionActions | null>(null);
+  const autoPushDirtyRef = useRef(false);
+  const autoPushActionsRef = useRef<SettingsSectionActions | null>(null);
   const publishDirty = useCallback(() => {
-    onDirtyChange?.(catalogDirtyRef.current || keywordsDirtyRef.current);
+    onDirtyChange?.(catalogDirtyRef.current || keywordsDirtyRef.current || autoPushDirtyRef.current);
   }, [onDirtyChange]);
   const onCatalogDirty = useCallback(
     (dirty: boolean) => {
@@ -77,8 +81,18 @@ export function BudgetCatalogSettingsSection({
     },
     [publishDirty],
   );
+  const onAutoPushDirty = useCallback(
+    (dirty: boolean) => {
+      autoPushDirtyRef.current = dirty;
+      publishDirty();
+    },
+    [publishDirty],
+  );
   const bindKeywords = useCallback((actions: SettingsSectionActions) => {
     keywordsActionsRef.current = actions;
+  }, []);
+  const bindAutoPush = useCallback((actions: SettingsSectionActions) => {
+    autoPushActionsRef.current = actions;
   }, []);
   const { markSaved, getIsDirty } = useSettingsDirtyTracker(trackData, ready, onCatalogDirty);
 
@@ -135,16 +149,27 @@ export function BudgetCatalogSettingsSection({
       const ok = await keywordsActionsRef.current?.save();
       if (!ok) return false;
     }
+    if (autoPushDirtyRef.current || autoPushActionsRef.current?.getIsDirty()) {
+      const ok = await autoPushActionsRef.current?.save();
+      if (!ok) return false;
+    }
     return true;
   }, [getIsDirty, persist]);
 
   const discardAll = useCallback(() => {
     void reload();
     void keywordsActionsRef.current?.discard();
+    void autoPushActionsRef.current?.discard();
   }, [reload]);
 
   const getAnyDirty = useCallback(
-    () => catalogDirtyRef.current || keywordsDirtyRef.current || getIsDirty() || (keywordsActionsRef.current?.getIsDirty() ?? false),
+    () =>
+      catalogDirtyRef.current ||
+      keywordsDirtyRef.current ||
+      autoPushDirtyRef.current ||
+      getIsDirty() ||
+      (keywordsActionsRef.current?.getIsDirty() ?? false) ||
+      (autoPushActionsRef.current?.getIsDirty() ?? false),
     [getIsDirty],
   );
 
@@ -162,7 +187,7 @@ export function BudgetCatalogSettingsSection({
     <div className="stack">
       {readOnly && <SharedSettingsNotice />}
       <p className="muted small">
-        Company cost codes, classes, bucket templates, and the keywords that match a GC schedule activity to a cost code.
+        Company cost codes, classes, bucket templates, GC schedule keywords, and Budget Maker Auto-push keywords.
       </p>
 
       {(error || message) && (
@@ -224,9 +249,17 @@ export function BudgetCatalogSettingsSection({
             onBindActions={readOnly ? undefined : bindKeywords}
           />
         </div>
+        <div hidden={tab !== "auto-push"}>
+          <AutoPushKeywordsSettingsSection
+            embedded
+            readOnly={readOnly}
+            onDirtyChange={readOnly ? undefined : onAutoPushDirty}
+            onBindActions={readOnly ? undefined : bindAutoPush}
+          />
+        </div>
       </div>
 
-      {!readOnly && tab !== "keywords" && (
+      {!readOnly && tab !== "keywords" && tab !== "auto-push" && (
         <div className="row-gap wrap">
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void persist()}>
             {saving ? "Saving…" : "Save budget catalog"}

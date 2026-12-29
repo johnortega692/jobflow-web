@@ -287,8 +287,14 @@ function lineExportRow(line: BudgetScanLine, buckets: BudgetMakerData["buckets"]
   };
 }
 
-export function downloadBudgetExcel(data: BudgetMakerData, lib: BudgetLibrary): void {
-  const totalsRows = buildSummaryRows(data.buckets, data.lines, lib, data.hide_zero_amounts, {
+function excelHours(hours: string): number {
+  if (!hours) return 0;
+  const n = parseFloat(hours.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function budgetExcelExportRows(data: BudgetMakerData, lib: BudgetLibrary) {
+  return buildSummaryRows(data.buckets, data.lines, lib, data.hide_zero_amounts, {
     combineByCostCode: data.combine_cost_codes_on_export !== false,
   }).map((r) => {
     const code = costCodeNumberOnly(r.costCode);
@@ -298,12 +304,15 @@ export function downloadBudgetExcel(data: BudgetMakerData, lib: BudgetLibrary): 
       // Prefer real numbers so paste into company workbooks does not need "convert to number".
       "Cost Code": code && Number.isFinite(codeNum) ? codeNum : code,
       "Cost Class": r.costClass,
-      Hours: Number.isFinite(r.hours) ? r.hours : 0,
+      Hours: excelHours(r.hours),
       Amount: Number.isFinite(r.amount) ? r.amount : 0,
       Notes: r.notes,
     };
   });
+}
 
+export function downloadBudgetExcel(data: BudgetMakerData, lib: BudgetLibrary): void {
+  const totalsRows = budgetExcelExportRows(data, lib);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totalsRows), "Bucket Totals");
   const filename = exportFilename("budget", "xlsx", data.job_name);
