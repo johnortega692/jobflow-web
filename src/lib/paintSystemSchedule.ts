@@ -111,19 +111,36 @@ function sectionMatchesProduct(section: SdsSection, name: string): boolean {
   return norm(section.product) === norm(name);
 }
 
+/** Blank and "No sheen" are the same packet finish. */
+function packetSheenKey(value: string): string {
+  const key = sheenMatchKey(value);
+  return key === "no sheen" ? "" : key;
+}
+
 function hasKind(
   sections: SdsSection[],
   name: string,
   kind: "product_data" | "sds",
   sheen = "",
 ): boolean {
-  const finishKey = sheenMatchKey(sheen);
-  return sections.some(
-    (section) =>
-      sectionMatchesProduct(section, name) &&
-      (!finishKey || sheenMatchKey(section.finish_type) === finishKey) &&
-      sectionHasAttachment(section, kind),
-  );
+  const finishKey = packetSheenKey(sheen);
+  const productSections = sections.filter((section) => sectionMatchesProduct(section, name));
+  const productHasSheen = productSections.some((section) => packetSheenKey(section.finish_type));
+  return productSections.some((section) => {
+    if (!sectionHasAttachment(section, kind)) return false;
+    const sectionKey = packetSheenKey(section.finish_type);
+    if (!finishKey || !sectionKey) {
+      // A blank packet finish still counts when this product has no sheen-specific section.
+      return !finishKey || !productHasSheen;
+    }
+    return sectionKey === finishKey;
+  });
+}
+
+function scheduleProductBaseName(product: string): { name: string; sheen: string } {
+  const at = product.lastIndexOf(" · ");
+  if (at < 0) return { name: product, sheen: "" };
+  return { name: product.slice(0, at), sheen: product.slice(at + 3) };
 }
 
 type SystemDraft = {
@@ -742,7 +759,14 @@ export function paintScheduleFromSnapshot(
               a.color.localeCompare(b.color),
           )
       : marksFromLegacyRows(snapshot, sections),
-    products: snapshot.products.map((product) => ({ ...product })),
+    products: snapshot.products.map((product) => {
+      const parsed = scheduleProductBaseName(product.product);
+      return {
+        ...product,
+        tds: hasKind(sections, parsed.name, "product_data", parsed.sheen),
+        sds: hasKind(sections, parsed.name, "sds", parsed.sheen),
+      };
+    }),
     orderedSections,
   };
 }
