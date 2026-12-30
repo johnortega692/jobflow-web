@@ -136,7 +136,7 @@ export function EditNoteModal({ note, onClose, onSaved }: Props) {
           />
         </label>
         <div className="project-notes-meta">
-          <CorFlagButton on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         </div>
         {showSchedule ? (
           <div className="project-notes-meta">

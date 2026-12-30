@@ -27,6 +27,7 @@ import { JobSearchCombo } from "../components/projects/JobSearchCombo";
 import { CorFlagButton } from "../components/notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
+import { EditNoteButton } from "../components/notes/EditNoteButton";
 import { EditNoteModal } from "../components/notes/EditNoteModal";
 import { useNoteDoneHold } from "../components/notes/useNoteDoneHold";
 import "./NotesPage.css";
@@ -49,6 +50,12 @@ const TYPE_OPTIONS: { value: ProjectNoteType; label: string }[] = [
 ];
 
 const TYPE_LABEL: Record<ProjectNoteType, string> = {
+  note: "Note",
+  follow_up: "F/U",
+  flag: "Flag",
+};
+
+const TYPE_TITLE: Record<ProjectNoteType, string> = {
   note: "Note",
   follow_up: "Follow-up",
   flag: "Flagged",
@@ -78,7 +85,7 @@ function noteLabel(body: string): string {
 function matchesFilter(note: ProjectNoteWithJob, filter: NoteFilter, today: string, weekEnd: string): boolean {
   if (filter === "open") return note.status === "open";
   if (filter === "done") return note.status === "done";
-  if (filter === "follow_ups") return note.type !== "note";
+  if (filter === "follow_ups") return note.status === "open" && note.type !== "note";
   if (filter === "flagged") return note.type === "flag";
   if (note.status !== "open" || note.type === "note" || !note.follow_up_date) return false;
   if (filter === "overdue") return note.follow_up_date < today;
@@ -107,22 +114,23 @@ function compareNotes(a: ProjectNoteWithJob, b: ProjectNoteWithJob, sort: NoteSo
 function followUpPill(
   note: ProjectNoteWithJob,
   today: string,
-): { text: string; tone: "overdue" | "today" | "future" | "none" } | null {
+): { text: string; title: string; tone: "overdue" | "today" | "future" | "none" } | null {
   const iso = note.follow_up_date;
   if (!iso) {
-    if (note.type === "flag") return { text: "No date", tone: "none" };
+    if (note.type === "flag") return { text: "—", title: "No date", tone: "none" };
     return null;
   }
   if (iso < today) {
     const late = calendarDaysBetween(iso, today);
-    return { text: `${late}d late`, tone: "overdue" };
+    return { text: `${late}d`, title: `${late}d late`, tone: "overdue" };
   }
-  if (iso === today) return { text: "Today", tone: "today" };
+  if (iso === today) return { text: "Today", title: "Today", tone: "today" };
   const [year, month, day] = iso.split("-").map(Number);
   const date = new Date(year!, (month ?? 1) - 1, day);
   const sameYear = year === Number(today.slice(0, 4));
   return {
-    text: date.toLocaleDateString(undefined, {
+    text: sameYear ? `${month}/${day}` : `${month}/${day}/${String(year).slice(-2)}`,
+    title: date.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
       year: sameYear ? undefined : "numeric",
@@ -178,8 +186,10 @@ export function AllNotesPage() {
   const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
   const [editing, setEditing] = useState<ProjectNoteWithJob | null>(null);
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const customDateRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLInputElement>(null);
+  const rowClickTimer = useRef<number | null>(null);
   const today = localIsoDate();
   const weekEnd = endOfCalendarWeek(today);
   const showSchedule = type === "follow_up" || type === "flag";
@@ -208,6 +218,40 @@ export function AllNotesPage() {
   useEffect(() => {
     if (datePick === "custom") customDateRef.current?.focus();
   }, [datePick]);
+
+  useEffect(() => {
+    return () => {
+      if (rowClickTimer.current != null) window.clearTimeout(rowClickTimer.current);
+    };
+  }, []);
+
+  function clearRowClick() {
+    if (rowClickTimer.current == null) return;
+    window.clearTimeout(rowClickTimer.current);
+    rowClickTimer.current = null;
+  }
+
+  function scheduleProjectNotes(projectId: string) {
+    clearRowClick();
+    rowClickTimer.current = window.setTimeout(() => {
+      rowClickTimer.current = null;
+      navigate(`/projects/${projectId}/notes`);
+    }, 250);
+  }
+
+  function toggleExpanded(id: string) {
+    clearRowClick();
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function rowTargetIsControl(target: EventTarget | null): boolean {
+    return target instanceof Element && Boolean(target.closest("button, input, a, summary"));
+  }
 
   const scoped = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -348,7 +392,7 @@ export function AllNotesPage() {
           </button>
         </div>
         <div className="project-notes-meta">
-          <CorFlagButton on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         </div>
         {showSchedule ? (
           <div className="project-notes-meta">
@@ -487,21 +531,22 @@ export function AllNotesPage() {
                   <th scope="col">Note</th>
                   <th scope="col">Waiting on</th>
                   <th scope="col">Follow-up</th>
-                  <th scope="col">Snooze</th>
-                  <th scope="col">Still waiting</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.length === 0 ? (
                   <tr className="all-notes-empty">
-                    <td colSpan={8}>{emptyMessage}</td>
+                    <td colSpan={7}>{emptyMessage}</td>
                   </tr>
                 ) : (
                   visible.map((note) => {
                     const pill = followUpPill(note, today);
                     const busy = busyIds.has(note.id);
                     const done = note.status === "done" || heldIds.has(note.id);
+                    const expanded = expandedIds.has(note.id);
                     const label = noteLabel(note.body);
+                    const projectName = jobLabel(note.jobNumber, note.jobName);
                     return (
                       <tr
                         key={note.id}
@@ -509,13 +554,19 @@ export function AllNotesPage() {
                           "all-notes-row",
                           done ? "project-notes-row--done" : "",
                           !done && note.deferred_at ? "all-notes-row--deferred" : "",
+                          expanded ? "all-notes-row--expanded" : "",
                         ]
                           .filter(Boolean)
                           .join(" ")}
+                        aria-expanded={expanded}
                         onClick={(event) => {
-                          const target = event.target;
-                          if (target instanceof Element && target.closest("button, input, a")) return;
-                          navigate(`/projects/${note.project_id}/notes`);
+                          if (rowTargetIsControl(event.target)) return;
+                          scheduleProjectNotes(note.project_id);
+                        }}
+                        onDoubleClick={(event) => {
+                          if (rowTargetIsControl(event.target)) return;
+                          event.preventDefault();
+                          toggleExpanded(note.id);
                         }}
                       >
                         <td data-col="check">
@@ -528,73 +579,85 @@ export function AllNotesPage() {
                           />
                         </td>
                         <td data-col="project">
-                          <Link to={`/projects/${note.project_id}/notes`}>{jobLabel(note.jobNumber, note.jobName)}</Link>
+                          <Link
+                            to={`/projects/${note.project_id}/notes`}
+                            title={projectName}
+                            onClick={(event) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                              event.preventDefault();
+                              scheduleProjectNotes(note.project_id);
+                            }}
+                            onDoubleClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              toggleExpanded(note.id);
+                            }}
+                          >
+                            {projectName}
+                          </Link>
                         </td>
                         <td data-col="type">
                           <span className="project-notes-type">
-                            <span className={`project-notes-pill project-notes-pill--${note.type}`}>{TYPE_LABEL[note.type]}</span>
-                            <CorFlagButton
-                              on={note.cor}
-                              disabled={busy}
-                              onToggle={() => void withRow(note.id, () => toggleProjectNoteCor(note.id, !note.cor))}
-                            />
+                            <span className={`project-notes-pill project-notes-pill--${note.type}`} title={TYPE_TITLE[note.type]}>{TYPE_LABEL[note.type]}</span>
+                            {note.cor ? (
+                              <CorFlagButton
+                                on
+                                disabled={busy}
+                                onToggle={() => void withRow(note.id, () => toggleProjectNoteCor(note.id, false))}
+                              />
+                            ) : null}
                           </span>
                         </td>
-                        <td data-col="note">
+                        <td data-col="note" title={expanded ? undefined : noteSubject(note.body)}>
                           <NoteBody body={note.body} />
-                          <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
-                          <button
-                            type="button"
-                            className="btn btn-small project-notes-edit"
-                            disabled={busy}
-                            aria-label={`Edit “${label}”`}
-                            onClick={() => setEditing(note)}
-                          >
-                            Edit
-                          </button>
+                          {expanded ? (
+                            <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
+                          ) : null}
                         </td>
-                        <td className="project-notes-waiting-cell" data-col="waiting">
+                        <td className="project-notes-waiting-cell" data-col="waiting" title={note.waiting_on?.trim() || undefined}>
                           {note.waiting_on?.trim() ? note.waiting_on : "—"}
                         </td>
                         <td data-col="date">
                           {pill ? (
-                            <span className={`project-notes-pill project-notes-pill--${pill.tone}`}>{pill.text}</span>
+                            <span className={`project-notes-pill project-notes-pill--${pill.tone}`} title={pill.title}>{pill.text}</span>
                           ) : (
                             "—"
                           )}
                         </td>
-                        <td data-col="snooze">
-                          {!done && noteIsFollowUp(note) ? (
-                            <SnoozeButton
-                              label={label}
-                              open={snoozeFor === note.id}
-                              disabled={busy}
-                              onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
-                              onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
-                              onSnooze={(amount) => {
-                                setSnoozeFor(null);
-                                void withRow(note.id, () => snoozeProjectNote(note.id, amount));
-                              }}
-                            />
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td data-col="defer">
-                          {!done && noteIsFollowUp(note) ? (
-                            <button
-                              type="button"
-                              className="btn btn-small"
-                              disabled={busy}
-                              aria-label={`Send “${label}” to the bottom of the list`}
-                              title="Move to the bottom and keep working down the list"
-                              onClick={() => void withRow(note.id, () => deferProjectNote(note.id))}
-                            >
-                              Still waiting
-                            </button>
-                          ) : (
-                            "—"
-                          )}
+                        <td data-col="actions">
+                          <div className="project-notes-actions">
+                            <EditNoteButton label={label} disabled={busy} onClick={() => setEditing(note)} />
+                            {!done && noteIsFollowUp(note) ? (
+                              <SnoozeButton
+                                label={label}
+                                open={snoozeFor === note.id}
+                                disabled={busy}
+                                onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
+                                onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
+                                onSnooze={(amount) => {
+                                  setSnoozeFor(null);
+                                  void withRow(note.id, () => snoozeProjectNote(note.id, amount));
+                                }}
+                              />
+                            ) : null}
+                            {!done && noteIsFollowUp(note) ? (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-icon btn-small project-notes-waiting-btn"
+                                disabled={busy}
+                                aria-label={`Still waiting: send “${label}” to the bottom of the list`}
+                                title="Still waiting"
+                                onClick={() => void withRow(note.id, () => deferProjectNote(note.id))}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                                  <path d="M5 22h14" />
+                                  <path d="M5 2h14" />
+                                  <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                                  <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+                                </svg>
+                              </button>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     );

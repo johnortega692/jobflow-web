@@ -61,9 +61,25 @@
 
 .project-notes-type {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
+}
+
+.project-notes-type .project-notes-pill,
+.dashboard-notes-row > .project-notes-pill,
+.project-notes-type .project-notes-cor-toggle,
+.dashboard-notes-row > .project-notes-cor-toggle,
+.project-notes-table td[data-col="date"] .project-notes-pill,
+.all-notes-table td[data-col="date"] .project-notes-pill {
+  padding: 0.08rem 0.38rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.project-notes-table td[data-col="date"],
+.all-notes-table td[data-col="date"] {
+  white-space: nowrap;
 }
 
 .note-inbox-hint {
@@ -205,8 +221,34 @@
   line-height: 1.3;
 }
 
-.project-notes-edit {
-  margin-top: 0.35rem;
+.project-notes-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.15rem;
+}
+
+.project-notes-actions .btn-icon {
+  min-width: 1.7rem;
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+.project-notes-edit-btn {
+  color: var(--muted);
+}
+
+.project-notes-edit-btn:hover {
+  color: var(--text);
+}
+
+.project-notes-waiting-btn {
+  color: var(--muted);
+}
+
+.project-notes-waiting-btn:hover {
+  color: var(--text);
 }
 
 .edit-note-modal {
@@ -333,7 +375,7 @@
     display: grid;
     grid-template-columns: auto 1fr auto;
     grid-template-areas:
-      "check type snooze"
+      "check type actions"
       "body body body"
       "wait wait wait"
       "date date date";
@@ -369,8 +411,8 @@
     grid-area: date;
   }
 
-  .project-notes-table td[data-col="snooze"] {
-    grid-area: snooze;
+  .project-notes-table td[data-col="actions"] {
+    grid-area: actions;
     justify-self: end;
   }
 

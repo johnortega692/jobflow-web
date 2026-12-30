@@ -17477,6 +17477,11 @@ a.job-tracker-tab {
   min-width: 0;
 }
 
+.dashboard-notes-row .project-notes-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
 .dashboard-notes-row--done .project-notes-body {
   color: var(--muted);
 }

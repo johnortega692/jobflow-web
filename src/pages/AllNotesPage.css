@@ -62,6 +62,8 @@
 }
 
 .all-notes-table {
+  table-layout: fixed;
+  width: 100%;
   min-width: 56rem;
 }
 
@@ -72,8 +74,62 @@
   white-space: nowrap;
 }
 
+.all-notes-table td {
+  vertical-align: middle;
+}
+
 .all-notes-check {
   width: 2.4rem;
+}
+
+.all-notes-table th:nth-child(2),
+.all-notes-table td[data-col="project"] {
+  width: 13rem;
+}
+
+.all-notes-table th:nth-child(3),
+.all-notes-table td[data-col="type"] {
+  width: 6.4rem;
+}
+
+.all-notes-table th:nth-child(5),
+.all-notes-table td[data-col="waiting"] {
+  width: 9rem;
+}
+
+.all-notes-table th:nth-child(6),
+.all-notes-table td[data-col="date"] {
+  width: 5.6rem;
+}
+
+.all-notes-table th:nth-child(7),
+.all-notes-table td[data-col="actions"] {
+  width: 6.2rem;
+}
+
+.all-notes-table td[data-col="project"] a,
+.all-notes-row:not(.all-notes-row--expanded) .project-notes-subject,
+.all-notes-row:not(.all-notes-row--expanded) td[data-col="waiting"] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.all-notes-row:not(.all-notes-row--expanded) .project-notes-details {
+  display: none;
+}
+
+.all-notes-row--expanded td {
+  vertical-align: top;
+}
+
+.all-notes-row--expanded td[data-col="project"] a,
+.all-notes-row--expanded td[data-col="waiting"] {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .all-notes-table input[type="checkbox"] {
@@ -97,7 +153,7 @@
   background: color-mix(in srgb, var(--muted) 8%, transparent);
 }
 
-.all-notes-table td[data-col="defer"] .btn {
+.all-notes-table td[data-col="actions"] .btn {
   white-space: nowrap;
 }
 

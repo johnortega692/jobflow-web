@@ -163,7 +163,7 @@ export function QuickNoteModal({ projects, onClose }: Props) {
           >
             ⚑ Flag
           </button>
-          <CorFlagButton on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
           <button
             type="button"
             className="filter-chip"

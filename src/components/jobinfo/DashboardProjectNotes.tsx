@@ -5,6 +5,7 @@ import { SnoozeButton } from "../../pages/NotesPage";
 import { CorFlagButton } from "../notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../notes/NoteBody";
 import { NoteInboxHint } from "../notes/NoteInboxHint";
+import { EditNoteButton } from "../notes/EditNoteButton";
 import { EditNoteModal } from "../notes/EditNoteModal";
 import { useNoteDoneHold } from "../notes/useNoteDoneHold";
 import {
@@ -32,6 +33,12 @@ const TYPE_OPTIONS: { value: Extract<ProjectNoteType, "note" | "follow_up">; lab
 
 const TYPE_LABEL: Record<ProjectNoteType, string> = {
   note: "Note",
+  follow_up: "F/U",
+  flag: "Flag",
+};
+
+const TYPE_TITLE: Record<ProjectNoteType, string> = {
+  note: "Note",
   follow_up: "Follow-up",
   flag: "Flagged",
 };
@@ -55,7 +62,7 @@ type Props = {
 function matchesFilter(note: ProjectNote, filter: NoteFilter): boolean {
   if (filter === "open") return note.status !== "done";
   if (filter === "done") return note.status === "done";
-  return note.type !== "note";
+  return note.status !== "done" && note.type !== "note";
 }
 
 function noteLabel(body: string): string {
@@ -63,18 +70,19 @@ function noteLabel(body: string): string {
   return trimmed.length > 80 ? `${trimmed.slice(0, 77)}…` : trimmed;
 }
 
-function followUpPill(iso: string | null, today: string): { text: string; tone: "overdue" | "today" | "future" } | null {
+function followUpPill(iso: string | null, today: string): { text: string; title: string; tone: "overdue" | "today" | "future" } | null {
   if (!iso) return null;
   if (iso < today) {
     const late = calendarDaysBetween(iso, today);
-    return { text: `${late}d late`, tone: "overdue" };
+    return { text: `${late}d`, title: `${late}d late`, tone: "overdue" };
   }
-  if (iso === today) return { text: "Today", tone: "today" };
+  if (iso === today) return { text: "Today", title: "Today", tone: "today" };
   const [year, month, day] = iso.split("-").map(Number);
   const date = new Date(year!, (month ?? 1) - 1, day);
   const sameYear = year === Number(today.slice(0, 4));
   return {
-    text: date.toLocaleDateString(undefined, {
+    text: sameYear ? `${month}/${day}` : `${month}/${day}/${String(year).slice(-2)}`,
+    title: date.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
       year: sameYear ? undefined : "numeric",
@@ -221,7 +229,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
         <button className="btn btn-primary" type="submit" disabled={saving || !body.trim()}>
           {saving ? "Adding…" : "Add"}
         </button>
-        <CorFlagButton on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+        <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         {jobNumber ? <NoteInboxHint jobNumber={jobNumber} /> : null}
       </form>
 
@@ -272,41 +280,41 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
                   aria-label={done ? `Mark “${noteLabel(note.body)}” open` : `Mark “${noteLabel(note.body)}” done`}
                   onChange={() => void toggleDone(note)}
                 />
-                <span className={`project-notes-pill project-notes-pill--${note.type}`}>{TYPE_LABEL[note.type]}</span>
-                <CorFlagButton
-                  on={note.cor}
-                  disabled={busy}
-                  onToggle={() => void withRow(note.id, () => toggleProjectNoteCor(note.id, !note.cor))}
-                />
+                <span className={`project-notes-pill project-notes-pill--${note.type}`} title={TYPE_TITLE[note.type]}>{TYPE_LABEL[note.type]}</span>
+                {note.cor ? (
+                  <CorFlagButton
+                    on
+                    disabled={busy}
+                    onToggle={() => void withRow(note.id, () => toggleProjectNoteCor(note.id, false))}
+                  />
+                ) : null}
                 <div className="dashboard-notes-copy">
                   <NoteBody body={note.body} />
                   <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
-                  <button
-                    type="button"
-                    className="btn btn-small project-notes-edit"
-                    disabled={busy}
-                    aria-label={`Edit “${noteLabel(note.body)}”`}
-                    onClick={() => setEditing(note)}
-                  >
-                    Edit
-                  </button>
                 </div>
                 {pill ? (
-                  <span className={`project-notes-pill project-notes-pill--${pill.tone}`}>{pill.text}</span>
+                  <span className={`project-notes-pill project-notes-pill--${pill.tone}`} title={pill.title}>{pill.text}</span>
                 ) : null}
-                {canSnooze ? (
-                  <SnoozeButton
+                <div className="project-notes-actions">
+                  <EditNoteButton
                     label={noteLabel(note.body)}
-                    open={snoozeFor === note.id}
                     disabled={busy}
-                    onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
-                    onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
-                    onSnooze={(amount) => {
-                      setSnoozeFor(null);
-                      void withRow(note.id, () => snoozeProjectNote(note.id, amount));
-                    }}
+                    onClick={() => setEditing(note)}
                   />
-                ) : null}
+                  {canSnooze ? (
+                    <SnoozeButton
+                      label={noteLabel(note.body)}
+                      open={snoozeFor === note.id}
+                      disabled={busy}
+                      onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
+                      onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
+                      onSnooze={(amount) => {
+                        setSnoozeFor(null);
+                        void withRow(note.id, () => snoozeProjectNote(note.id, amount));
+                      }}
+                    />
+                  ) : null}
+                </div>
               </li>
             );
           })}
