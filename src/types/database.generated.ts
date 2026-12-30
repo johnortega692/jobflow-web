@@ -631,6 +631,7 @@ export type Database = {
           updated_by_name: string | null;
           cor: boolean;
           email_message_id: string | null;
+          deferred_at: string | null;
         };
         Insert: {
           id?: string;
@@ -648,6 +649,7 @@ export type Database = {
           updated_by_name?: string | null;
           cor?: boolean;
           email_message_id?: string | null;
+          deferred_at?: string | null;
         };
         Update: {
           id?: string;
@@ -665,6 +667,7 @@ export type Database = {
           updated_by_name?: string | null;
           cor?: boolean;
           email_message_id?: string | null;
+          deferred_at?: string | null;
         };
         Relationships: [
           {

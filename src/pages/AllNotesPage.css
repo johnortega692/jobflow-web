@@ -93,6 +93,14 @@
   cursor: pointer;
 }
 
+.all-notes-row--deferred {
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+
+.all-notes-table td[data-col="defer"] .btn {
+  white-space: nowrap;
+}
+
 .all-notes-table tbody tr:hover {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
 }

@@ -21,6 +21,7 @@ import { CorFlagButton } from "../components/notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { NoteInboxHint } from "../components/notes/NoteInboxHint";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
+import { useNoteDoneHold } from "../components/notes/useNoteDoneHold";
 import "./NotesPage.css";
 
 type Ctx = { project: ProjectForm; projectId: string };
@@ -118,6 +119,7 @@ export function NotesPage() {
   const [saving, setSaving] = useState(false);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const busyRef = useRef<Set<string>>(new Set());
+  const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
   const customDateRef = useRef<HTMLInputElement>(null);
   const today = localIsoDate();
@@ -157,8 +159,8 @@ export function NotesPage() {
   );
 
   const visible = useMemo(
-    () => sortNotes(notes.filter((note) => matchesFilter(note, filter)), filter),
-    [notes, filter],
+    () => sortNotes(notes.filter((note) => matchesFilter(note, filter) || heldIds.has(note.id)), filter),
+    [notes, filter, heldIds],
   );
 
   function resolvedDate(): string | null {
@@ -201,16 +203,18 @@ export function NotesPage() {
     }
   }
 
-  async function withRow(id: string, task: () => Promise<ProjectNote>) {
-    if (busyRef.current.has(id)) return;
+  async function withRow(id: string, task: () => Promise<ProjectNote>): Promise<boolean> {
+    if (busyRef.current.has(id)) return false;
     busyRef.current.add(id);
     setBusyIds((prev) => new Set(prev).add(id));
     setError(null);
     try {
       const next = await task();
       setNotes((rows) => rows.map((row) => (row.id === id ? next : row)));
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     } finally {
       busyRef.current.delete(id);
       setBusyIds((prev) => {
@@ -219,6 +223,15 @@ export function NotesPage() {
         return next;
       });
     }
+  }
+
+  async function toggleDone(note: ProjectNote) {
+    const markingDone = note.status !== "done";
+    if (markingDone) hold(note.id);
+    const ok = await withRow(note.id, () => toggleProjectNoteDone(note.id, note.status));
+    if (!markingDone) return;
+    if (ok) holdThenRelease(note.id);
+    else release(note.id);
   }
 
   const emptyMessage =
@@ -369,7 +382,7 @@ export function NotesPage() {
                 visible.map((note) => {
                   const pill = followUpPill(note.follow_up_date, today);
                   const busy = busyIds.has(note.id);
-                  const done = note.status === "done";
+                  const done = note.status === "done" || heldIds.has(note.id);
                   return (
                     <tr key={note.id} className={done ? "project-notes-row--done" : undefined}>
                       <td data-col="check">
@@ -382,7 +395,7 @@ export function NotesPage() {
                               ? `Mark “${noteLabel(note.body)}” open`
                               : `Mark “${noteLabel(note.body)}” done`
                           }
-                          onChange={() => void withRow(note.id, () => toggleProjectNoteDone(note.id, note.status))}
+                          onChange={() => void toggleDone(note)}
                         />
                       </td>
                       <td data-col="type">

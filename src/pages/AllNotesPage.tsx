@@ -11,6 +11,8 @@ import {
   listAllProjectNotes,
   localIsoDate,
   shiftIsoDate,
+  compareDeferredNotes,
+  deferProjectNote,
   snoozeProjectNote,
   toggleProjectNoteCor,
   toggleProjectNoteDone,
@@ -24,6 +26,7 @@ import { JobSearchCombo } from "../components/projects/JobSearchCombo";
 import { CorFlagButton } from "../components/notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
+import { useNoteDoneHold } from "../components/notes/useNoteDoneHold";
 import "./NotesPage.css";
 import "./AllNotesPage.css";
 
@@ -82,6 +85,8 @@ function matchesFilter(note: ProjectNoteWithJob, filter: NoteFilter, today: stri
 }
 
 function compareNotes(a: ProjectNoteWithJob, b: ProjectNoteWithJob, sort: NoteSort): number {
+  const deferred = compareDeferredNotes(a, b);
+  if (deferred !== 0) return deferred;
   if (sort === "newest") return b.created_at.localeCompare(a.created_at);
   if (sort === "project") {
     const byJob = a.jobNumber.localeCompare(b.jobNumber, undefined, { numeric: true, sensitivity: "base" });
@@ -168,6 +173,7 @@ export function AllNotesPage() {
   const [saving, setSaving] = useState(false);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const busyRef = useRef<Set<string>>(new Set());
+  const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
   const customDateRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLInputElement>(null);
@@ -217,8 +223,11 @@ export function AllNotesPage() {
   }, [scoped, today, weekEnd]);
 
   const visible = useMemo(
-    () => scoped.filter((note) => matchesFilter(note, filter, today, weekEnd)).sort((a, b) => compareNotes(a, b, sort)),
-    [scoped, filter, today, weekEnd, sort],
+    () =>
+      scoped
+        .filter((note) => matchesFilter(note, filter, today, weekEnd) || heldIds.has(note.id))
+        .sort((a, b) => compareNotes(a, b, sort)),
+    [scoped, filter, today, weekEnd, sort, heldIds],
   );
 
   function resolvedDate(): string | null {
@@ -267,16 +276,18 @@ export function AllNotesPage() {
     }
   }
 
-  async function withRow(id: string, task: () => Promise<ProjectNote>) {
-    if (busyRef.current.has(id)) return;
+  async function withRow(id: string, task: () => Promise<ProjectNote>): Promise<boolean> {
+    if (busyRef.current.has(id)) return false;
     busyRef.current.add(id);
     setBusyIds((prev) => new Set(prev).add(id));
     setError(null);
     try {
       const next = await task();
       setNotes((rows) => rows.map((row) => (row.id === id ? { ...row, ...next } : row)));
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     } finally {
       busyRef.current.delete(id);
       setBusyIds((prev) => {
@@ -285,6 +296,15 @@ export function AllNotesPage() {
         return next;
       });
     }
+  }
+
+  async function toggleDone(note: ProjectNoteWithJob) {
+    const markingDone = note.status !== "done";
+    if (markingDone) hold(note.id);
+    const ok = await withRow(note.id, () => toggleProjectNoteDone(note.id, note.status));
+    if (!markingDone) return;
+    if (ok) holdThenRelease(note.id);
+    else release(note.id);
   }
 
   const emptyMessage = notes.length === 0 ? "No notes yet. Add one above." : "No notes match this view.";
@@ -465,23 +485,30 @@ export function AllNotesPage() {
                   <th scope="col">Waiting on</th>
                   <th scope="col">Follow-up</th>
                   <th scope="col">Snooze</th>
+                  <th scope="col">Still waiting</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.length === 0 ? (
                   <tr className="all-notes-empty">
-                    <td colSpan={7}>{emptyMessage}</td>
+                    <td colSpan={8}>{emptyMessage}</td>
                   </tr>
                 ) : (
                   visible.map((note) => {
                     const pill = followUpPill(note, today);
                     const busy = busyIds.has(note.id);
-                    const done = note.status === "done";
+                    const done = note.status === "done" || heldIds.has(note.id);
                     const label = noteLabel(note.body);
                     return (
                       <tr
                         key={note.id}
-                        className={done ? "all-notes-row project-notes-row--done" : "all-notes-row"}
+                        className={[
+                          "all-notes-row",
+                          done ? "project-notes-row--done" : "",
+                          !done && note.deferred_at ? "all-notes-row--deferred" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                         onClick={(event) => {
                           const target = event.target;
                           if (target instanceof Element && target.closest("button, input, a")) return;
@@ -494,7 +521,7 @@ export function AllNotesPage() {
                             checked={done}
                             disabled={busy}
                             aria-label={done ? `Mark “${label}” open` : `Mark “${label}” done`}
-                            onChange={() => void withRow(note.id, () => toggleProjectNoteDone(note.id, note.status))}
+                            onChange={() => void toggleDone(note)}
                           />
                         </td>
                         <td data-col="project">
@@ -536,6 +563,22 @@ export function AllNotesPage() {
                               void withRow(note.id, () => snoozeProjectNote(note.id, amount));
                             }}
                           />
+                        </td>
+                        <td data-col="defer">
+                          {done ? (
+                            "—"
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-small"
+                              disabled={busy}
+                              aria-label={`Send “${label}” to the bottom of the list`}
+                              title="Move to the bottom and keep working down the list"
+                              onClick={() => void withRow(note.id, () => deferProjectNote(note.id))}
+                            >
+                              Still waiting
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

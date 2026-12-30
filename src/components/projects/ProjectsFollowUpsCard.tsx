@@ -7,6 +7,7 @@ import {
   type OpenProjectFollowUp,
   type ProjectNoteSnooze,
 } from "../../lib/projectNotes";
+import { waitForNoteDoneHold } from "../notes/useNoteDoneHold";
 import "./ProjectsFollowUpsCard.css";
 
 export function compareRows(a: OpenProjectFollowUp, b: OpenProjectFollowUp): number {
@@ -106,6 +107,7 @@ export function useFollowUpActions(onChange: (items: SetStateAction<OpenProjectF
     setError(null);
     try {
       await toggleProjectNoteDone(row.id, "open");
+      await waitForNoteDoneHold();
       onChange((current) => current.filter((item) => item.id !== row.id));
     } catch (err) {
       setError(errorMessage(err));

@@ -20,6 +20,8 @@ export type ProjectNote = {
   updated_by_name: string | null;
   /** Change order request. Open notes with this on show in Needs attention. */
   cor: boolean;
+  /** When set, All notes keeps this open note at the bottom of the list. */
+  deferred_at: string | null;
 };
 
 export type AddProjectNoteInput = {
@@ -38,6 +40,7 @@ export type UpdateProjectNotePatch = {
   waitingOn?: string | null;
   completedAt?: string | null;
   cor?: boolean;
+  deferredAt?: string | null;
 };
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -173,6 +176,7 @@ function mapNote(row: {
   updated_by?: string | null;
   updated_by_name?: string | null;
   cor?: boolean | null;
+  deferred_at?: string | null;
 }): ProjectNote {
   return {
     id: row.id,
@@ -189,7 +193,22 @@ function mapNote(row: {
     updated_by: row.updated_by ?? null,
     updated_by_name: row.updated_by_name?.trim() || null,
     cor: row.cor === true,
+    deferred_at: row.deferred_at ?? null,
   };
+}
+
+/** Still-waiting notes stay below the rest, oldest deferral first. */
+export function compareDeferredNotes(
+  a: { deferred_at: string | null },
+  b: { deferred_at: string | null },
+): number {
+  const aDeferred = a.deferred_at ? 1 : 0;
+  const bDeferred = b.deferred_at ? 1 : 0;
+  if (aDeferred !== bDeferred) return aDeferred - bDeferred;
+  if (a.deferred_at && b.deferred_at && a.deferred_at !== b.deferred_at) {
+    return a.deferred_at.localeCompare(b.deferred_at);
+  }
+  return 0;
 }
 
 export type OpenProjectFollowUp = {
@@ -327,6 +346,7 @@ export async function updateProjectNote(id: string, patch: UpdateProjectNotePatc
     waiting_on?: string | null;
     completed_at?: string | null;
     cor?: boolean;
+    deferred_at?: string | null;
   } = {};
   if (patch.body !== undefined) row.body = cleanBody(patch.body);
   if (patch.type !== undefined) row.type = patch.type;
@@ -335,6 +355,7 @@ export async function updateProjectNote(id: string, patch: UpdateProjectNotePatc
   if (patch.waitingOn !== undefined) row.waiting_on = cleanWaitingOn(patch.waitingOn);
   if (patch.completedAt !== undefined) row.completed_at = patch.completedAt;
   if (patch.cor !== undefined) row.cor = patch.cor;
+  if (patch.deferredAt !== undefined) row.deferred_at = patch.deferredAt;
   const { resolveActivityUser } = await import("./projectActivity.js");
   const actor = await resolveActivityUser();
   const stamped = {
@@ -389,7 +410,13 @@ export async function toggleProjectNoteDone(id: string, status: ProjectNoteStatu
   return updateProjectNote(id, {
     status: done ? "done" : "open",
     completedAt: done ? new Date().toISOString() : null,
+    deferredAt: done ? null : undefined,
   });
+}
+
+/** Send an open note to the bottom of the All notes list. */
+export async function deferProjectNote(id: string): Promise<ProjectNote> {
+  return updateProjectNote(id, { deferredAt: new Date().toISOString() });
 }
 
 /** Push the follow-up date out by a day or a week. */

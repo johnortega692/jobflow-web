@@ -5,6 +5,7 @@ import { SnoozeButton } from "../../pages/NotesPage";
 import { CorFlagButton } from "../notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../notes/NoteBody";
 import { NoteInboxHint } from "../notes/NoteInboxHint";
+import { useNoteDoneHold } from "../notes/useNoteDoneHold";
 import {
   addProjectNote,
   calendarDaysBetween,
@@ -95,6 +96,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
   const [saving, setSaving] = useState(false);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const busyRef = useRef<Set<string>>(new Set());
+  const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
   const today = localIsoDate();
 
@@ -137,7 +139,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
     [notes],
   );
 
-  const filtered = notes.filter((note) => matchesFilter(note, filter));
+  const filtered = notes.filter((note) => matchesFilter(note, filter) || heldIds.has(note.id));
   const preview = filtered.slice(0, PREVIEW_LIMIT);
   const focused = focusNoteId ? notes.find((note) => note.id === focusNoteId) : undefined;
   const shown = focused && !preview.some((note) => note.id === focused.id) ? [focused, ...preview] : preview;
@@ -170,16 +172,18 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
     }
   }
 
-  async function withRow(id: string, task: () => Promise<ProjectNote>) {
-    if (busyRef.current.has(id)) return;
+  async function withRow(id: string, task: () => Promise<ProjectNote>): Promise<boolean> {
+    if (busyRef.current.has(id)) return false;
     busyRef.current.add(id);
     setBusyIds((prev) => new Set(prev).add(id));
     setError(null);
     try {
       const next = await task();
       setNotes((rows) => rows.map((row) => (row.id === id ? next : row)));
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     } finally {
       busyRef.current.delete(id);
       setBusyIds((prev) => {
@@ -188,6 +192,15 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
         return next;
       });
     }
+  }
+
+  async function toggleDone(note: ProjectNote) {
+    const markingDone = note.status !== "done";
+    if (markingDone) hold(note.id);
+    const ok = await withRow(note.id, () => toggleProjectNoteDone(note.id, note.status));
+    if (!markingDone) return;
+    if (ok) holdThenRelease(note.id);
+    else release(note.id);
   }
 
   return (
@@ -241,7 +254,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
           {shown.map((note) => {
             const pill = followUpPill(note.follow_up_date, today);
             const busy = busyIds.has(note.id);
-            const done = note.status === "done";
+            const done = note.status === "done" || heldIds.has(note.id);
             const canSnooze = !done && note.type !== "note";
             return (
               <li
@@ -254,7 +267,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
                   checked={done}
                   disabled={busy}
                   aria-label={done ? `Mark “${noteLabel(note.body)}” open` : `Mark “${noteLabel(note.body)}” done`}
-                  onChange={() => void withRow(note.id, () => toggleProjectNoteDone(note.id, note.status))}
+                  onChange={() => void toggleDone(note)}
                 />
                 <span className={`project-notes-pill project-notes-pill--${note.type}`}>{TYPE_LABEL[note.type]}</span>
                 <CorFlagButton
