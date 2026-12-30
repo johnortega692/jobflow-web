@@ -19,6 +19,7 @@ import {
 } from "../lib/projectNotes";
 import type { ProjectForm } from "../types/database";
 import { CorFlagButton } from "../components/notes/CorFlagButton";
+import { CorFlagCheckbox } from "../components/notes/CorFlagCheckbox";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { NoteInboxHint } from "../components/notes/NoteInboxHint";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
@@ -271,7 +272,7 @@ export function NotesPage() {
           </button>
         </div>
         <div className="project-notes-meta">
-          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagCheckbox on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         </div>
         <NoteInboxHint jobNumber={project.job_number} />
         {showSchedule ? (

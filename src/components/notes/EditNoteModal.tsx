@@ -9,7 +9,7 @@ import {
   type ProjectNote,
   type ProjectNoteType,
 } from "../../lib/projectNotes";
-import { CorFlagButton } from "./CorFlagButton";
+import { CorFlagCheckbox } from "./CorFlagCheckbox";
 import { FollowUpHelp } from "./FollowUpHelp";
 import "../../pages/NotesPage.css";
 
@@ -136,7 +136,7 @@ export function EditNoteModal({ note, onClose, onSaved }: Props) {
           />
         </label>
         <div className="project-notes-meta">
-          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagCheckbox on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         </div>
         {showSchedule ? (
           <div className="project-notes-meta">

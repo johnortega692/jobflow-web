@@ -25,6 +25,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { JobSearchCombo } from "../components/projects/JobSearchCombo";
 import { CorFlagButton } from "../components/notes/CorFlagButton";
+import { CorFlagCheckbox } from "../components/notes/CorFlagCheckbox";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
 import { EditNoteButton } from "../components/notes/EditNoteButton";
@@ -392,7 +393,7 @@ export function AllNotesPage() {
           </button>
         </div>
         <div className="project-notes-meta">
-          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagCheckbox on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         </div>
         {showSchedule ? (
           <div className="project-notes-meta">

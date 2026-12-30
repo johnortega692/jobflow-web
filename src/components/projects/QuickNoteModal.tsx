@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { addProjectNote, localIsoDate, shiftIsoDate, type ProjectNoteType } from "../../lib/projectNotes";
-import { CorFlagButton } from "../notes/CorFlagButton";
+import { CorFlagCheckbox } from "../notes/CorFlagCheckbox";
 import { JobSearchCombo, type JobSearchProject } from "./JobSearchCombo";
 
 type DatePick = "tomorrow" | "plus3" | "nextWeek" | "custom";
@@ -163,7 +163,7 @@ export function QuickNoteModal({ projects, onClose }: Props) {
           >
             ⚑ Flag
           </button>
-          <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+          <CorFlagCheckbox on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
           <button
             type="button"
             className="filter-chip"

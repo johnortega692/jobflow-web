@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { SegmentedControl } from "../SegmentedControl";
 import { SnoozeButton } from "../../pages/NotesPage";
 import { CorFlagButton } from "../notes/CorFlagButton";
+import { CorFlagCheckbox } from "../notes/CorFlagCheckbox";
 import { NoteBody, noteSubject } from "../notes/NoteBody";
 import { NoteInboxHint } from "../notes/NoteInboxHint";
 import { EditNoteButton } from "../notes/EditNoteButton";
@@ -229,7 +230,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
         <button className="btn btn-primary" type="submit" disabled={saving || !body.trim()}>
           {saving ? "Adding…" : "Add"}
         </button>
-        <CorFlagButton label="COR badge" on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
+        <CorFlagCheckbox on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         {jobNumber ? <NoteInboxHint jobNumber={jobNumber} /> : null}
       </form>
 
