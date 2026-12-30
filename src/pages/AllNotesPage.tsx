@@ -10,6 +10,7 @@ import {
   endOfCalendarWeek,
   listAllProjectNotes,
   localIsoDate,
+  noteIsFollowUp,
   shiftIsoDate,
   compareDeferredNotes,
   deferProjectNote,
@@ -26,6 +27,7 @@ import { JobSearchCombo } from "../components/projects/JobSearchCombo";
 import { CorFlagButton } from "../components/notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
+import { EditNoteModal } from "../components/notes/EditNoteModal";
 import { useNoteDoneHold } from "../components/notes/useNoteDoneHold";
 import "./NotesPage.css";
 import "./AllNotesPage.css";
@@ -175,6 +177,7 @@ export function AllNotesPage() {
   const busyRef = useRef<Set<string>>(new Set());
   const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ProjectNoteWithJob | null>(null);
   const customDateRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLInputElement>(null);
   const today = localIsoDate();
@@ -540,6 +543,15 @@ export function AllNotesPage() {
                         <td data-col="note">
                           <NoteBody body={note.body} />
                           <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
+                          <button
+                            type="button"
+                            className="btn btn-small project-notes-edit"
+                            disabled={busy}
+                            aria-label={`Edit “${label}”`}
+                            onClick={() => setEditing(note)}
+                          >
+                            Edit
+                          </button>
                         </td>
                         <td className="project-notes-waiting-cell" data-col="waiting">
                           {note.waiting_on?.trim() ? note.waiting_on : "—"}
@@ -552,22 +564,24 @@ export function AllNotesPage() {
                           )}
                         </td>
                         <td data-col="snooze">
-                          <SnoozeButton
-                            label={label}
-                            open={snoozeFor === note.id}
-                            disabled={busy}
-                            onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
-                            onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
-                            onSnooze={(amount) => {
-                              setSnoozeFor(null);
-                              void withRow(note.id, () => snoozeProjectNote(note.id, amount));
-                            }}
-                          />
+                          {!done && noteIsFollowUp(note) ? (
+                            <SnoozeButton
+                              label={label}
+                              open={snoozeFor === note.id}
+                              disabled={busy}
+                              onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
+                              onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
+                              onSnooze={(amount) => {
+                                setSnoozeFor(null);
+                                void withRow(note.id, () => snoozeProjectNote(note.id, amount));
+                              }}
+                            />
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td data-col="defer">
-                          {done ? (
-                            "—"
-                          ) : (
+                          {!done && noteIsFollowUp(note) ? (
                             <button
                               type="button"
                               className="btn btn-small"
@@ -578,6 +592,8 @@ export function AllNotesPage() {
                             >
                               Still waiting
                             </button>
+                          ) : (
+                            "—"
                           )}
                         </td>
                       </tr>
@@ -589,6 +605,16 @@ export function AllNotesPage() {
           </div>
         )}
       </section>
+      {editing ? (
+        <EditNoteModal
+          note={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            setNotes((rows) => rows.map((row) => (row.id === next.id ? { ...row, ...next } : row)));
+            setEditing(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -690,15 +716,19 @@ function SnoozeButton({
       <button
         ref={buttonRef}
         type="button"
-        className="btn btn-small"
+        className="btn btn-ghost btn-icon btn-small project-notes-snooze-btn"
         aria-label={`Snooze “${label}”`}
+        title="Snooze"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         disabled={disabled}
         onClick={onToggle}
       >
-        Snooze
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
       </button>
       {open && box
         ? createPortal(

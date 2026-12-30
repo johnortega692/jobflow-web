@@ -8,6 +8,7 @@ import {
   formatNoteStamp,
   listProjectNotes,
   localIsoDate,
+  noteIsFollowUp,
   shiftIsoDate,
   snoozeProjectNote,
   toggleProjectNoteCor,
@@ -21,6 +22,7 @@ import { CorFlagButton } from "../components/notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../components/notes/NoteBody";
 import { NoteInboxHint } from "../components/notes/NoteInboxHint";
 import { FollowUpHelp } from "../components/notes/FollowUpHelp";
+import { EditNoteModal } from "../components/notes/EditNoteModal";
 import { useNoteDoneHold } from "../components/notes/useNoteDoneHold";
 import "./NotesPage.css";
 
@@ -121,6 +123,7 @@ export function NotesPage() {
   const busyRef = useRef<Set<string>>(new Set());
   const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ProjectNote | null>(null);
   const customDateRef = useRef<HTMLInputElement>(null);
   const today = localIsoDate();
   const showSchedule = type === "follow_up" || type === "flag";
@@ -413,6 +416,15 @@ export function NotesPage() {
                       <td data-col="note">
                         <NoteBody body={note.body} />
                         <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
+                        <button
+                          type="button"
+                          className="btn btn-small project-notes-edit"
+                          disabled={busy}
+                          aria-label={`Edit “${noteLabel(note.body)}”`}
+                          onClick={() => setEditing(note)}
+                        >
+                          Edit
+                        </button>
                       </td>
                       <td className="project-notes-waiting-cell" data-col="waiting">
                         {note.waiting_on?.trim() ? note.waiting_on : "—"}
@@ -425,17 +437,21 @@ export function NotesPage() {
                         )}
                       </td>
                       <td data-col="snooze">
-                        <SnoozeButton
-                          label={noteLabel(note.body)}
-                          open={snoozeFor === note.id}
-                          disabled={busy}
-                          onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
-                          onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
-                          onSnooze={(amount) => {
-                            setSnoozeFor(null);
-                            void withRow(note.id, () => snoozeProjectNote(note.id, amount));
-                          }}
-                        />
+                        {!done && noteIsFollowUp(note) ? (
+                          <SnoozeButton
+                            label={noteLabel(note.body)}
+                            open={snoozeFor === note.id}
+                            disabled={busy}
+                            onToggle={() => setSnoozeFor((current) => (current === note.id ? null : note.id))}
+                            onClose={() => setSnoozeFor((current) => (current === note.id ? null : current))}
+                            onSnooze={(amount) => {
+                              setSnoozeFor(null);
+                              void withRow(note.id, () => snoozeProjectNote(note.id, amount));
+                            }}
+                          />
+                        ) : (
+                          "—"
+                        )}
                       </td>
                     </tr>
                   );
@@ -445,6 +461,16 @@ export function NotesPage() {
           </table>
         </div>
       )}
+      {editing ? (
+        <EditNoteModal
+          note={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            setNotes((rows) => rows.map((row) => (row.id === next.id ? next : row)));
+            setEditing(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -546,15 +572,19 @@ export function SnoozeButton({
       <button
         ref={buttonRef}
         type="button"
-        className="btn btn-small"
+        className="btn btn-ghost btn-icon btn-small project-notes-snooze-btn"
         aria-label={`Snooze “${label}”`}
+        title="Snooze"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         disabled={disabled}
         onClick={onToggle}
       >
-        Snooze
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
       </button>
       {open && box
         ? createPortal(

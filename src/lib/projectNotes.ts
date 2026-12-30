@@ -43,6 +43,19 @@ export type UpdateProjectNotePatch = {
   deferredAt?: string | null;
 };
 
+export type SaveProjectNoteEditInput = {
+  body: string;
+  type: ProjectNoteType;
+  followUpDate?: string | null;
+  waitingOn?: string | null;
+  cor?: boolean;
+};
+
+/** Follow-ups and flags are action items. Plain notes stay informational. */
+export function noteIsFollowUp(note: { type: ProjectNoteType }): boolean {
+  return note.type === "follow_up" || note.type === "flag";
+}
+
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** When a note was written, without seconds. */
@@ -414,8 +427,28 @@ export async function toggleProjectNoteDone(id: string, status: ProjectNoteStatu
   });
 }
 
-/** Send an open note to the bottom of the All notes list. */
+/** Save edits to a note, including changing a note into a follow-up. */
+export async function saveProjectNoteEdit(id: string, input: SaveProjectNoteEditInput): Promise<ProjectNote> {
+  const followUp = noteIsFollowUp(input);
+  return updateProjectNote(id, {
+    body: input.body,
+    type: input.type,
+    followUpDate: followUp ? (input.followUpDate ?? null) : null,
+    waitingOn: followUp ? (input.waitingOn ?? null) : null,
+    cor: input.cor,
+    deferredAt: followUp ? undefined : null,
+  });
+}
+
+/** Send an open follow-up to the bottom of the All notes list. */
 export async function deferProjectNote(id: string): Promise<ProjectNote> {
+  const { data, error } = await supabase.from("project_notes").select("type, status").eq("id", id).maybeSingle();
+  fail(error);
+  if (!data) throw new Error("Note was not found.");
+  if (data.status === "done") throw new Error("A done note cannot be marked still waiting.");
+  if (data.type !== "follow_up" && data.type !== "flag") {
+    throw new Error("Only a follow-up can be marked still waiting.");
+  }
   return updateProjectNote(id, { deferredAt: new Date().toISOString() });
 }
 

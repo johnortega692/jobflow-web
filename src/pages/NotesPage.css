@@ -205,6 +205,24 @@
   line-height: 1.3;
 }
 
+.project-notes-edit {
+  margin-top: 0.35rem;
+}
+
+.edit-note-modal {
+  width: min(32rem, 100%);
+  margin-top: 8vh;
+}
+
+.edit-note-modal h3 {
+  margin: 0;
+}
+
+.edit-note-modal textarea {
+  width: 100%;
+  resize: vertical;
+}
+
 .project-notes-row--done {
   opacity: 0.55;
 }
@@ -254,6 +272,15 @@
 
 .project-notes-snooze {
   position: relative;
+}
+
+.project-notes-snooze-btn {
+  color: var(--muted);
+}
+
+.project-notes-snooze-btn:hover,
+.project-notes-snooze-btn[aria-expanded="true"] {
+  color: var(--text);
 }
 
 .project-notes-snooze-menu {

@@ -5,6 +5,7 @@ import { SnoozeButton } from "../../pages/NotesPage";
 import { CorFlagButton } from "../notes/CorFlagButton";
 import { NoteBody, noteSubject } from "../notes/NoteBody";
 import { NoteInboxHint } from "../notes/NoteInboxHint";
+import { EditNoteModal } from "../notes/EditNoteModal";
 import { useNoteDoneHold } from "../notes/useNoteDoneHold";
 import {
   addProjectNote,
@@ -12,6 +13,7 @@ import {
   formatNoteStamp,
   listProjectNotes,
   localIsoDate,
+  noteIsFollowUp,
   snoozeProjectNote,
   subscribeProjectNotesChanged,
   toggleProjectNoteCor,
@@ -98,6 +100,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
   const busyRef = useRef<Set<string>>(new Set());
   const { heldIds, hold, holdThenRelease, release } = useNoteDoneHold();
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ProjectNote | null>(null);
   const today = localIsoDate();
 
   useEffect(() => {
@@ -255,7 +258,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
             const pill = followUpPill(note.follow_up_date, today);
             const busy = busyIds.has(note.id);
             const done = note.status === "done" || heldIds.has(note.id);
-            const canSnooze = !done && note.type !== "note";
+            const canSnooze = !done && noteIsFollowUp(note);
             return (
               <li
                 key={note.id}
@@ -278,6 +281,15 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
                 <div className="dashboard-notes-copy">
                   <NoteBody body={note.body} />
                   <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
+                  <button
+                    type="button"
+                    className="btn btn-small project-notes-edit"
+                    disabled={busy}
+                    aria-label={`Edit “${noteLabel(note.body)}”`}
+                    onClick={() => setEditing(note)}
+                  >
+                    Edit
+                  </button>
                 </div>
                 {pill ? (
                   <span className={`project-notes-pill project-notes-pill--${pill.tone}`}>{pill.text}</span>
@@ -305,6 +317,16 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
         <Link className="dashboard-notes-all" to={`/projects/${projectId}/notes`}>
           View all notes
         </Link>
+      ) : null}
+      {editing ? (
+        <EditNoteModal
+          note={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            setNotes((rows) => rows.map((row) => (row.id === next.id ? next : row)));
+            setEditing(null);
+          }}
+        />
       ) : null}
     </div>
   );
