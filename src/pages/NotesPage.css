@@ -66,8 +66,6 @@
   gap: 0.25rem;
 }
 
-.project-notes-type .project-notes-pill,
-.dashboard-notes-row > .project-notes-pill,
 .project-notes-type .project-notes-cor-toggle,
 .dashboard-notes-row > .project-notes-cor-toggle,
 .project-notes-table td[data-col="date"] .project-notes-pill,

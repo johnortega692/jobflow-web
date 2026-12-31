@@ -50,18 +50,6 @@ const TYPE_OPTIONS: { value: ProjectNoteType; label: string }[] = [
   { value: "follow_up", label: "Follow-up" },
 ];
 
-const TYPE_LABEL: Record<ProjectNoteType, string> = {
-  note: "Note",
-  follow_up: "F/U",
-  flag: "Flag",
-};
-
-const TYPE_TITLE: Record<ProjectNoteType, string> = {
-  note: "Note",
-  follow_up: "Follow-up",
-  flag: "Flagged",
-};
-
 const FILTERS: { id: NoteFilter; label: string }[] = [
   { id: "open", label: "Open" },
   { id: "overdue", label: "Overdue" },
@@ -362,7 +350,6 @@ export function AllNotesPage() {
       <div className="page-header">
         <div>
           <h1>Notes</h1>
-          <p className="all-notes-sub">Follow-ups, flags, and notes on active jobs.</p>
         </div>
       </div>
 
@@ -388,15 +375,35 @@ export function AllNotesPage() {
             placeholder="Add a note"
             onChange={(event) => setBody(event.target.value)}
           />
-          <button className="btn btn-primary" type="submit" disabled={saving || !projectId || !body.trim()}>
-            {saving ? "Adding…" : "Add"}
+          <button
+            type="button"
+            className={`all-notes-cor-btn${cor ? " all-notes-cor-btn--on" : ""}`}
+            aria-pressed={cor}
+            title="Add COR badge"
+            disabled={saving}
+            onClick={() => setCor((current) => !current)}
+          >
+            COR
+          </button>
+          <button
+            className="btn btn-primary all-notes-add-btn"
+            type="submit"
+            disabled={saving || !projectId || !body.trim()}
+            title={showSchedule ? "Add follow-up" : "Add note"}
+            aria-label={showSchedule ? "Add follow-up" : "Add note"}
+          >
+            <svg className="all-notes-add-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+            <span className="all-notes-add-label">{saving ? "Adding…" : "Add"}</span>
           </button>
         </div>
-        <div className="project-notes-meta">
+        <div className="project-notes-meta all-notes-cor-check">
           <CorFlagCheckbox on={cor} disabled={saving} onToggle={() => setCor((current) => !current)} />
         </div>
         {showSchedule ? (
-          <div className="project-notes-meta">
+          <div className="project-notes-meta all-notes-schedule">
             <button
               type="button"
               className={`filter-chip project-notes-flag-toggle${problem ? " project-notes-flag-toggle--on" : ""}`}
@@ -461,7 +468,10 @@ export function AllNotesPage() {
                 onChange={(event) => setWaitingOn(event.target.value)}
               />
             </label>
-            <FollowUpHelp />
+            <div className="all-notes-help-inline">
+              <FollowUpHelp />
+            </div>
+            <AllNotesFollowUpHelp />
           </div>
         ) : null}
       </form>
@@ -528,9 +538,7 @@ export function AllNotesPage() {
                     <span className="sr-only">Done</span>
                   </th>
                   <th scope="col">Project</th>
-                  <th scope="col">Type</th>
                   <th scope="col">Note</th>
-                  <th scope="col">Waiting on</th>
                   <th scope="col">Follow-up</th>
                   <th scope="col">Actions</th>
                 </tr>
@@ -538,7 +546,7 @@ export function AllNotesPage() {
               <tbody>
                 {visible.length === 0 ? (
                   <tr className="all-notes-empty">
-                    <td colSpan={7}>{emptyMessage}</td>
+                    <td colSpan={5}>{emptyMessage}</td>
                   </tr>
                 ) : (
                   visible.map((note) => {
@@ -547,7 +555,9 @@ export function AllNotesPage() {
                     const done = note.status === "done" || heldIds.has(note.id);
                     const expanded = expandedIds.has(note.id);
                     const label = noteLabel(note.body);
-                    const projectName = jobLabel(note.jobNumber, note.jobName);
+                    const jobNumber = note.jobNumber.trim();
+                    const jobName = note.jobName.trim() || "Untitled job";
+                    const waitingOn = note.waiting_on?.trim() ?? "";
                     return (
                       <tr
                         key={note.id}
@@ -581,8 +591,8 @@ export function AllNotesPage() {
                         </td>
                         <td data-col="project">
                           <Link
+                            className="all-notes-project-link"
                             to={`/projects/${note.project_id}/notes`}
-                            title={projectName}
                             onClick={(event) => {
                               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
                               event.preventDefault();
@@ -594,12 +604,13 @@ export function AllNotesPage() {
                               toggleExpanded(note.id);
                             }}
                           >
-                            {projectName}
+                            {jobNumber ? <span className="all-notes-job-number">{jobNumber}</span> : null}
+                            <span className="all-notes-job-name" title={jobName}>{jobName}</span>
                           </Link>
                         </td>
-                        <td data-col="type">
-                          <span className="project-notes-type">
-                            <span className={`project-notes-pill project-notes-pill--${note.type}`} title={TYPE_TITLE[note.type]}>{TYPE_LABEL[note.type]}</span>
+                        <td data-col="note" title={expanded ? undefined : noteSubject(note.body)}>
+                          <div className="all-notes-note-line">
+                            <NoteBody body={note.body} />
                             {note.cor ? (
                               <CorFlagButton
                                 on
@@ -607,22 +618,21 @@ export function AllNotesPage() {
                                 onToggle={() => void withRow(note.id, () => toggleProjectNoteCor(note.id, false))}
                               />
                             ) : null}
-                          </span>
-                        </td>
-                        <td data-col="note" title={expanded ? undefined : noteSubject(note.body)}>
-                          <NoteBody body={note.body} />
+                            {waitingOn ? (
+                              <span className="all-notes-waiting-tag" title={`Waiting on ${waitingOn}`}>
+                                Waiting on {waitingOn}
+                              </span>
+                            ) : null}
+                          </div>
                           {expanded ? (
                             <div className="project-notes-stamp">{formatNoteStamp(note.created_at)}{note.updated_by_name?.trim() ? ` · Edited ${formatNoteStamp(note.updated_at)} · ${note.updated_by_name.trim()}` : ""}</div>
                           ) : null}
-                        </td>
-                        <td className="project-notes-waiting-cell" data-col="waiting" title={note.waiting_on?.trim() || undefined}>
-                          {note.waiting_on?.trim() ? note.waiting_on : "—"}
                         </td>
                         <td data-col="date">
                           {pill ? (
                             <span className={`project-notes-pill project-notes-pill--${pill.tone}`} title={pill.title}>{pill.text}</span>
                           ) : (
-                            "—"
+                            <span className="all-notes-date-empty">—</span>
                           )}
                         </td>
                         <td data-col="actions">
@@ -678,6 +688,59 @@ export function AllNotesPage() {
             setEditing(null);
           }}
         />
+      ) : null}
+    </div>
+  );
+}
+
+function AllNotesFollowUpHelp() {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+    function onPointer(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Node) || wrapRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onPointer);
+    };
+  }, [open]);
+
+  return (
+    <div className="all-notes-help" ref={wrapRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="all-notes-help-btn"
+        aria-label="Follow-up help"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        title="Follow-up help"
+        onClick={() => setOpen((current) => !current)}
+      >
+        ?
+      </button>
+      {open ? (
+        <div className="all-notes-help-pop" id={panelId} role="dialog" aria-label="Follow-up help">
+          <p className="project-notes-help">
+            <strong>Follow-up:</strong> a to-do that stays quiet until its date, then shows as due or overdue.{" "}
+            <strong>Flag as problem:</strong> also marks the job as having an issue and raises its attention. Give it a date
+            to allow time for a response; with no date it appears in every digest until resolved.
+          </p>
+        </div>
       ) : null}
     </div>
   );

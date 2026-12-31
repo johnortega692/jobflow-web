@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { ProjectsRouteState } from "../components/ProjectsNavMenu";
 import { ProjectsActiveFilters } from "../components/projects/ProjectsActiveFilters";
 import { ProjectsFiltersMenu } from "../components/projects/ProjectsFiltersMenu";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import { ProjectsListSortControl } from "../components/projects/ProjectsListSortControl";
 import { ProjectWeatherChip } from "../components/projects/ProjectWeatherChip";
 import { ProjectsRainWatchBanner } from "../components/projects/ProjectsRainWatchBanner";
@@ -38,6 +39,7 @@ import {
   filterProjectsForList,
   generalContractorOptions,
   loadProjectsListFilters,
+  projectsListActiveFilterPills,
   removeProjectsListFilterPill,
   saveProjectsListFilters,
   statusChipCounts,
@@ -76,6 +78,7 @@ import {
   type ProjectWeatherRow,
 } from "../lib/projectWeatherDisplay";
 import { isRainRelevant } from "../lib/exteriorWorkWindow";
+import { buildProjectsRainWatch, projectsRainWatchHeading } from "../lib/projectsRainWatch";
 import { normalizeProject, type Project } from "../types/database";
 import { formatJobStart } from "../lib/jobStartDisplay";
 
@@ -150,6 +153,7 @@ export function ProjectsPage() {
   const [staffLoading, setStaffLoading] = useState(false);
   const [fieldStaffError, setFieldStaffError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const desktopFilters = useMediaQuery("(min-width: 721px)");
   const [search, setSearch] = useState("");
   const [listSortState, setListSortState] = useState<ProjectsListSortState>(() =>
     loadProjectsListSortState(),
@@ -229,6 +233,30 @@ export function ProjectsPage() {
     for (const [id, rows] of followUpsByProject) counts.set(id, rows.length);
     return counts;
   }, [followUpsByProject]);
+  const listUniverse = useMemo(
+    () => (listFilters.includeClosed ? projects : openProjects),
+    [projects, openProjects, listFilters.includeClosed],
+  );
+  const rainWatchJobs = useMemo(() => {
+    if (desktopFilters) return buildProjectsRainWatch(listUniverse, weatherByProject, nowMs);
+    return listUniverse.flatMap((project) => {
+      const chip = projectWeatherChip(project, weatherByProject.get(project.id), nowMs);
+      if (!isRainWatchChip(chip)) return [];
+      const today = new Date(nowMs);
+      const tomorrow = new Date(nowMs);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      if (!isRainRelevant(project, today) && !isRainRelevant(project, tomorrow)) return [];
+      return [
+        {
+          id: project.id,
+          jobNumber: project.job_number,
+          jobName: project.job_name ?? "",
+          label: chip.label,
+        },
+      ];
+    });
+  }, [desktopFilters, listUniverse, weatherByProject, nowMs]);
+  const rainWatchIds = useMemo(() => new Set(rainWatchJobs.map((job) => job.id)), [rainWatchJobs]);
   const filterContext = useMemo(
     () => ({
       search,
@@ -237,32 +265,9 @@ export function ProjectsPage() {
       doneIds,
       weatherByProject,
       nowMs,
+      rainWatchIds: desktopFilters ? rainWatchIds : undefined,
     }),
-    [search, summaries, approvedBrushoutIds, doneIds, weatherByProject, nowMs],
-  );
-  const listUniverse = useMemo(
-    () => (listFilters.includeClosed ? projects : openProjects),
-    [projects, openProjects, listFilters.includeClosed],
-  );
-  const rainWatchJobs = useMemo(
-    () =>
-      listUniverse.flatMap((project) => {
-        const chip = projectWeatherChip(project, weatherByProject.get(project.id), nowMs);
-        if (!isRainWatchChip(chip)) return [];
-        const today = new Date(nowMs);
-        const tomorrow = new Date(nowMs);
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        if (!isRainRelevant(project, today) && !isRainRelevant(project, tomorrow)) return [];
-        return [
-          {
-            id: project.id,
-            jobNumber: project.job_number,
-            jobName: project.job_name ?? "",
-            label: chip.label,
-          },
-        ];
-      }),
-    [listUniverse, weatherByProject, nowMs],
+    [search, summaries, approvedBrushoutIds, doneIds, weatherByProject, nowMs, desktopFilters, rainWatchIds],
   );
   const gcOptions = useMemo(() => generalContractorOptions(listUniverse), [listUniverse]);
   const statusPool = useMemo(
@@ -314,6 +319,11 @@ export function ProjectsPage() {
     setListFilters(next);
     saveProjectsListFilters(next);
   }
+
+  useEffect(() => {
+    if (!desktopFilters || !listFilters.rainWatchOnly || rainWatchJobs.length > 0) return;
+    applyListFilters({ ...listFilters, rainWatchOnly: false });
+  }, [desktopFilters, listFilters, rainWatchJobs.length]);
 
   function applyColumnVisibility(next: ProjectsListColumnVisibility) {
     setColumnVisibility(next);
@@ -518,7 +528,7 @@ export function ProjectsPage() {
     <div className="projects-dock-main">
     <div className="page">
       <h1 className="sr-only">Projects</h1>
-      {!loading && openProjects.length > 0 ? (
+      {!loading && !desktopFilters && openProjects.length > 0 ? (
         <div className="projects-top-row">
           <ProjectsAttentionCard spotlight={attentionSpotlight} />
         </div>
@@ -672,6 +682,33 @@ export function ProjectsPage() {
         </div>
       ) : (
         <>
+          {desktopFilters &&
+          (rainWatchJobs.length > 0 ||
+            (openProjects.length > 0 && attentionSpotlight.kind === "attention")) ? (
+            <div className="projects-alert-block">
+              {rainWatchJobs.length > 0 ? (
+                <ProjectsRainWatchBanner
+                  jobs={rainWatchJobs}
+                  active={listFilters.rainWatchOnly}
+                  desktop
+                  heading={projectsRainWatchHeading(nowMs)}
+                  onShowOnly={() =>
+                    applyListFilters({ ...listFilters, rainWatchOnly: !listFilters.rainWatchOnly })
+                  }
+                  onOpen={(projectId) => navigate(`/projects/${projectId}`)}
+                />
+              ) : null}
+              {rainWatchJobs.length > 0 &&
+              openProjects.length > 0 &&
+              attentionSpotlight.kind === "attention" ? (
+                <div className="projects-alert-divider" aria-hidden="true" />
+              ) : null}
+              {openProjects.length > 0 ? (
+                <ProjectsAttentionCard spotlight={attentionSpotlight} desktop />
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="projects-toolbar">
             <div className="projects-toolbar-search">
               <input
@@ -687,6 +724,20 @@ export function ProjectsPage() {
                 </button>
               )}
             </div>
+            {desktopFilters && projectsListActiveFilterPills(listFilters).length > 0 ? (
+              <button
+                type="button"
+                className="projects-chips-count projects-chips-count--clear projects-toolbar-count"
+                title="Clear all filters"
+                aria-label="Clear all filters"
+                onClick={() => applyListFilters(defaultProjectsListFilters())}
+              >
+                {filteredProjects.length} of {listUniverse.length}
+                <span className="projects-chips-count-x" aria-hidden="true">
+                  ×
+                </span>
+              </button>
+            ) : null}
             <ProjectsListSortControl
               sort={listSortState.sort}
               dir={listSortState.dir}
@@ -696,59 +747,69 @@ export function ProjectsPage() {
             <ProjectsFiltersMenu
               filters={listFilters}
               gcOptions={gcOptions}
+              statusCounts={statusCounts}
+              statusTotal={statusPool.length}
               onFiltersChange={applyListFilters}
               columnVisibility={columnVisibility}
               onColumnsChange={applyColumnVisibility}
             />
           </div>
 
-          <div className="projects-chips-row">
-            <ProjectsStatusChips
-              filters={listFilters}
-              counts={statusCounts}
-              total={statusPool.length}
-              onToggle={(id) => applyListFilters(toggleStatusFilter(listFilters, id))}
-              onClear={() => applyListFilters({ ...listFilters, stages: [] })}
-            />
-            <div className="projects-weather-filters" role="group" aria-label="Weather filters">
-              <button
-                type="button"
-                className={`projects-status-chip${listFilters.exteriorOnly ? " projects-status-chip--active" : ""}`}
-                aria-pressed={listFilters.exteriorOnly}
-                onClick={() =>
-                  applyListFilters({ ...listFilters, exteriorOnly: !listFilters.exteriorOnly })
-                }
-              >
-                Exterior only
-              </button>
-              <button
-                type="button"
-                className={`projects-status-chip${listFilters.rainRisk ? " projects-status-chip--active" : ""}`}
-                aria-pressed={listFilters.rainRisk}
-                onClick={() => applyListFilters({ ...listFilters, rainRisk: !listFilters.rainRisk })}
-              >
-                Rain risk
-              </button>
+          {desktopFilters ? null : (
+            <div className="projects-chips-row">
+              <div className="projects-chips-scroll">
+                <ProjectsStatusChips
+                  filters={listFilters}
+                  counts={statusCounts}
+                  total={statusPool.length}
+                  onToggle={(id) => applyListFilters(toggleStatusFilter(listFilters, id))}
+                  onClear={() => applyListFilters({ ...listFilters, stages: [] })}
+                />
+                <div className="projects-weather-filters" role="group" aria-label="Weather filters">
+                  <button
+                    type="button"
+                    className={`projects-status-chip${listFilters.exteriorOnly ? " projects-status-chip--active" : ""}`}
+                    aria-pressed={listFilters.exteriorOnly}
+                    onClick={() =>
+                      applyListFilters({ ...listFilters, exteriorOnly: !listFilters.exteriorOnly })
+                    }
+                  >
+                    Exterior only
+                  </button>
+                  <button
+                    type="button"
+                    className={`projects-status-chip${listFilters.rainRisk ? " projects-status-chip--active" : ""}`}
+                    aria-pressed={listFilters.rainRisk}
+                    onClick={() => applyListFilters({ ...listFilters, rainRisk: !listFilters.rainRisk })}
+                  >
+                    Rain risk
+                  </button>
+                </div>
+              </div>
+              <span className="projects-chips-count">
+                {filteredProjects.length} of {listUniverse.length}
+              </span>
             </div>
-            <span className="projects-chips-count">
-              {filteredProjects.length} of {listUniverse.length}
-            </span>
-          </div>
+          )}
 
-          <ProjectsActiveFilters
-            filters={listFilters}
-            onRemove={(key) => applyListFilters(removeProjectsListFilterPill(listFilters, key))}
-            onClear={() => applyListFilters(defaultProjectsListFilters())}
-          />
+          {desktopFilters ? null : (
+            <ProjectsActiveFilters
+              filters={listFilters}
+              onRemove={(key) => applyListFilters(removeProjectsListFilterPill(listFilters, key))}
+              onClear={() => applyListFilters(defaultProjectsListFilters())}
+            />
+          )}
 
-          <ProjectsRainWatchBanner
-            jobs={rainWatchJobs}
-            active={listFilters.rainWatchOnly}
-            onShowOnly={() =>
-              applyListFilters({ ...listFilters, rainWatchOnly: !listFilters.rainWatchOnly })
-            }
-            onOpen={(projectId) => navigate(`/projects/${projectId}`)}
-          />
+          {desktopFilters ? null : (
+            <ProjectsRainWatchBanner
+              jobs={rainWatchJobs}
+              active={listFilters.rainWatchOnly}
+              onShowOnly={() =>
+                applyListFilters({ ...listFilters, rainWatchOnly: !listFilters.rainWatchOnly })
+              }
+              onOpen={(projectId) => navigate(`/projects/${projectId}`)}
+            />
+          )}
 
           <div className="card projects-table-shell">
                 <div

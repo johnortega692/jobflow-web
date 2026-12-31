@@ -75,6 +75,14 @@ export function projectsListPanelFilterCount(filters: ProjectsListFilters): numb
   return count;
 }
 
+export function projectsListDesktopFilterCount(filters: ProjectsListFilters): number {
+  let count = projectsListPanelFilterCount(filters) + filters.stages.length;
+  if (filters.exteriorOnly) count += 1;
+  if (filters.rainRisk) count += 1;
+  if (filters.rainWatchOnly) count += 1;
+  return count;
+}
+
 const START_PILL_LABEL: Record<Exclude<ProjectsStartFilter, "any">, string> = {
   started: "Already started",
   next_30: "Next 30 days",
@@ -140,6 +148,15 @@ export function resetProjectsListPanelFilters(filters: ProjectsListFilters): Pro
     start: "any",
     flaggedOnly: false,
     includeClosed: false,
+  };
+}
+
+export function resetProjectsListDesktopFilters(filters: ProjectsListFilters): ProjectsListFilters {
+  return {
+    ...resetProjectsListPanelFilters(filters),
+    stages: [],
+    exteriorOnly: false,
+    rainRisk: false,
   };
 }
 
@@ -217,6 +234,7 @@ export type ProjectsFilterContext = {
   doneIds: ReadonlySet<string>;
   weatherByProject: ReadonlyMap<string, ProjectWeatherRow>;
   nowMs: number;
+  rainWatchIds?: ReadonlySet<string>;
 };
 
 function matchesSearch(project: Project, search: string): boolean {
@@ -265,8 +283,12 @@ export function projectMatchesListFilters(
   if (filters.rainRisk || filters.rainWatchOnly) {
     const chip = projectWeatherChip(project, ctx.weatherByProject.get(project.id), ctx.nowMs);
     if (filters.rainRisk && !isRainRiskChip(chip)) return false;
-    if (filters.rainWatchOnly && !isRainWatchChip(chip)) return false;
-    if (filters.rainWatchOnly && !countsForRainWatch(project, ctx.nowMs)) return false;
+    if (filters.rainWatchOnly && ctx.rainWatchIds) {
+      if (!ctx.rainWatchIds.has(project.id)) return false;
+    } else if (filters.rainWatchOnly) {
+      if (!isRainWatchChip(chip)) return false;
+      if (!countsForRainWatch(project, ctx.nowMs)) return false;
+    }
   }
   if (!options?.ignoreStatus && filters.stages.length) {
     const stage = ctx.summaries.get(project.id)?.submittalStage ?? "";

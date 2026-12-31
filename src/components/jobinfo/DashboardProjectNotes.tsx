@@ -34,12 +34,6 @@ const TYPE_OPTIONS: { value: Extract<ProjectNoteType, "note" | "follow_up">; lab
 
 const TYPE_LABEL: Record<ProjectNoteType, string> = {
   note: "Note",
-  follow_up: "F/U",
-  flag: "Flag",
-};
-
-const TYPE_TITLE: Record<ProjectNoteType, string> = {
-  note: "Note",
   follow_up: "Follow-up",
   flag: "Flagged",
 };
@@ -281,7 +275,7 @@ export function DashboardProjectNotes({ projectId, jobNumber, onOpenCount, focus
                   aria-label={done ? `Mark “${noteLabel(note.body)}” open` : `Mark “${noteLabel(note.body)}” done`}
                   onChange={() => void toggleDone(note)}
                 />
-                <span className={`project-notes-pill project-notes-pill--${note.type}`} title={TYPE_TITLE[note.type]}>{TYPE_LABEL[note.type]}</span>
+                <span className={`project-notes-pill project-notes-pill--${note.type}`}>{TYPE_LABEL[note.type]}</span>
                 {note.cor ? (
                   <CorFlagButton
                     on

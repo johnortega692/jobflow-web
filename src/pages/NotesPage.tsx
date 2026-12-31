@@ -41,12 +41,6 @@ const TYPE_OPTIONS: { value: ProjectNoteType; label: string }[] = [
 
 const TYPE_LABEL: Record<ProjectNoteType, string> = {
   note: "Note",
-  follow_up: "F/U",
-  flag: "Flag",
-};
-
-const TYPE_TITLE: Record<ProjectNoteType, string> = {
-  note: "Note",
   follow_up: "Follow-up",
   flag: "Flagged",
 };
@@ -412,7 +406,7 @@ export function NotesPage() {
                       </td>
                       <td data-col="type">
                         <span className="project-notes-type">
-                          <span className={`project-notes-pill project-notes-pill--${note.type}`} title={TYPE_TITLE[note.type]}>
+                          <span className={`project-notes-pill project-notes-pill--${note.type}`}>
                             {TYPE_LABEL[note.type]}
                           </span>
                           {note.cor ? (

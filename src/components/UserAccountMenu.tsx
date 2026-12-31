@@ -102,6 +102,52 @@ function SettingsIcon() {
   );
 }
 
+function SunIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3v1" />
+      <path d="M12 20v1" />
+      <path d="M3 12h1" />
+      <path d="M20 12h1" />
+      <path d="M5.6 5.6l.7 .7" />
+      <path d="M17.7 17.7l.7 .7" />
+      <path d="M18.4 5.6l-.7 .7" />
+      <path d="M6.3 17.7l-.7 .7" />
+      <path d="M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0 -8" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  );
+}
+
 function SignOutIcon() {
   return (
     <svg
@@ -130,7 +176,6 @@ export function UserAccountMenu({ profile, email, isAdmin = false, onSignOut }: 
   const menuId = useId();
   const name = profile.name.trim() || email?.trim() || "Account";
   const title = profile.title.trim();
-  const menuEmail = email?.trim() || profile.email.trim();
 
   useEffect(() => {
     if (!open) return;
@@ -189,7 +234,6 @@ export function UserAccountMenu({ profile, email, isAdmin = false, onSignOut }: 
               {isAdmin ? <span className="user-account-admin-badge">Admin</span> : null}
             </div>
             {title ? <span className="user-account-menu-header-title">{title}</span> : null}
-            {menuEmail ? <span className="user-account-menu-header-email">{menuEmail}</span> : null}
           </div>
           <div className="user-account-menu-divider" role="separator" />
           <div className="user-account-menu-label">Tools</div>
@@ -214,29 +258,6 @@ export function UserAccountMenu({ profile, email, isAdmin = false, onSignOut }: 
             <span>Field view</span>
           </Link>
           <div className="user-account-menu-divider" role="separator" />
-          <div className="user-account-menu-label" id={`${menuId}-appearance`}>
-            Appearance
-          </div>
-          <div className="user-account-theme" role="group" aria-labelledby={`${menuId}-appearance`}>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={theme === "light"}
-              className="user-account-theme-btn"
-              onClick={() => chooseTheme("light")}
-            >
-              Light
-            </button>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={theme === "dark"}
-              className="user-account-theme-btn"
-              onClick={() => chooseTheme("dark")}
-            >
-              Dark
-            </button>
-          </div>
           <Link
             to="/settings"
             role="menuitem"
@@ -247,18 +268,30 @@ export function UserAccountMenu({ profile, email, isAdmin = false, onSignOut }: 
             <span>Settings</span>
           </Link>
           <div className="user-account-menu-divider" role="separator" />
-          <button
-            type="button"
-            role="menuitem"
-            className="user-account-menu-item user-account-menu-item--danger"
-            onClick={() => {
-              setOpen(false);
-              onSignOut();
-            }}
-          >
-            <SignOutIcon />
-            <span>Sign out</span>
-          </button>
+          <div className="user-account-menu-footer">
+            <button
+              type="button"
+              role="menuitem"
+              className="user-account-menu-item user-account-menu-item--danger"
+              onClick={() => {
+                setOpen(false);
+                onSignOut();
+              }}
+            >
+              <SignOutIcon />
+              <span>Sign out</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="user-account-theme-icon"
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={() => chooseTheme(theme === "dark" ? "light" : "dark")}
+            >
+              {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

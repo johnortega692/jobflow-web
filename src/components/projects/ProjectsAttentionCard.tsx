@@ -7,9 +7,12 @@ import {
 
 type Props = {
   spotlight: ProjectsSpotlight;
+  desktop?: boolean;
 };
 
-export function ProjectsAttentionCard({ spotlight }: Props) {
+export function ProjectsAttentionCard({ spotlight, desktop = false }: Props) {
+  if (desktop && spotlight.kind === "clear") return null;
+
   if (spotlight.kind === "clear") {
     return (
       <div className="projects-attention-card projects-attention-card--clear" role="status">
@@ -37,7 +40,7 @@ export function ProjectsAttentionCard({ spotlight }: Props) {
 
   return (
     <Link
-      className="projects-attention-card"
+      className={`projects-attention-card${desktop ? " projects-attention-card--bar" : ""}`}
       to={`/projects/${project.id}`}
       title={`Most attention needed · last updated ${formatProjectUpdatedShort(project.updated_at)}`}
     >
@@ -46,7 +49,14 @@ export function ProjectsAttentionCard({ spotlight }: Props) {
           <DashboardTablerIcon name="flag" size={14} />
           Most attention
         </div>
-        <span className="projects-attention-card-title">{title}</span>
+        {desktop ? (
+          <>
+            <span className="projects-attention-card-job">{project.job_number}</span>
+            <span className="projects-attention-card-title">{project.job_name || "Untitled job"}</span>
+          </>
+        ) : (
+          <span className="projects-attention-card-title">{title}</span>
+        )}
         <span className="projects-attention-card-flags-pill">
           {summary.attentionCount} flag{summary.attentionCount === 1 ? "" : "s"}
         </span>
