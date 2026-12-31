@@ -1860,7 +1860,7 @@ export async function buildSdsPacketPdf(
   }
 
   const savedSchedule = packet.paint_schedule
-    ? paintScheduleFromSnapshot(packet.paint_schedule, packet.sections)
+    ? paintScheduleFromSnapshot(packet.paint_schedule, packet.sections, extras?.paint?.products ?? [])
     : null;
   const packageItems = !packet.paint_schedule && extras?.paint
     ? paintItemsForPackageSchedule(

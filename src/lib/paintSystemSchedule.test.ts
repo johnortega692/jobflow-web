@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPaintSystemSchedule, paintScheduleFromSnapshot } from "./paintSystemSchedule.ts";
+import type { PaintProduct } from "./paintCatalog.ts";
 import type { PaintItem, SdsSection } from "../types/tradeDocuments.ts";
 
 function item(partial: Partial<PaintItem> & Pick<PaintItem, "label" | "product">): PaintItem {
@@ -90,6 +91,127 @@ test("sheen-specific packet sections still check only their own finish", () => {
   assert.equal(eggshell?.sds, true);
   assert.equal(semi?.tds, false);
   assert.equal(semi?.sds, false);
+});
+
+const wolfGordonCatalog: PaintProduct[] = [
+  {
+    id: "solid-metal",
+    product: "Solid Metal",
+    manufacturer: "WolfGordon",
+    sheens: ["No Sheen"],
+    paired_topcoat_id: "ultra-clear",
+    voc: "150",
+  },
+  {
+    id: "ultra-clear",
+    product: "Ultra Clear",
+    manufacturer: "WolfGordon",
+    sheens: ["Flat", "Gloss", "Satin"],
+    voc: "50",
+  },
+];
+
+test("a color with a top coat lists that clear on the packet product data", () => {
+  const schedule = buildPaintSystemSchedule(
+    [item({ label: "P-3", product: "Solid Metal", manufacturer: "WolfGordon", sheen: "Satin", color: "Solid Metal Silver" })],
+    wolfGordonCatalog,
+    [
+      section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "" }, { pds: true, sds: true }),
+      section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }, { pds: true, sds: true }),
+    ],
+    "09 91 00",
+  );
+  assert.deepEqual(
+    schedule?.products.map((product) => product.product),
+    ["Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
+  assert.equal(schedule?.products[1]?.use, "Top coat for Solid Metal");
+  assert.equal(schedule?.products[1]?.tds, true);
+  assert.equal(schedule?.products[1]?.sds, true);
+  assert.deepEqual(
+    schedule?.orderedSections.map((row) => row.product),
+    ["Solid Metal", "Ultra Clear"],
+  );
+});
+
+test("a saved packet list that omitted the top coat still shows the clear", () => {
+  const sections = [
+    section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "" }, { pds: true, sds: true }),
+    section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }, { pds: true, sds: true }),
+  ];
+  const schedule = paintScheduleFromSnapshot(
+    {
+      spec_section: "09 91 00",
+      rows: [
+        {
+          labels: ["P-3"],
+          finish: "Solid Metal",
+          manufacturer: "WolfGordon",
+          sheen: "Satin",
+          primer_id: null,
+          primer_name: "",
+          self_priming: true,
+        },
+      ],
+      section_order: ["solid", "clear"],
+      products: [
+        {
+          product: "Solid Metal · Satin",
+          use: "Finish",
+          tds: true,
+          sds: true,
+          voc: "150",
+          manufacturer: "WolfGordon",
+        },
+      ],
+      marks: [],
+    },
+    sections,
+    wolfGordonCatalog,
+  );
+  assert.deepEqual(
+    schedule.products.map((product) => product.product),
+    ["Solid Metal · Satin", "Ultra Clear · Satin"],
+  );
+  assert.equal(schedule.products[1]?.use, "Top coat for Solid Metal");
+  assert.equal(schedule.products[1]?.tds, true);
+});
+
+test("a saved packet still lists a clear section when the catalog is unavailable", () => {
+  const sections = [
+    section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "" }, { pds: true, sds: true }),
+    section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }, { pds: true, sds: true }),
+  ];
+  const schedule = paintScheduleFromSnapshot(
+    {
+      spec_section: "09 91 00",
+      rows: [
+        {
+          labels: ["P-3"],
+          finish: "Solid Metal",
+          manufacturer: "WolfGordon",
+          sheen: "Satin",
+          primer_id: null,
+          primer_name: "",
+          self_priming: true,
+        },
+      ],
+      section_order: ["solid", "clear"],
+      products: [
+        {
+          product: "Solid Metal · Satin",
+          use: "Finish",
+          tds: true,
+          sds: true,
+          voc: "150",
+          manufacturer: "WolfGordon",
+        },
+      ],
+      marks: [],
+    },
+    sections,
+  );
+  assert.equal(schedule.products.some((product) => product.product.startsWith("Ultra Clear")), true);
 });
 
 test("a saved schedule rechecks packet files instead of keeping the old unchecked boxes", () => {

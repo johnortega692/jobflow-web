@@ -627,12 +627,12 @@ export function SdsPacketPage() {
         setBuildProgress,
         {
           ...(draft.contract === "paint" && colorScheduleLabel ? { colorSchedule: colorScheduleLabel } : {}),
-          ...(draft.contract === "paint" && !savedSchedule
+          ...(draft.contract === "paint"
             ? {
                 paint: {
                   items: paintSubmittal.items,
                   products: catalog,
-                  specSection: paintScheduleSpecLabel({ ...paintSubmittal, items: packageItems }),
+                  specSection: paintScheduleSpecLabel({ ...paintSubmittal, items: packageItems.length ? packageItems : paintSubmittal.items }),
                   otherPackageSections: otherPackageSections(draft.submittal_number),
                 },
               }
