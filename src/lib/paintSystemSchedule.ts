@@ -104,7 +104,9 @@ function norm(value: string): string {
 
 function productVoc(products: PaintProduct[], name: string, manufacturer: string, sheen = ""): string {
   const product = findCatalogPaintProduct(products, name, manufacturer);
-  return product ? catalogVocForSheen(product, sheen) : "";
+  if (!product) return "";
+  const finish = sheen.trim() || (product.is_primer ? "Primer" : "");
+  return catalogVocForSheen(product, finish);
 }
 
 function sectionMatchesProduct(section: SdsSection, name: string): boolean {
@@ -855,10 +857,12 @@ export function paintScheduleFromSnapshot(
   const products = snapshotProductsWithPacketSections(
     snapshot.products.map((product) => {
       const parsed = scheduleProductBaseName(product.product);
+      const vocSheen = parsed.sheen || (product.use.startsWith("Primer") ? "Primer" : "");
       return {
         ...product,
         tds: hasKind(sections, parsed.name, "product_data", parsed.sheen),
         sds: hasKind(sections, parsed.name, "sds", parsed.sheen),
+        voc: catalog.length ? productVoc(catalog, parsed.name, product.manufacturer, vocSheen) || product.voc : product.voc,
       };
     }),
     orderedSections,

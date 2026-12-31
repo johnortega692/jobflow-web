@@ -214,6 +214,71 @@ test("a saved packet still lists a clear section when the catalog is unavailable
   assert.equal(schedule.products.some((product) => product.product.startsWith("Ultra Clear")), true);
 });
 
+test("a primer with VOC saved on the Primer sheen still prints that VOC", () => {
+  const schedule = buildPaintSystemSchedule(
+    [item({ label: "P-6", product: "Scuff Tuff", manufacturer: "SW", sheen: "Eggshell", primer_override_id: "pro-cryl" })],
+    [
+      { id: "scuff", product: "Scuff Tuff", manufacturer: "SW", sheens: ["Eggshell"], voc: "<50" },
+      {
+        id: "pro-cryl",
+        product: "Pro Cryl",
+        manufacturer: "SW",
+        sheens: ["Primer"],
+        is_primer: true,
+        vocBySheen: { Primer: "<50" },
+      },
+    ],
+    [
+      section({ id: "primer", product: "Pro Cryl", manufacturer: "SW", finish_type: "Primer" }, { pds: true, sds: true }),
+      section({ id: "finish", product: "Scuff Tuff", manufacturer: "SW", finish_type: "Eggshell" }, { pds: true, sds: true }),
+    ],
+    "09 91 00",
+  );
+  const primer = schedule?.products.find((product) => product.product === "Pro Cryl");
+  assert.equal(primer?.voc, "<50");
+});
+
+test("a saved packet refreshes a primer VOC that was stored blank", () => {
+  const schedule = paintScheduleFromSnapshot(
+    {
+      spec_section: "09 91 00",
+      rows: [
+        {
+          labels: ["P-6"],
+          finish: "Scuff Tuff",
+          manufacturer: "SW",
+          sheen: "Eggshell",
+          primer_id: "pro-cryl",
+          primer_name: "Pro Cryl",
+          self_priming: false,
+        },
+      ],
+      section_order: ["primer", "finish"],
+      products: [
+        { product: "Pro Cryl", use: "Primer for Scuff Tuff", tds: true, sds: true, voc: "", manufacturer: "" },
+        { product: "Scuff Tuff · Eggshell", use: "Finish", tds: true, sds: true, voc: "<50", manufacturer: "SW" },
+      ],
+      marks: [],
+    },
+    [
+      section({ id: "primer", product: "Pro Cryl", manufacturer: "SW", finish_type: "Primer" }, { pds: true, sds: true }),
+      section({ id: "finish", product: "Scuff Tuff", manufacturer: "SW", finish_type: "Eggshell" }, { pds: true, sds: true }),
+    ],
+    [
+      { id: "scuff", product: "Scuff Tuff", manufacturer: "SW", sheens: ["Eggshell"], voc: "<50" },
+      {
+        id: "pro-cryl",
+        product: "Pro Cryl",
+        manufacturer: "SW",
+        sheens: ["Primer"],
+        is_primer: true,
+        vocBySheen: { Primer: "<50" },
+      },
+    ],
+  );
+  assert.equal(schedule.products.find((product) => product.product === "Pro Cryl")?.voc, "<50");
+});
+
 test("a saved schedule rechecks packet files instead of keeping the old unchecked boxes", () => {
   const sections = [
     section(

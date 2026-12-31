@@ -151,7 +151,10 @@ export function catalogVocForSheen(product: PaintProduct, sheen: string): string
       if (key.trim().toLowerCase() === wanted) return value.trim();
     }
   }
-  return product.voc?.trim() ?? "";
+  const productVoc = product.voc?.trim() ?? "";
+  if (productVoc || wanted || !map) return productVoc;
+  const sheenValues = [...new Set(Object.values(map).map((value) => value.trim()).filter(Boolean))];
+  return sheenValues.length === 1 ? sheenValues[0]! : "";
 }
 
 function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintProduct[] {
