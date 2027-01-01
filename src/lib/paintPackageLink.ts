@@ -1,4 +1,9 @@
-import { parseSheenSelection, type PaintProduct } from "./paintCatalog.js";
+import {
+  findCatalogPaintProduct,
+  paintProductTopcoat,
+  parseSheenSelection,
+  type PaintProduct,
+} from "./paintCatalog.js";
 import { paintManufacturerFullName } from "./paintManufacturerName.js";
 import { formatRevisionTag, formatSubmittalNumberDisplay } from "./printCore.js";
 import { sectionHasAnyAttachment } from "./sdsSectionModel.js";
@@ -117,14 +122,44 @@ export function samePaintPackageProduct(
   return manufacturerFitsProduct(left.manufacturer, left.product) || manufacturerFitsProduct(right.manufacturer, right.product);
 }
 
-/** Paint lines whose product and sheen match a section in this package. */
-export function paintItemsInPackage(items: PaintItem[], sections: SdsSection[]): PaintItem[] {
-  return items.filter((item) => itemMatchesPackageSection(item, sections));
+/**
+ * Sheens that can put this line on a packet. A finish with a linked top coat is stored
+ * at the color's own sheen, often No Sheen, while the paint row keeps the clear's sheen.
+ */
+function packetSheensForItem(item: PaintItem, products: PaintProduct[]): string[] {
+  const sheens = paintSheenParts(item.sheen);
+  if (!products.length) return sheens;
+  const catalog =
+    findCatalogPaintProduct(products, item.product, item.manufacturer) ??
+    findCatalogPaintProduct(products, item.product);
+  if (!paintProductTopcoat(catalog, products)) return sheens;
+  const extras = [
+    (catalog?.sheens ?? []).map((sheen) => sheen.trim()).find(Boolean) ?? "",
+    "No Sheen",
+    "",
+  ];
+  for (const sheen of extras) {
+    if (!sheens.some((entry) => sheenMatchKey(entry) === sheenMatchKey(sheen))) sheens.push(sheen);
+  }
+  return sheens;
 }
 
-function itemMatchesPackageSection(item: PaintItem, sections: SdsSection[]): boolean {
+/** Paint lines whose product and sheen match a section in this package. */
+export function paintItemsInPackage(
+  items: PaintItem[],
+  sections: SdsSection[],
+  products: PaintProduct[] = [],
+): PaintItem[] {
+  return items.filter((item) => itemMatchesPackageSection(item, sections, products));
+}
+
+function itemMatchesPackageSection(
+  item: PaintItem,
+  sections: SdsSection[],
+  products: PaintProduct[] = [],
+): boolean {
   if (!item.product.trim() && !item.manufacturer.trim()) return false;
-  return paintSheenParts(item.sheen).some((sheen) =>
+  return packetSheensForItem(item, products).some((sheen) =>
     sections.some((section) =>
       samePaintPackageProduct(
         { manufacturer: item.manufacturer, product: item.product, sheen },
@@ -157,6 +192,7 @@ export function paintItemsForPackageSchedule(
   items: PaintItem[],
   packetSections: SdsSection[],
   otherPackageSections: SdsSection[][] = [],
+  products: PaintProduct[] = [],
 ): PaintItem[] {
   const here = labelsAssignedOnSections(packetSections, items);
   const elsewhere = new Set<string>();
@@ -169,7 +205,7 @@ export function paintItemsForPackageSchedule(
   return items.filter((item) => {
     const label = item.label.trim().toLowerCase();
     if (label && known.has(label)) return here.has(label);
-    return itemMatchesPackageSection(item, packetSections);
+    return itemMatchesPackageSection(item, packetSections, products);
   });
 }
 

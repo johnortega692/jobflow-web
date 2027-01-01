@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPaintSystemSchedule, paintScheduleFromSnapshot } from "./paintSystemSchedule.ts";
+import {
+  buildPaintSystemSchedule,
+  paintPackageGroupsFromSchedule,
+  paintScheduleFromSnapshot,
+} from "./paintSystemSchedule.ts";
+import {
+  applyPaintPackageChoices,
+  paintItemsForPackageSchedule,
+} from "./paintPackageLink.ts";
 import type { PaintProduct } from "./paintCatalog.ts";
 import type { PaintItem, SdsSection } from "../types/tradeDocuments.ts";
 
@@ -277,6 +285,113 @@ test("a saved packet refreshes a primer VOC that was stored blank", () => {
     ],
   );
   assert.equal(schedule.products.find((product) => product.product === "Pro Cryl")?.voc, "<50");
+});
+
+const coatCatalog: PaintProduct[] = [
+  {
+    id: "solid-metal",
+    product: "Solid Metal",
+    manufacturer: "WolfGordon",
+    sheens: ["No Sheen"],
+    paired_primer_id: "vinylastic",
+    paired_topcoat_id: "ultra-clear",
+    voc: "150",
+  },
+  {
+    id: "ultra-clear",
+    product: "Ultra Clear",
+    manufacturer: "WolfGordon",
+    sheens: ["Flat", "Gloss", "Satin"],
+    voc: "50",
+  },
+  {
+    id: "vinylastic",
+    product: "Vinylastic Plus",
+    manufacturer: "SW",
+    sheens: ["Primer"],
+    is_primer: true,
+    voc: "<50",
+  },
+  {
+    id: "pro-cryl",
+    product: "Pro Cryl",
+    manufacturer: "SW",
+    sheens: ["Primer"],
+    is_primer: true,
+    voc: "<50",
+  },
+];
+
+function rebuiltPacket(items: PaintItem[], catalog: PaintProduct[]) {
+  const groups = paintPackageGroupsFromSchedule(items, () => "09 91 00", catalog);
+  const merged = applyPaintPackageChoices(
+    [],
+    groups,
+    Object.fromEntries(groups.map((group) => [group.key, null])),
+  );
+  const packageItems = paintItemsForPackageSchedule(items, merged.sections, [], catalog);
+  return {
+    groups,
+    sections: merged.sections,
+    packageItems,
+    schedule: buildPaintSystemSchedule(packageItems, catalog, merged.sections, "09 91 00"),
+  };
+}
+
+test("a rebuilt packet lists primer, finish, and linked top coat", () => {
+  const rebuilt = rebuiltPacket(
+    [item({ label: "P-3", product: "Solid Metal", manufacturer: "WolfGordon", sheen: "Satin", color: "Solid Metal Silver", primer_override_id: null })],
+    coatCatalog,
+  );
+  assert.deepEqual(
+    rebuilt.groups.map((group) => group.product),
+    ["Vinylastic Plus", "Solid Metal", "Ultra Clear"],
+  );
+  assert.deepEqual(
+    rebuilt.schedule?.products.map((product) => product.product),
+    ["Vinylastic Plus", "Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
+  assert.equal(rebuilt.schedule?.products[0]?.use, "Primer for Solid Metal");
+  assert.equal(rebuilt.schedule?.products[2]?.use, "Top coat for Solid Metal");
+});
+
+test("a surface primer override puts that primer on the rebuilt packet, not the catalog pair", () => {
+  const rebuilt = rebuiltPacket(
+    [item({
+      label: "P-3",
+      product: "Solid Metal",
+      manufacturer: "WolfGordon",
+      sheen: "Satin",
+      color: "Solid Metal Silver",
+      primer_override_id: "pro-cryl",
+    })],
+    coatCatalog,
+  );
+  assert.deepEqual(
+    rebuilt.schedule?.products.map((product) => product.product),
+    ["Pro Cryl", "Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
+  assert.equal(rebuilt.schedule?.products[0]?.use, "Primer for Solid Metal");
+  assert.equal(rebuilt.schedule?.products.some((product) => product.product === "Vinylastic Plus"), false);
+});
+
+test("an unlabeled top-coat finish still joins the packet color sheen and lists every coat", () => {
+  const rebuilt = rebuiltPacket(
+    [item({
+      label: "",
+      product: "Solid Metal",
+      manufacturer: "WolfGordon",
+      sheen: "Satin",
+      color: "Solid Metal Silver",
+      primer_override_id: "pro-cryl",
+    })],
+    coatCatalog,
+  );
+  assert.equal(rebuilt.packageItems.length, 1);
+  assert.deepEqual(
+    rebuilt.schedule?.products.map((product) => product.product),
+    ["Pro Cryl", "Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
 });
 
 test("a saved schedule rechecks packet files instead of keeping the old unchecked boxes", () => {

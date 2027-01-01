@@ -342,6 +342,7 @@ export function SdsPacketPage() {
       paintSubmittal.items,
       merged.sections,
       otherPackageSections(draft.submittal_number),
+      catalog,
     );
     const specSection = paintScheduleSpecLabel({ ...paintSubmittal, items });
     const schedule = buildPaintSystemSchedule(items, catalog, merged.sections, specSection);
@@ -470,6 +471,7 @@ export function SdsPacketPage() {
       paintSubmittal.items,
       packet.sections,
       otherPackageSections(packet.submittal_number),
+      catalog,
     );
     const specSection = paintScheduleSpecLabel({ ...paintSubmittal, items });
     const schedule = buildPaintSystemSchedule(items, catalog, packet.sections, specSection);
@@ -574,6 +576,7 @@ export function SdsPacketPage() {
             paintSubmittal.items,
             draft.sections,
             otherPackageSections(draft.submittal_number),
+            catalog,
           )
         : [];
     const missingPrimers = savedSchedule
