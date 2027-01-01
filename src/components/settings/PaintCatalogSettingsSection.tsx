@@ -5,6 +5,7 @@ import {
   catalogVocForSheen,
   loadPaintCatalogSettingsDraft,
   paintProductIsHidden,
+  paintProductPairedPrimer,
   paintProductSelectLabel,
   saveHiddenPaintProductNames,
   defaultOwnManufacturer,
@@ -571,6 +572,10 @@ export function PaintCatalogSettingsSection({
                       const open = openProductKeys.includes(rowKey);
                       const hidden = paintProductIsHidden(p.product, hiddenProducts);
                       const coverage = sheetCoverage(p, libraryRows);
+                      const pairedPrimer = paintProductPairedPrimer(p, products);
+                      const pairedPrimerLabel = pairedPrimer
+                        ? paintProductSelectLabel(pairedPrimer)
+                        : "None";
                       return (
                         <div
                           key={rowKey}
@@ -728,44 +733,56 @@ export function PaintCatalogSettingsSection({
                             </div>
                           ) : null}
                           {open ? (
-                            <label
-                              className="paint-catalog-topcoat"
+                            <div
+                              className="paint-catalog-coats"
                               onClick={(e) => e.stopPropagation()}
                               onKeyDown={(e) => e.stopPropagation()}
                             >
-                              <span>Top coat</span>
-                              <select
-                                value={p.paired_topcoat_id ?? ""}
-                                aria-label={`Top coat for ${p.product}`}
-                                disabled={!p.id || readOnly}
-                                onChange={(e) => {
-                                  const topcoatId = e.target.value;
-                                  if (!p.id) return;
-                                  setProducts((list) =>
-                                    list.map((product) =>
-                                      product.id === p.id
-                                        ? { ...product, paired_topcoat_id: topcoatId || null }
-                                        : product,
-                                    ),
-                                  );
-                                  void savePaintProductTopcoat(p.id, topcoatId).then((err) => {
-                                    if (err) setError(err);
-                                  });
-                                }}
-                              >
-                                <option value="">None</option>
-                                {products
-                                  .filter((product, index, list) => {
-                                    if (!product.id || product.id === p.id) return false;
-                                    return list.findIndex((row) => row.id === product.id) === index;
-                                  })
-                                  .map((product) => (
-                                    <option key={product.id} value={product.id}>
-                                      {paintProductSelectLabel(product)}
-                                    </option>
-                                  ))}
-                              </select>
-                            </label>
+                              <div className="paint-catalog-primer">
+                                <span>Primer</span>
+                                <span
+                                  className="paint-catalog-primer-name"
+                                  title="Paired in Field Tools"
+                                  aria-label={`Primer for ${p.product}: ${pairedPrimerLabel}`}
+                                >
+                                  {pairedPrimerLabel}
+                                </span>
+                              </div>
+                              <label className="paint-catalog-topcoat">
+                                <span>Top coat</span>
+                                <select
+                                  value={p.paired_topcoat_id ?? ""}
+                                  aria-label={`Top coat for ${p.product}`}
+                                  disabled={!p.id || readOnly}
+                                  onChange={(e) => {
+                                    const topcoatId = e.target.value;
+                                    if (!p.id) return;
+                                    setProducts((list) =>
+                                      list.map((product) =>
+                                        product.id === p.id
+                                          ? { ...product, paired_topcoat_id: topcoatId || null }
+                                          : product,
+                                      ),
+                                    );
+                                    void savePaintProductTopcoat(p.id, topcoatId).then((err) => {
+                                      if (err) setError(err);
+                                    });
+                                  }}
+                                >
+                                  <option value="">None</option>
+                                  {products
+                                    .filter((product, index, list) => {
+                                      if (!product.id || product.id === p.id) return false;
+                                      return list.findIndex((row) => row.id === product.id) === index;
+                                    })
+                                    .map((product) => (
+                                      <option key={product.id} value={product.id}>
+                                        {paintProductSelectLabel(product)}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                            </div>
                           ) : null}
                           {open
                             ? catalogSheetRows(p).map((slot) => (
