@@ -111,6 +111,91 @@ const wolfGordonCatalog: PaintProduct[] = [
   },
 ];
 
+test("a color with a primer and top coat lists every coat on the packet product data", () => {
+  const schedule = buildPaintSystemSchedule(
+    [
+      item({
+        label: "P-3",
+        product: "Solid Metal",
+        manufacturer: "WolfGordon",
+        sheen: "Satin",
+        color: "Solid Metal Silver",
+        primer_override_id: null,
+      }),
+    ],
+    [
+      ...wolfGordonCatalog.map((product) =>
+        product.id === "solid-metal" ? { ...product, paired_primer_id: "bonding" } : product,
+      ),
+      {
+        id: "bonding",
+        product: "Bonding Primer",
+        manufacturer: "WolfGordon",
+        sheens: ["Primer"],
+        is_primer: true,
+        voc: "50",
+      },
+    ],
+    [
+      section({ id: "primer", product: "Bonding Primer", manufacturer: "WolfGordon", finish_type: "Primer" }, { pds: true, sds: true }),
+      section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "" }, { pds: true, sds: true }),
+      section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }, { pds: true, sds: true }),
+    ],
+    "09 91 00",
+  );
+  assert.deepEqual(
+    schedule?.products.map((product) => product.product),
+    ["Bonding Primer", "Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
+  assert.equal(schedule?.products[0]?.use, "Primer for Solid Metal");
+  assert.equal(schedule?.products[2]?.use, "Top coat for Solid Metal");
+});
+
+test("a surface primer override lists that primer on the packet, not the catalog default", () => {
+  const schedule = buildPaintSystemSchedule(
+    [
+      item({
+        label: "P-3",
+        product: "Solid Metal",
+        manufacturer: "WolfGordon",
+        sheen: "Satin",
+        primer_override_id: "pro-cryl",
+      }),
+    ],
+    [
+      ...wolfGordonCatalog.map((product) =>
+        product.id === "solid-metal" ? { ...product, paired_primer_id: "bonding" } : product,
+      ),
+      {
+        id: "bonding",
+        product: "Bonding Primer",
+        manufacturer: "WolfGordon",
+        sheens: ["Primer"],
+        is_primer: true,
+      },
+      {
+        id: "pro-cryl",
+        product: "Pro Cryl",
+        manufacturer: "SW",
+        sheens: ["Primer"],
+        is_primer: true,
+      },
+    ],
+    [
+      section({ id: "override", product: "Pro Cryl", manufacturer: "SW", finish_type: "Primer" }, { pds: true, sds: true }),
+      section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "" }, { pds: true, sds: true }),
+      section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }, { pds: true, sds: true }),
+    ],
+    "09 91 00",
+  );
+  assert.deepEqual(
+    schedule?.products.map((product) => product.product),
+    ["Pro Cryl", "Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
+  assert.equal(schedule?.products[0]?.use, "Primer for Solid Metal");
+  assert.equal(schedule?.systems[0]?.primerName, "Pro Cryl");
+});
+
 test("a color with a top coat lists that clear on the packet product data", () => {
   const schedule = buildPaintSystemSchedule(
     [item({ label: "P-3", product: "Solid Metal", manufacturer: "WolfGordon", sheen: "Satin", color: "Solid Metal Silver" })],

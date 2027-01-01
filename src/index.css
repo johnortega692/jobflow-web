@@ -12322,28 +12322,27 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    minmax(16rem, 1fr)
-    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
-    minmax(14rem, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(7rem, 12rem)
+    64px
     168px
     max-content;
   column-gap: 6px;
-  row-gap: 0.2rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
+  row-gap: 0;
+  overflow-x: hidden;
   max-width: 100%;
-  padding-bottom: 0.35rem;
+  padding-bottom: 0;
   min-width: 0;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text) 35%, transparent) transparent;
 }
 
 .paint-items-grid--no-floor {
   grid-template-columns:
     20px
     56px
-    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
-    minmax(14rem, 1fr)
+    minmax(0, 1fr)
+    minmax(7rem, 12rem)
+    64px
     168px
     max-content;
 }
@@ -12352,10 +12351,11 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    minmax(16rem, 1fr)
-    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
     120px
-    minmax(14rem, 1fr)
+    minmax(7rem, 12rem)
+    64px
     168px
     max-content;
 }
@@ -12364,9 +12364,10 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
+    minmax(0, 1fr)
     120px
-    minmax(14rem, 1fr)
+    minmax(7rem, 12rem)
+    64px
     168px
     max-content;
 }
@@ -12375,9 +12376,10 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    minmax(16rem, 1fr)
-    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
-    minmax(14rem, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(7rem, 12rem)
+    64px
     168px
     5.5rem
     max-content;
@@ -12387,8 +12389,9 @@ tr.budget-hours-pdf-hidden td {
   grid-template-columns:
     20px
     56px
-    minmax(calc(var(--paint-color-ch, 18) * 1ch + 6.75rem), 1fr)
-    minmax(14rem, 1fr)
+    minmax(0, 1fr)
+    minmax(7rem, 12rem)
+    64px
     168px
     5.5rem
     max-content;
@@ -12404,7 +12407,7 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-item-block {
-  row-gap: 0.15rem;
+  row-gap: 0;
   border-radius: var(--radius);
   transition: background-color 0.12s ease;
 }
@@ -12421,8 +12424,9 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-item-row {
-  align-items: start;
-  padding: 0.15rem 0;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 0;
   border-radius: var(--radius);
   --paint-control-height: 32px;
 }
@@ -12484,16 +12488,16 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-col-floor {
-  flex: 1 1 16rem;
+  flex: 1 1 0;
   width: auto;
-  min-width: 16rem;
+  min-width: 0;
 }
 
 .paint-col-color {
-  /* Text width, plus the color swatch and the search button, so the header matches the row. */
-  flex: 1 1 calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
+  /* Location and Color share the remaining row width. */
+  flex: 1 1 0;
   width: auto;
-  min-width: calc(var(--paint-color-ch, 18) * 1ch + 6.75rem);
+  min-width: 0;
   max-width: none;
 }
 
@@ -12504,14 +12508,22 @@ tr.budget-hours-pdf-hidden td {
 }
 
 .paint-col-product {
-  flex: 1 1 14rem;
+  flex: 0 1 12rem;
   width: auto;
-  min-width: 14rem;
+  min-width: 0;
   max-width: none;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
+  justify-content: center;
   overflow: visible;
+}
+
+.paint-col-system {
+  flex: 0 0 64px;
+  width: 64px;
+  min-width: 64px;
+  max-width: 64px;
+  justify-content: center;
 }
 
 .paint-primer-line {
@@ -12592,7 +12604,7 @@ tr.budget-hours-pdf-hidden td {
 .paint-col-sheen {
   flex: 0 0 168px;
   width: 168px;
-  min-width: 168px;
+  min-width: 0;
 }
 
 .paint-col-rev-status {
@@ -21961,10 +21973,197 @@ input.readonly {
   font-size: 0.82rem;
 }
 
-.paint-catalog-topcoat select {
+.paint-catalog-topcoat .product-picker {
   flex: 1;
   min-width: 0;
+}
+
+.product-picker {
+  min-width: 0;
+}
+
+.product-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
   margin: 0;
+  padding: 0.28rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.product-picker-trigger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.product-picker-name,
+.product-picker-empty {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-picker-empty {
+  color: var(--muted);
+}
+
+.product-picker-trigger-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+}
+
+.product-picker-vendor {
+  padding: 0 0.35rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+}
+
+.product-picker-caret {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translate(-1px, -2px);
+  opacity: 0.7;
+}
+
+.product-picker-panel {
+  position: fixed;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--mix-shade) 22%, transparent);
+}
+
+.product-picker-search {
+  width: auto;
+  margin: 0.4rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.product-picker-vendors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0 0.4rem 0.4rem;
+}
+
+.product-picker-chip {
+  margin: 0;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.product-picker-chip.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.product-picker-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0.3rem 0.3rem;
+}
+
+.product-picker-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.35rem 0.4rem 0.15rem;
+  background: var(--bg-elevated);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.product-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.32rem 0.45rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.product-picker-option.is-active,
+.product-picker-option:hover {
+  background: var(--surface2);
+}
+
+.product-picker-mark {
+  padding: 0;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+}
+
+.product-picker-check {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.product-picker-empty-list {
+  margin: 0.4rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.product-picker-clear {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
 }
 
 .paint-topcoat-line {
@@ -21976,6 +22175,133 @@ input.readonly {
   white-space: nowrap;
   color: var(--muted);
   font-size: 0.75rem;
+}
+
+.paint-col-floor input,
+.paint-col-color input {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paint-system-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: var(--paint-control-height, 32px);
+  margin: 0;
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.paint-system-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: 1px;
+}
+
+.paint-system-btn[data-tip]:hover::after,
+.paint-system-btn[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  width: max-content;
+  max-width: 18rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: normal;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--mix-shade) 18%, transparent);
+}
+
+.paint-system-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.paint-system-badge--paired {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+
+.paint-system-badge--changed {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--border));
+}
+
+.paint-system-badge--changed::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.paint-system-badge--none {
+  color: var(--muted);
+  background: transparent;
+  border: 1px dashed var(--muted);
+}
+
+.paint-system-popup {
+  width: min(28rem, 100%);
+  margin-bottom: 0;
+}
+
+.paint-system-popup-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.paint-system-popup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.paint-system-popup .product-picker-trigger {
+  min-height: 32px;
+}
+
+.paint-system-popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0;
 }
 
 .paint-catalog-coverage {

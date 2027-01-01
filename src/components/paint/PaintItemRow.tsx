@@ -4,9 +4,9 @@ import {
   abbreviateVendorKey,
   formatSheenSelection,
   getProductDisplay,
-  groupPrimersForSelect,
   isStandardColorSystem,
   paintItemPrimerView,
+  paintPrimers,
   parseSheenSelection,
   primerOverrideAfterProductChange,
   searchPaintColors,
@@ -25,6 +25,7 @@ import {
   type PaintRevisionChange,
 } from "../../types/tradeDocuments";
 import { paintItemProductVendor } from "../../lib/paintPackageLink";
+import { ProductPicker, type ProductPickerOption } from "../settings/ProductPicker";
 import { ColorLookupModal } from "./ColorLookupModal";
 import { PaintProductSelect, PaintSheenSelect } from "./PaintFieldSelects";
 
@@ -361,62 +362,217 @@ function SearchIcon() {
   );
 }
 
-function PaintPrimerLine({
+type SystemBadgeState = "paired" | "changed" | "none";
+
+function catalogPickerVendor(product: PaintProduct): string {
+  return product.category?.trim() || product.manufacturer.trim();
+}
+
+function uniquePickerOptions(
+  products: PaintProduct[],
+  include: (product: PaintProduct) => boolean,
+  selectedId = "",
+): ProductPickerOption[] {
+  const seen = new Set<string>();
+  const options: ProductPickerOption[] = [];
+  for (const product of products) {
+    const id = product.id?.trim() ?? "";
+    if (!id || seen.has(id) || !include(product)) continue;
+    seen.add(id);
+    options.push({ id, name: product.product.trim(), vendor: catalogPickerVendor(product) });
+  }
+  const selected = selectedId.trim();
+  if (selected && !seen.has(selected)) {
+    const product = products.find((row) => row.id === selected);
+    if (product) options.push({ id: selected, name: product.product.trim(), vendor: catalogPickerVendor(product) });
+  }
+  return options;
+}
+
+function primerBadgeState(primer: ReturnType<typeof paintItemPrimerView>): SystemBadgeState {
+  if (primer.tag === "override") return "changed";
+  if (primer.tag === "paired") return "paired";
+  return "none";
+}
+
+function systemTooltip(
+  primer: ReturnType<typeof paintItemPrimerView>,
+  topcoatName: string,
+): string {
+  const primerName = primer.selectValue === PAINT_PRIMER_OVERRIDE_NONE
+    ? "None (self-priming)"
+    : primer.selectValue
+      ? (primer.primers.find((option) => option.id === primer.selectValue)?.name ?? primer.firstLabel)
+      : primer.firstLabel;
+  const primerPart = !primer.show
+    ? "Primer: none"
+    : primer.tag === "paired"
+      ? `Primer: ${primerName} (paired)`
+      : primer.tag === "override"
+        ? `Primer: ${primerName} (changed)`
+        : "Primer: none";
+  const topcoatPart = topcoatName ? `Top coat: ${topcoatName} (paired)` : "Top coat: none";
+  return `${primerPart} / ${topcoatPart}`;
+}
+
+function PaintSystemField({
   item,
   products,
   index,
-  topcoatName,
   onChange,
 }: {
   item: PaintItem;
   products: PaintProduct[];
   index: number;
-  topcoatName: string;
   onChange: (patch: Partial<PaintItem>) => void;
 }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const primer = useMemo(() => paintItemPrimerView(item, products), [item, products]);
-  const primerGroups = useMemo(() => groupPrimersForSelect(primer.primers), [primer.primers]);
-  if (!primer.show && !topcoatName) return null;
-  const tagLabel =
-    primer.tag === "paired" ? "Paired" : primer.tag === "override" ? "Override" : primer.tag === "missing" ? "None set" : "";
+  const catalog = useMemo(
+    () => findCatalogPaintProduct(products, item.product, item.manufacturer),
+    [item.manufacturer, item.product, products],
+  );
+  const topcoat = useMemo(() => paintProductTopcoat(catalog, products), [catalog, products]);
+  const topcoatName = topcoat?.product.trim() ?? "";
+  const tooltip = systemTooltip(primer, topcoatName);
+  const primerState = primer.show ? primerBadgeState(primer) : "none";
+  const topcoatState: SystemBadgeState = topcoatName ? "paired" : "none";
+  const pairedPrimerId =
+    catalog?.paired_primer_id && paintPrimers(products).some((row) => row.id === catalog.paired_primer_id)
+      ? catalog.paired_primer_id
+      : "";
+  const primerValue =
+    primer.selectValue === PAINT_PRIMER_OVERRIDE_NONE
+      ? PAINT_PRIMER_OVERRIDE_NONE
+      : primer.selectValue || pairedPrimerId;
+  const primerDiffers = Boolean((item.primer_override_id ?? "").trim());
+  const ownVendor = catalog ? catalogPickerVendor(catalog) : item.manufacturer.trim();
+  const primerOptions = useMemo(() => {
+    const options = uniquePickerOptions(products, (product) => Boolean(product.is_primer), primerValue);
+    options.push({ id: PAINT_PRIMER_OVERRIDE_NONE, name: "None (self-priming)", vendor: "" });
+    return options;
+  }, [primerValue, products]);
+  const topcoatOptions = useMemo(
+    () => uniquePickerOptions(products, (product) => product.id !== catalog?.id, catalog?.paired_topcoat_id ?? ""),
+    [catalog?.id, catalog?.paired_topcoat_id, products],
+  );
+  const title = `${item.label.trim() || `Row ${index + 1}`} · ${item.product.trim() || "No product"}`;
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) buttonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      popupRef.current?.querySelector<HTMLElement>("button, [href], input, select, textarea")?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (document.querySelector(".product-picker-panel")) return;
+      event.preventDefault();
+      close(true);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [close, open]);
+
   return (
-    <div className="paint-primer-line">
-      {primer.show ? (
-        <>
-      <span className="paint-primer-label">Primer</span>
-      <select
-        className={`paint-field-select paint-primer-select${primer.tag === "override" ? " paint-primer-select--override" : ""}`}
-        value={primer.selectValue}
-        aria-label={`Primer row ${index + 1}`}
-        title={
-          primer.selectValue === PAINT_PRIMER_OVERRIDE_NONE
-            ? "None (self-priming)"
-            : primer.selectValue
-              ? (primer.primers.find((option) => option.id === primer.selectValue)?.name ?? primer.firstLabel)
-              : primer.firstLabel
-        }
-        onChange={(event) => {
-          const value = event.target.value;
-          onChange({ primer_override_id: value ? value : null });
-        }}
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="paint-system-btn"
+        aria-label={tooltip}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-tip={tooltip}
+        onClick={() => (open ? close(true) : setOpen(true))}
       >
-        <option value="">{primer.firstLabel}</option>
-        {primerGroups.map((group) => (
-          <optgroup key={group.manufacturer} label={group.manufacturer}>
-            {group.items.map((option) => (
-              <option key={`${option.id}::${option.manufacturer}`} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-        <option value={PAINT_PRIMER_OVERRIDE_NONE}>None (self-priming)</option>
-      </select>
-      {tagLabel ? <span className={`paint-primer-tag paint-primer-tag--${primer.tag}`}>{tagLabel}</span> : null}
-        </>
-      ) : null}
-      {topcoatName ? <span className="paint-topcoat-line">Top coat: {topcoatName}</span> : null}
-    </div>
+        <span className={`paint-system-badge paint-system-badge--${primerState}`} aria-hidden="true">
+          P
+        </span>
+        <span className={`paint-system-badge paint-system-badge--${topcoatState}`} aria-hidden="true">
+          T
+        </span>
+      </button>
+      {open
+        ? createPortal(
+            <div
+              className="modal-backdrop"
+              role="presentation"
+              onClick={() => {
+                if (document.querySelector(".product-picker-panel")) return;
+                close(true);
+              }}
+            >
+            <div
+              ref={popupRef}
+              className="modal card stack paint-system-popup"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={`paint-system-title-${index}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <h3 id={`paint-system-title-${index}`} className="paint-system-popup-title">{title}</h3>
+              {primer.show ? (
+                <label className="paint-system-popup-field">
+                  <span>Primer</span>
+                  <ProductPicker
+                    options={primerOptions}
+                    value={primerValue}
+                    ownVendor={ownVendor}
+                    label={`Primer row ${index + 1}`}
+                    emptyLabel={primer.firstLabel}
+                    onChange={(value) => {
+                      if (!value || value === pairedPrimerId) onChange({ primer_override_id: null });
+                      else onChange({ primer_override_id: value });
+                    }}
+                  />
+                </label>
+              ) : null}
+              <label className="paint-system-popup-field">
+                <span>Top coat</span>
+                <ProductPicker
+                  options={topcoatOptions}
+                  value={catalog?.paired_topcoat_id ?? ""}
+                  ownVendor={ownVendor}
+                  label={`Top coat row ${index + 1}`}
+                  emptyLabel="None"
+                  disabled
+                  onChange={() => undefined}
+                />
+              </label>
+              <div className="paint-system-popup-actions">
+                {primerDiffers ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-small"
+                    onClick={() => onChange({ primer_override_id: null })}
+                  >
+                    Reset to paired
+                  </button>
+                ) : null}
+                <button type="button" className="btn btn-primary btn-small" onClick={() => close(true)}>
+                  Done
+                </button>
+              </div>
+            </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 
@@ -493,11 +649,6 @@ export function PaintItemRow({
     () => sheensForPaintProduct(products, item.product, sheenOptions),
     [item.product, products, sheenOptions],
   );
-  const topcoatName = useMemo(() => {
-    const catalog = findCatalogPaintProduct(catalogProducts ?? products, item.product, item.manufacturer);
-    return paintProductTopcoat(catalog, catalogProducts ?? products)?.product.trim() ?? "";
-  }, [catalogProducts, item.manufacturer, item.product, products]);
-
   const noteOn = item.show_note === true;
   const noteSeeded = useRef(false);
   useEffect(() => {
@@ -628,11 +779,13 @@ export function PaintItemRow({
               });
             }}
           />
-          <PaintPrimerLine
+        </div>
+
+        <div className="paint-col paint-col-system" role="cell">
+          <PaintSystemField
             item={item}
             products={catalogProducts?.length ? catalogProducts : products}
             index={index}
-            topcoatName={topcoatName}
             onChange={onChange}
           />
         </div>

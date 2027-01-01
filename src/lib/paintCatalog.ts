@@ -20,6 +20,8 @@ export type PaintProduct = {
   vocBySheen?: Record<string, string>;
   /** Own manufacturer when this product is not made by the paint vendor. */
   product_manufacturer?: string;
+  /** Home vendor from the Field Tools catalog category, such as PPG or WolfGordon. */
+  category?: string;
 };
 
 export const PAINT_PRODUCTS_KEY = "paint_products";
@@ -180,6 +182,7 @@ function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintPro
     const vocBySheen = vocBySheenFromRaw(row.voc_by_sheen);
     const productManufacturer =
       typeof row.product_manufacturer === "string" ? row.product_manufacturer.trim() : "";
+    const homeVendor = manufacturerFromFieldToolsVendor(category);
     const vendorList = vendors.length ? vendors : category ? [category] : [""];
     for (const vendor of vendorList) {
       const manufacturer = manufacturerFromFieldToolsVendor(vendor);
@@ -197,6 +200,7 @@ function productsFromFieldToolsRows(rows: FieldToolsPaintProductRow[]): PaintPro
         ...(voc ? { voc } : {}),
         ...(vocBySheen ? { vocBySheen } : {}),
         ...(productManufacturer ? { product_manufacturer: productManufacturer } : {}),
+        ...(homeVendor ? { category: homeVendor } : {}),
       });
     }
   }
@@ -417,6 +421,30 @@ export async function savePaintProductManufacturer(
       ...fieldToolsCatalogCache,
       products: fieldToolsCatalogCache.products.map((product) =>
         product.id === id ? { ...product, product_manufacturer: next || undefined } : product,
+      ),
+    };
+  }
+  return null;
+}
+
+/** Link or clear the default primer for a Field Tools paint product. Blank clears it. */
+export async function savePaintProductPrimer(
+  productId: string,
+  primerId: string,
+): Promise<string | null> {
+  const id = productId.trim();
+  if (!id) return "This product is not in Field Tools.";
+  const next = primerId.trim();
+  const { error } = await supabase.rpc(
+    "save_paint_product_primer" as never,
+    { p_id: id, p_primer_id: next || null } as never,
+  );
+  if (error) return error.message;
+  if (fieldToolsCatalogCache) {
+    fieldToolsCatalogCache = {
+      ...fieldToolsCatalogCache,
+      products: fieldToolsCatalogCache.products.map((product) =>
+        product.id === id ? { ...product, paired_primer_id: next || null } : product,
       ),
     };
   }

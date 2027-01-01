@@ -398,6 +398,7 @@ export function BrushOutRequestPage() {
             <span className="paint-col-head paint-col-floor">Location</span>
             <span className="paint-col-head paint-col-color">Color</span>
             <span className="paint-col-head paint-col-product">Product</span>
+            <span className="paint-col-head paint-col-system">System</span>
             <span className="paint-col-head paint-col-sheen">Sheen</span>
             <span className="paint-col-head paint-col-head-actions" aria-hidden />
           </div>

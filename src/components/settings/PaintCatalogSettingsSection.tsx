@@ -10,6 +10,7 @@ import {
   defaultOwnManufacturer,
   paintProductSheetManufacturer,
   savePaintProductManufacturer,
+  savePaintProductPrimer,
   savePaintProductSheenVoc,
   savePaintProductTopcoat,
   savePaintProductVoc,
@@ -27,6 +28,7 @@ import {
 import { useSettingsDirtyTracker } from "../../lib/useSettingsDirtyTracker";
 import type { SettingsSectionBindings } from "./settingsSectionTypes";
 import { SharedSettingsNotice } from "./SharedSettingsNotice";
+import { ProductPicker, type ProductPickerOption } from "./ProductPicker";
 
 function productSheenSlots(product: PaintProduct): string[] {
   const sheens = (product.sheens ?? []).map((s) => s.trim()).filter(Boolean);
@@ -124,6 +126,31 @@ function sheetBusyKey(product: PaintProduct, kind: LibrarySheetKind, finish: str
 
 function productRowKey(product: PaintProduct, index: number): string {
   return `${index}\n${product.manufacturer}\n${product.product}`;
+}
+
+function catalogPickerVendor(product: PaintProduct): string {
+  return product.category?.trim() || product.manufacturer.trim();
+}
+
+function catalogPickerOptions(
+  products: PaintProduct[],
+  include: (product: PaintProduct) => boolean,
+  selectedId = "",
+): ProductPickerOption[] {
+  const seen = new Set<string>();
+  const options: ProductPickerOption[] = [];
+  for (const product of products) {
+    const id = product.id?.trim() ?? "";
+    if (!id || seen.has(id) || !include(product)) continue;
+    seen.add(id);
+    options.push({ id, name: product.product.trim(), vendor: catalogPickerVendor(product) });
+  }
+  const selected = selectedId.trim();
+  if (selected && !seen.has(selected)) {
+    const product = products.find((row) => row.id === selected);
+    if (product) options.push({ id: selected, name: product.product.trim(), vendor: catalogPickerVendor(product) });
+  }
+  return options;
 }
 
 function sheetCoverage(product: PaintProduct, rows: ProductSheetLibraryRow[]) {
@@ -727,19 +754,57 @@ export function PaintCatalogSettingsSection({
                               ) : null}
                             </div>
                           ) : null}
-                          {open ? (
-                            <label
+                          {open && !p.is_primer ? (
+                            <div
+                              className="paint-catalog-topcoat"
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                            >
+                              <span>Primer</span>
+                              <ProductPicker
+                                options={catalogPickerOptions(
+                                  products,
+                                  (product) => Boolean(product.is_primer) && product.id !== p.id,
+                                  p.paired_primer_id ?? "",
+                                )}
+                                value={p.paired_primer_id ?? ""}
+                                ownVendor={catalogPickerVendor(p)}
+                                label={`Primer for ${p.product}`}
+                                disabled={!p.id || readOnly}
+                                onChange={(primerId) => {
+                                  if (!p.id) return;
+                                  setProducts((list) =>
+                                    list.map((product) =>
+                                      product.id === p.id
+                                        ? { ...product, paired_primer_id: primerId || null }
+                                        : product,
+                                    ),
+                                  );
+                                  void savePaintProductPrimer(p.id, primerId).then((err) => {
+                                    if (err) setError(err);
+                                  });
+                                }}
+                              />
+                            </div>
+                          ) : null}
+                          {open && !p.is_primer ? (
+                            <div
                               className="paint-catalog-topcoat"
                               onClick={(e) => e.stopPropagation()}
                               onKeyDown={(e) => e.stopPropagation()}
                             >
                               <span>Top coat</span>
-                              <select
+                              <ProductPicker
+                                options={catalogPickerOptions(
+                                  products,
+                                  (product) => product.id !== p.id,
+                                  p.paired_topcoat_id ?? "",
+                                )}
                                 value={p.paired_topcoat_id ?? ""}
-                                aria-label={`Top coat for ${p.product}`}
+                                ownVendor={catalogPickerVendor(p)}
+                                label={`Top coat for ${p.product}`}
                                 disabled={!p.id || readOnly}
-                                onChange={(e) => {
-                                  const topcoatId = e.target.value;
+                                onChange={(topcoatId) => {
                                   if (!p.id) return;
                                   setProducts((list) =>
                                     list.map((product) =>
@@ -752,20 +817,8 @@ export function PaintCatalogSettingsSection({
                                     if (err) setError(err);
                                   });
                                 }}
-                              >
-                                <option value="">None</option>
-                                {products
-                                  .filter((product, index, list) => {
-                                    if (!product.id || product.id === p.id) return false;
-                                    return list.findIndex((row) => row.id === product.id) === index;
-                                  })
-                                  .map((product) => (
-                                    <option key={product.id} value={product.id}>
-                                      {paintProductSelectLabel(product)}
-                                    </option>
-                                  ))}
-                              </select>
-                            </label>
+                              />
+                            </div>
                           ) : null}
                           {open
                             ? catalogSheetRows(p).map((slot) => (

@@ -625,6 +625,7 @@ export function PaintSubmittalsPage() {
           </span>
           {showPreviousColor && <span className="paint-col-head paint-col-prev">Previous</span>}
           <span className="paint-col-head paint-col-product">Product</span>
+          <span className="paint-col-head paint-col-system">System</span>
           <span className="paint-col-head paint-col-sheen">Sheen</span>
           {showRevisionChange && <span className="paint-col-head paint-col-rev-status">Status</span>}
           <span className="paint-col-head paint-col-head-actions" aria-hidden />
