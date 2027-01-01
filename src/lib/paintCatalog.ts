@@ -491,6 +491,16 @@ export function paintProductTopcoat(
   return products.find((row) => row.id === id && row.id !== product?.id);
 }
 
+/** Primer paired on the shared catalog. One primer can sit under many finishes. */
+export function paintProductPairedPrimer(
+  product: PaintProduct | undefined,
+  products: PaintProduct[],
+): PaintProduct | undefined {
+  const id = product?.paired_primer_id?.trim();
+  if (!id) return undefined;
+  return products.find((row) => row.id === id && row.id !== product?.id);
+}
+
 /** Sheen choices for a color that takes a clear. TBD is the choice when the architect has not picked. */
 export function topcoatSheenChoices(
   product: PaintProduct | undefined,

@@ -21952,13 +21952,39 @@ input.readonly {
   margin: 0;
 }
 
+.paint-catalog-coats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.35rem 0.4rem 0.35rem 1.6rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 0.82rem;
+}
+
+.paint-catalog-primer,
 .paint-catalog-topcoat {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.35rem 0.4rem 0.35rem 1.6rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  min-width: 0;
   font-size: 0.82rem;
+}
+
+.paint-catalog-primer {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.paint-catalog-primer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paint-catalog-topcoat {
+  flex: 1 1 16rem;
 }
 
 .paint-catalog-topcoat select {
