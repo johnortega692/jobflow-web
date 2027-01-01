@@ -781,7 +781,7 @@ function PaintSystemField({
                 </>
               ) : null}
               <div className="paint-system-popup-order">
-                <span>Coat order on submittal</span>
+                <span>Coat order</span>
                 <ol>
                   {coatOrder.map((step) => (
                     <li key={`${step.role}-${step.product}`}>{paintItemCoatLine(step)}</li>

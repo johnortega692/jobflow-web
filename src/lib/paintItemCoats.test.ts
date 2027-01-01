@@ -8,6 +8,7 @@ import {
   paintItemCoatOrder,
   paintItemPrintedProduct,
   paintItemPrintedSheen,
+  paintItemTopcoatPrintText,
   sheensForPaintItem,
   stampPaintItemTopcoat,
 } from "./paintItemCoats.ts";
@@ -81,10 +82,9 @@ test("Solid Metal with a blank top coat follows Ultra Clear in popup, PDF, and p
     [],
     products,
   );
-  assert.match(pdf[0]?.rows[0]?.[3] ?? "", /Finish: Solid Metal \(Silver, No Sheen\)/);
-  assert.match(pdf[0]?.rows[0]?.[3] ?? "", /Clear top coat: Ultra Clear \(Satin\)/);
-  assert.equal((pdf[0]?.rows[0]?.[3] ?? "").split("Ultra Clear").length - 1, 1);
+  assert.equal(pdf[0]?.rows[0]?.[3], "Solid Metal");
   assert.equal(pdf[0]?.rows[0]?.[4], "Satin");
+  assert.equal(paintItemTopcoatPrintText(row, products), "Ultra Clear (Satin)");
   const packet = buildPaintSystemSchedule([row], products, [], "09 91 00");
   assert.deepEqual(
     packet?.products.map((product) => product.product),
@@ -111,8 +111,9 @@ test("Solid Metal with a different top coat prints only that coat", () => {
     sheen: "No Sheen",
   });
   const printed = paintItemPrintedProduct(row, products);
-  assert.match(printed, /Other Clear/);
-  assert.equal(printed.includes("Ultra Clear"), false);
+  assert.equal(printed, "Solid Metal");
+  assert.equal(paintItemPrintedSheen(row, products), "Gloss");
+  assert.equal(paintItemTopcoatPrintText(row, products), "Other Clear (Gloss)");
   const packet = buildPaintSystemSchedule([row], products, [], "09 91 00");
   assert.equal(packet?.products.some((product) => product.product.startsWith("Other Clear")), true);
   assert.equal(packet?.products.some((product) => product.product.startsWith("Ultra Clear")), false);
@@ -139,8 +140,9 @@ test("issued stored-only print ignores a later catalog pair", () => {
     product.id === "solid" ? { ...product, paired_topcoat_id: "other" } : product,
   );
   const printed = paintItemPrintedProduct(issued, laterCatalog, { storedOnly: true });
-  assert.match(printed, /Ultra Clear/);
-  assert.equal(printed.includes("Other Clear"), false);
+  assert.equal(printed, "Solid Metal");
+  assert.equal(paintItemPrintedSheen(issued, laterCatalog, { storedOnly: true }), "Satin");
+  assert.equal(paintItemTopcoatPrintText(issued, laterCatalog, { storedOnly: true }), "Ultra Clear (Satin)");
   const packet = buildPaintSystemSchedule([issued], laterCatalog, [], "09 91 00");
   assert.equal(packet?.products.some((product) => product.product.startsWith("Ultra Clear")), true);
   assert.equal(packet?.products.some((product) => product.product.startsWith("Other Clear")), false);
@@ -202,6 +204,21 @@ test("normalize keeps none and never needs the raw word on a blank row", () => {
   assert.equal(loaded.items[0]?.topcoat_type, "");
   assert.equal(loaded.items[0]?.topcoat_sheen, "");
   assert.equal(loaded.items[1]?.topcoat_product, "");
+});
+
+test("tinted top coat prints the top coat product and final sheen", () => {
+  const row = item({
+    topcoat_product: "Ultra Clear",
+    topcoat_type: "tinted",
+    topcoat_sheen: "Gloss",
+    sheen: "No Sheen",
+  });
+  assert.equal(paintItemPrintedProduct(row, products), "Ultra Clear");
+  assert.equal(paintItemPrintedSheen(row, products), "Gloss");
+  assert.equal(paintItemTopcoatPrintText(row, products), "Ultra Clear (Gloss, tinted)");
+  const pdf = buildPaintSubmittalSections({ items: [row], submittal_type: "new" } as never, [], products);
+  assert.equal(pdf[0]?.rows[0]?.[3], "Ultra Clear");
+  assert.equal(pdf[0]?.rows[0]?.[4], "Gloss");
 });
 
 test("issuing stamps the catalog coat or none", () => {

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPaintSystemSchedule, paintScheduleFromSnapshot } from "./paintSystemSchedule.ts";
+import {
+  buildPaintSystemSchedule,
+  finishOverPrimerNote,
+  paintScheduleFromSnapshot,
+  summarySectionsInApplicationOrder,
+  topcoatOverFinishNote,
+} from "./paintSystemSchedule.ts";
 import type { PaintProduct } from "./paintCatalog.ts";
 import type { PaintItem, SdsSection } from "../types/tradeDocuments.ts";
 
@@ -265,7 +271,9 @@ test("an item top coat lists that coat and keeps an old catalog pair when the it
     clearItem?.products.map((product) => `${product.use}|${product.product}`),
     ["Primer for Solid Metal|Bonding Primer", "Finish|Solid Metal · Satin", "Top coat for Solid Metal|Ultra Clear · Gloss"],
   );
-  assert.match(clearItem?.marks[0]?.product ?? "", /Clear top coat: Ultra Clear/);
+  assert.equal(clearItem?.marks[0]?.product, "Solid Metal");
+  assert.equal(clearItem?.marks[0]?.sheen, "Gloss");
+  assert.equal(clearItem?.marks[0]?.topcoat, "Ultra Clear (Gloss)");
 
   const tintedItem = buildPaintSystemSchedule(
     [
@@ -286,8 +294,62 @@ test("an item top coat lists that coat and keeps an old catalog pair when the it
     "09 91 00",
   );
   assert.equal(tintedItem?.products.find((product) => product.product.startsWith("Solid Metal"))?.use, "Intermediate");
-  assert.match(tintedItem?.marks[0]?.product ?? "", /Intermediate: Solid Metal/);
+  assert.equal(tintedItem?.marks[0]?.product, "Solid Metal");
   assert.equal(tintedItem?.marks[0]?.sheen, "Gloss");
+  assert.equal(tintedItem?.marks[0]?.topcoat, "Ultra Clear (Gloss, tinted)");
+});
+
+test("a packet with no top coat keeps a blank top coat and the finish sheen", () => {
+  const schedule = buildPaintSystemSchedule(
+    [item({ label: "P-1", product: "Promar 200", manufacturer: "SW", sheen: "Eggshell", primer_override_id: "none" })],
+    [{ id: "promar", product: "Promar 200", manufacturer: "SW", sheens: ["Eggshell"] }],
+    [section({ id: "egg", product: "Promar 200", manufacturer: "SW", finish_type: "Eggshell" }, { pds: true, sds: true })],
+    "09 91 00",
+  );
+  assert.equal(schedule?.marks[0]?.product, "Promar 200");
+  assert.equal(schedule?.marks[0]?.sheen, "Eggshell");
+  assert.equal(schedule?.marks[0]?.topcoat, "");
+});
+
+test("product summary lists a coat system in application order and notes the coats below", () => {
+  const sections = [
+    section({ id: "pva", product: "PVA", manufacturer: "SW", finish_type: "Primer" }),
+    section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }),
+    section({ id: "promar", product: "Promar 200", manufacturer: "SW", finish_type: "Eggshell" }),
+    section({ id: "primer", product: "Bonding Primer", manufacturer: "WolfGordon", finish_type: "Primer" }),
+    section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "Manufacturer Standard" }),
+  ];
+  const schedule = buildPaintSystemSchedule(
+    [
+      item({
+        label: "P-3",
+        product: "Solid Metal",
+        manufacturer: "WolfGordon",
+        sheen: "Satin",
+        primer_override_id: null,
+      }),
+    ],
+    [
+      {
+        id: "solid-metal",
+        product: "Solid Metal",
+        manufacturer: "WolfGordon",
+        sheens: ["No Sheen"],
+        paired_primer_id: "bonding",
+        paired_topcoat_id: "ultra-clear",
+      },
+      { id: "ultra-clear", product: "Ultra Clear", manufacturer: "WolfGordon", sheens: ["Satin"] },
+      { id: "bonding", product: "Bonding Primer", manufacturer: "WolfGordon", sheens: ["Primer"], is_primer: true },
+    ],
+    sections,
+    "09 91 00",
+  );
+  assert.deepEqual(
+    summarySectionsInApplicationOrder(sections, schedule).map((row) => row.product),
+    ["PVA", "Bonding Primer", "Solid Metal", "Ultra Clear", "Promar 200"],
+  );
+  assert.equal(finishOverPrimerNote(sections[4]!, schedule, true), "over Bonding Primer");
+  assert.equal(topcoatOverFinishNote(sections[1]!, schedule), "over Solid Metal");
 });
 
 test("a saved packet snapshot prints as stored and does not insert a catalog clear", () => {

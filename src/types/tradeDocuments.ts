@@ -608,6 +608,8 @@ export type PaintPackageScheduleMark = {
   self_priming: boolean;
   /** True when the finish should have a primer and does not. */
   missing: boolean;
+  /** Printed top coat, such as "Ultra Clear (Satin)". Absent on snapshots saved before this column. */
+  topcoat?: string;
 };
 
 /** System Schedule rows saved with an sds_packet_history snapshot. */
@@ -619,6 +621,8 @@ export type PaintPackageScheduleSnapshot = {
   products: PaintPackageScheduleProduct[];
   /** Finish-schedule lines. Empty on snapshots saved before labels were stored per row. */
   marks: PaintPackageScheduleMark[];
+  /** True when this snapshot was saved with the top-coat print columns and notes. */
+  topcoat_print?: boolean;
 };
 
 function normalizeScheduleText(value: unknown): string {
@@ -677,7 +681,7 @@ export function normalizePaintPackageSchedule(raw: unknown): PaintPackageSchedul
       const product = normalizeScheduleText(mark.product);
       const label = normalizeScheduleText(mark.label);
       if (!product && !label) continue;
-      marks.push({
+      const stored: PaintPackageScheduleMark = {
         label,
         color: normalizeScheduleText(mark.color),
         location: normalizeScheduleText(mark.location),
@@ -687,7 +691,9 @@ export function normalizePaintPackageSchedule(raw: unknown): PaintPackageSchedul
         primer_name: normalizeScheduleText(mark.primer_name),
         self_priming: mark.self_priming === true,
         missing: mark.missing === true,
-      });
+      };
+      if ("topcoat" in mark) stored.topcoat = normalizeScheduleText(mark.topcoat);
+      marks.push(stored);
     }
   }
   return {
@@ -696,6 +702,7 @@ export function normalizePaintPackageSchedule(raw: unknown): PaintPackageSchedul
     section_order,
     products,
     marks,
+    ...(record.topcoat_print === true ? { topcoat_print: true } : {}),
   };
 }
 

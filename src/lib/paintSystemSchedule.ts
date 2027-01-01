@@ -9,9 +9,8 @@ import { paintManufacturerFullName } from "./paintManufacturerName";
 import { paintItemIsPlaceholder } from "./paintItemLabels";
 import {
   effectivePaintTopcoat,
-  paintItemHasTopcoat,
-  paintItemPrintedProduct,
   paintItemPrintedSheen,
+  paintItemTopcoatPrintText,
 } from "./paintItemCoats";
 import {
   catalogSheenNames,
@@ -44,6 +43,8 @@ export type PaintSystemRow = {
   primerId: string | null;
   selfPriming: boolean;
   specSection: string;
+  topcoatProduct: string;
+  topcoatSheen: string;
 };
 
 export type PaintScheduleProductRow = {
@@ -68,6 +69,8 @@ export type PaintScheduleMark = {
   primerName: string;
   selfPriming: boolean;
   missing: boolean;
+  /** Printed top coat. Blank when this label has none. */
+  topcoat: string;
 };
 
 export type PaintSystemSchedule = {
@@ -88,20 +91,121 @@ export function paintSchedulePrimerText(mark: Pick<PaintScheduleMark, "primerNam
 }
 
 /** Small note for a finish row on the product summary: "over Vinylastic Plus" or "self-priming". */
-export function finishOverPrimerNote(section: SdsSection, schedule: PaintSystemSchedule | null): string {
+export function finishOverPrimerNote(
+  section: SdsSection,
+  schedule: PaintSystemSchedule | null,
+  matchByProduct = false,
+): string {
   if (!schedule) return "";
-  const matches = schedule.systems.filter((system) =>
+  let matches = schedule.systems.filter((system) =>
     samePaintPackageProduct(
       { manufacturer: section.manufacturer, product: section.product, sheen: section.finish_type },
       { manufacturer: system.manufacturer, product: system.finishName, sheen: system.sheen },
     ),
   );
+  if (!matches.length && matchByProduct) {
+    matches = schedule.systems.filter((system) =>
+      samePaintPackageProduct(
+        { manufacturer: section.manufacturer, product: section.product, sheen: "" },
+        { manufacturer: system.manufacturer, product: system.finishName, sheen: "" },
+      ),
+    );
+  }
   if (!matches.length) return "";
   const primerNames = [...new Set(matches.map((system) => system.primerName.trim()).filter(Boolean))];
   if (primerNames.length === 1) return `over ${primerNames[0]}`;
   if (primerNames.length > 1) return primerNames.map((name) => `over ${name}`).join("; ");
   if (matches.some((system) => system.selfPriming)) return "self-priming";
   return "";
+}
+
+function scheduleProductName(product: string): string {
+  const at = product.lastIndexOf(" · ");
+  return (at < 0 ? product : product.slice(0, at)).trim();
+}
+
+function topcoatFinishes(section: SdsSection, schedule: PaintSystemSchedule): string[] {
+  const finishes: string[] = [];
+  const add = (name: string) => {
+    const trimmed = name.trim();
+    if (trimmed && !finishes.some((entry) => norm(entry) === norm(trimmed))) finishes.push(trimmed);
+  };
+  for (const system of schedule.systems) {
+    if (system.topcoatProduct && norm(system.topcoatProduct) === norm(section.product)) add(system.finishName);
+  }
+  for (const product of schedule.products) {
+    if (!product.use.startsWith("Top coat for ")) continue;
+    if (norm(scheduleProductName(product.product)) !== norm(section.product)) continue;
+    for (const finish of product.use.slice("Top coat for ".length).split(",")) add(finish);
+  }
+  return finishes;
+}
+
+/** Small note for a top-coat row on the product summary: "over Solid Metal". */
+export function topcoatOverFinishNote(section: SdsSection, schedule: PaintSystemSchedule | null): string {
+  if (!schedule) return "";
+  const finishes = topcoatFinishes(section, schedule);
+  if (finishes.length === 1) return `over ${finishes[0]}`;
+  if (finishes.length > 1) return finishes.map((name) => `over ${name}`).join("; ");
+  return "";
+}
+
+function sectionForProduct(sections: SdsSection[], name: string, used: Set<string>): SdsSection | undefined {
+  if (!name.trim()) return undefined;
+  return sections.find((section) => !used.has(section.id) && norm(section.product) === norm(name));
+}
+
+/**
+ * Product summary order. Each coat system is listed primer, finish, then top coat,
+ * at the first place any of those products already appears. Other products keep their order.
+ */
+export function summarySectionsInApplicationOrder(
+  sections: SdsSection[],
+  schedule: PaintSystemSchedule | null,
+): SdsSection[] {
+  const ordered = sortSdsSectionsBySpec(sections);
+  if (!schedule?.systems.length) return ordered;
+  const result: SdsSection[] = [];
+  const used = new Set<string>();
+  const emit = (section: SdsSection | undefined) => {
+    if (!section || used.has(section.id)) return;
+    used.add(section.id);
+    result.push(section);
+  };
+  for (const section of ordered) {
+    if (used.has(section.id)) continue;
+    const system = schedule.systems.find((row) => {
+      const topcoat = row.topcoatProduct || topcoatFinishesProduct(schedule, row.finishName);
+      return (
+        (row.primerName && norm(section.product) === norm(row.primerName)) ||
+        norm(section.product) === norm(row.finishName) ||
+        (topcoat && norm(section.product) === norm(topcoat))
+      );
+    });
+    if (!system) {
+      emit(section);
+      continue;
+    }
+    const topcoat = system.topcoatProduct || topcoatFinishesProduct(schedule, system.finishName);
+    emit(sectionForProduct(ordered, system.primerName, used));
+    emit(sectionForProduct(ordered, system.finishName, used));
+    emit(sectionForProduct(ordered, topcoat, used));
+    emit(section);
+  }
+  return result;
+}
+
+function topcoatFinishesProduct(schedule: PaintSystemSchedule, finishName: string): string {
+  const fromSystem = schedule.systems.find((system) => norm(system.finishName) === norm(finishName))?.topcoatProduct ?? "";
+  if (fromSystem.trim()) return fromSystem.trim();
+  const row = schedule.products.find((product) => {
+    if (!product.use.startsWith("Top coat for ")) return false;
+    return product.use
+      .slice("Top coat for ".length)
+      .split(",")
+      .some((finish) => norm(finish) === norm(finishName));
+  });
+  return row ? scheduleProductName(row.product) : "";
 }
 
 function norm(value: string): string {
@@ -179,6 +283,7 @@ type MarkDraft = {
   primerName: string;
   selfPriming: boolean;
   missing: boolean;
+  topcoat: string;
 };
 
 function compareScheduleLabels(a: string, b: string): number {
@@ -200,6 +305,7 @@ function finishScheduleMarks(drafts: MarkDraft[]): PaintScheduleMark[] {
       primerName: mark.primerName,
       selfPriming: mark.selfPriming,
       missing: mark.missing,
+      topcoat: mark.topcoat,
     }))
     .sort(
       (a, b) =>
@@ -336,22 +442,26 @@ export function buildPaintSystemSchedule(
         label: item.label.trim(),
         color: item.color.trim(),
         locations: [],
-        product: paintItemHasTopcoat(item, products) ? paintItemPrintedProduct(item, products) : item.product.trim(),
+        product: item.product.trim(),
         manufacturer: item.manufacturer.trim(),
         sheens: [],
         primerName: effect.primerName,
         selfPriming: effect.selfPriming,
         missing: effect.missing,
+        topcoat: paintItemTopcoatPrintText(item, products),
       });
     }
     const mark = markDrafts[markAt]!;
     const location = item.floor.trim();
     if (location && !mark.locations.some((entry) => norm(entry) === norm(location))) mark.locations.push(location);
-    const printedSheen = paintItemHasTopcoat(item, products) ? paintItemPrintedSheen(item, products) : item.sheen;
+    const printedSheen = paintItemPrintedSheen(item, products);
     for (const sheen of paintSheenParts(printedSheen, catalogSheens)) {
       if (sheen && !mark.sheens.some((entry) => sheenMatchKey(entry) === sheenMatchKey(sheen))) {
         mark.sheens.push(sheen);
       }
+    }
+    const systemSheen = resolvedTopcoat.type === "tinted" ? resolvedTopcoat.sheen || item.sheen : item.sheen;
+    for (const sheen of paintSheenParts(systemSheen, catalogSheens)) {
       const key = [norm(item.manufacturer), norm(item.product), primerKey, sheenMatchKey(sheen), topcoatKey].join("|");
       let index = indexByKey.get(key);
       if (index === undefined) {
@@ -483,6 +593,8 @@ export function buildPaintSystemSchedule(
       primerId: system.primerId,
       selfPriming: system.selfPriming,
       specSection: system.specSection,
+      topcoatProduct: system.topcoatProduct,
+      topcoatSheen: system.topcoatSheen,
     })),
     marks: finishScheduleMarks(markDrafts),
     products: listed.map((row) => ({
@@ -768,6 +880,7 @@ export function snapshotFromPaintSchedule(
       primer_name: system.primerName,
       self_priming: system.selfPriming,
     })),
+    topcoat_print: true,
     section_order: (schedule?.orderedSections ?? sections).map((section) => section.id),
     products: (schedule?.products ?? []).map((product) => ({
       product: product.product,
@@ -787,6 +900,7 @@ export function snapshotFromPaintSchedule(
       primer_name: mark.primerName,
       self_priming: mark.selfPriming,
       missing: mark.missing,
+      topcoat: mark.topcoat,
     })),
   };
 }
@@ -841,6 +955,7 @@ function marksFromLegacyRows(
           primerName: row.primer_name,
           selfPriming: row.self_priming,
           missing: !row.primer_name.trim() && !row.self_priming,
+          topcoat: "",
         });
       }
       const mark = drafts[index]!;
@@ -887,6 +1002,8 @@ export function paintScheduleFromSnapshot(
       primerId: row.primer_id,
       selfPriming: row.self_priming,
       specSection: snapshot.spec_section,
+      topcoatProduct: "",
+      topcoatSheen: "",
     })),
     marks: snapshot.marks.length
       ? [...snapshot.marks]
@@ -900,6 +1017,7 @@ export function paintScheduleFromSnapshot(
             primerName: mark.primer_name,
             selfPriming: mark.self_priming,
             missing: mark.missing,
+            topcoat: mark.topcoat ?? "",
           }))
           .sort(
             (a, b) =>

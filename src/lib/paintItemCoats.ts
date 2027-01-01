@@ -199,24 +199,41 @@ export function paintItemCoatLine(step: PaintCoatStep): string {
   return detail ? `${step.title}: ${step.product} (${detail})` : `${step.title}: ${step.product}`;
 }
 
-/** Product cell text. Rows with no effective top coat keep the stored product name. */
+/** Product cell text. Clear and no-top-coat rows print the main product. Tinted rows print the top coat. */
 export function paintItemPrintedProduct(
   item: PaintItem,
   products: PaintProduct[],
   options: PaintTopcoatResolveOptions = {},
 ): string {
-  if (!paintItemHasTopcoat(item, products, options)) return item.product.trim();
-  return paintItemCoatOrder(item, products, options).map(paintItemCoatLine).join("\n");
+  const topcoat = effectivePaintTopcoat(item, products, options);
+  if (topcoat.type === "tinted" && topcoat.product) return topcoat.product;
+  return item.product.trim();
 }
 
+/** Final sheen: the top coat's when there is one, otherwise the finish sheen. */
 export function paintItemPrintedSheen(
   item: PaintItem,
   products: PaintProduct[] = [],
   options: PaintTopcoatResolveOptions = {},
 ): string {
   const topcoat = effectivePaintTopcoat(item, products, options);
-  if (topcoat.type === "tinted") return topcoat.sheen;
+  if (topcoat.product) return topcoat.sheen.trim() || item.sheen.trim();
   return item.sheen.trim();
+}
+
+/** Packet Top coat cell: "Ultra Clear (Satin)", or "Ultra Clear (Satin, tinted)". Blank when there is no top coat. */
+export function paintItemTopcoatPrintText(
+  item: PaintItem,
+  products: PaintProduct[] = [],
+  options: PaintTopcoatResolveOptions = {},
+): string {
+  const topcoat = effectivePaintTopcoat(item, products, options);
+  if (!topcoat.product) return "";
+  const sheen = topcoat.sheen.trim();
+  if (topcoat.type === "tinted") {
+    return sheen ? `${topcoat.product} (${sheen}, tinted)` : `${topcoat.product} (tinted)`;
+  }
+  return sheen ? `${topcoat.product} (${sheen})` : topcoat.product;
 }
 
 export function topcoatSheensForProduct(products: PaintProduct[], productName: string, allSheens: string[]): string[] {

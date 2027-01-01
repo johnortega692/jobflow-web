@@ -11,6 +11,8 @@ import {
   finishOverPrimerNote,
   paintScheduleFromSnapshot,
   paintSchedulePrimerText,
+  summarySectionsInApplicationOrder,
+  topcoatOverFinishNote,
   type PaintSystemSchedule,
 } from "./paintSystemSchedule";
 import type { PaintProduct } from "./paintCatalog";
@@ -596,16 +598,25 @@ function summaryCell(value: string): string {
   return trimmed === "—" ? "" : trimmed;
 }
 
-function summaryNotes(section: SdsSection, schedule: PaintSystemSchedule | null): string {
+function summaryNotes(section: SdsSection, schedule: PaintSystemSchedule | null, coatNotes: boolean): string {
   const base = summaryCell(notesFromAttachments(section));
-  const extra = finishOverPrimerNote(section, schedule);
-  if (!extra) return base;
-  if (base.toLowerCase().includes(extra.toLowerCase())) return base;
-  if (/self-priming/i.test(extra) && /self-priming/i.test(base)) return base;
-  return base ? `${base}; ${extra}` : extra;
+  const extras = [finishOverPrimerNote(section, schedule, coatNotes), coatNotes ? topcoatOverFinishNote(section, schedule) : ""].filter(
+    Boolean,
+  );
+  let notes = base;
+  for (const extra of extras) {
+    if (notes.toLowerCase().includes(extra.toLowerCase())) continue;
+    if (/self-priming/i.test(extra) && /self-priming/i.test(notes)) continue;
+    notes = notes ? `${notes}; ${extra}` : extra;
+  }
+  return notes;
 }
 
-function productSummaryColumns(sections: SdsSection[], schedule: PaintSystemSchedule | null): ProductSummaryColumn[] {
+function productSummaryColumns(
+  sections: SdsSection[],
+  schedule: PaintSystemSchedule | null,
+  coatNotes: boolean,
+): ProductSummaryColumn[] {
   const showSpec = sections.some((section) => section.spec_section.trim());
   const candidates: (ProductSummaryColumn & { optional: boolean })[] = [
     { header: "#", weight: 0.04, optional: false, cell: (_section: SdsSection, rowNum) => String(rowNum) },
@@ -653,7 +664,8 @@ function productSummaryColumns(sections: SdsSection[], schedule: PaintSystemSche
       header: "Notes",
       weight: showSpec ? 0.14 : 0.2,
       optional: true,
-      cell: (section) => summaryNotes(section, schedule),
+      cell: (section) => summaryNotes(section, schedule, coatNotes),
+
     },
   );
   return candidates
@@ -667,6 +679,7 @@ function addMaterialSummaryPage(
   branding: PrintBranding,
   ctx: BuildContext,
   schedule: PaintSystemSchedule | null,
+  options: { sections?: SdsSection[]; coatNotes?: boolean } = {},
 ): RowRect[] {
   const page = ctx.doc.addPage(LETTER_LANDSCAPE);
   const font = ctx.font;
@@ -682,8 +695,9 @@ function addMaterialSummaryPage(
   const tableLeft = tableMargin;
   const tableWidth = w - tableMargin * 2;
 
-  const ordered = sortSdsSectionsBySpec(packet.sections);
-  const cols = productSummaryColumns(ordered, schedule);
+  const coatNotes = options.coatNotes === true;
+  const ordered = options.sections ?? sortSdsSectionsBySpec(packet.sections);
+  const cols = productSummaryColumns(ordered, schedule, coatNotes);
   const widths = columnWidthsFromWeights(
     tableWidth,
     cols.map((col) => col.weight),
@@ -1054,6 +1068,11 @@ async function addSectionDivider(
   branding: PrintBranding,
   ctx: BuildContext,
   wcCards: WcDividerCard[] | null,
+  sharedSheets?: {
+    seenPaths: Set<string>;
+    firstSection: Map<string, number>;
+    slots: { page: PDFPage; x: number; y: number; path: string }[];
+  } | null,
 ): Promise<DividerDocLink[]> {
   const docLinks: DividerDocLink[] = [];
   const w = LETTER[0];
@@ -1272,6 +1291,13 @@ async function addSectionDivider(
   }
 
   const includedDocs = sectionIncludedDocuments(section);
+  const sharedDocs = sharedSheets
+    ? includedDocs.filter((docItem) => {
+        const path = sectionAttachmentFiles(section, docItem.kind)[docItem.fileIndex]?.path?.trim() ?? "";
+        return Boolean(path && sharedSheets.seenPaths.has(path));
+      })
+    : [];
+  const ownDocs = sharedSheets ? includedDocs.filter((docItem) => !sharedDocs.includes(docItem)) : includedDocs;
   const noteSize = 9;
   const noteLineH = 12;
   const notePadX = 10;
@@ -1282,7 +1308,8 @@ async function addSectionDivider(
   const wcNoteLines = wcCards && noteSource ? wrapCellLines(noteSource, ctx.font, noteSize, w - margin * 2) : [];
   const wcNoteHeight = wcNoteLines.length ? 18 + wcNoteLines.length * 14 : 0;
   const includedHeight =
-    (includedDocs.length ? 18 + includedDocs.length * 14 : 0) +
+    (ownDocs.length ? 18 + ownDocs.length * 14 : 0) +
+    (sharedDocs.length ? (ownDocs.length ? 8 : 0) + sharedDocs.length * 14 : 0) +
     (noteBoxH ? 22 + noteBoxH : 0) +
     (wcNoteHeight ? 16 + wcNoteHeight : 0);
   if (includedHeight > 0 && y - includedHeight < contentBottom) {
@@ -1298,7 +1325,9 @@ async function addSectionDivider(
     y -= 22;
   }
 
-  if (includedDocs.length) {
+  const checkColor = rgb(0.15, 0.15, 0.15);
+  const linkBlue = rgb(0.08, 0.22, 0.62);
+  if (ownDocs.length) {
     page.drawText("Included Documents", {
       x: margin,
       y,
@@ -1308,9 +1337,7 @@ async function addSectionDivider(
     });
     y -= 18;
 
-    const checkColor = rgb(0.15, 0.15, 0.15);
-    const linkBlue = rgb(0.08, 0.22, 0.62);
-    for (const docItem of includedDocs) {
+    for (const docItem of ownDocs) {
     drawPdfCheckmark(page, margin + 8, y, 7, checkColor);
     const labelSize = 9;
     const labelX = margin + 20;
@@ -1338,6 +1365,42 @@ async function addSectionDivider(
       });
     }
     y -= 14;
+    }
+  }
+
+  if (sharedDocs.length && sharedSheets) {
+    if (ownDocs.length) y -= 8;
+    for (const docItem of sharedDocs) {
+      const path = sectionAttachmentFiles(section, docItem.kind)[docItem.fileIndex]?.path?.trim() ?? "";
+      const firstSection = sharedSheets.firstSection.get(path) ?? sectionNum;
+      const label = `${docItem.label} — See Section ${firstSection}`;
+      const labelSize = 9;
+      const labelX = margin;
+      page.drawText(label, {
+        x: labelX,
+        y,
+        size: labelSize,
+        font: ctx.font,
+        color: linkBlue,
+      });
+      const labelW = ctx.font.widthOfTextAtSize(label, labelSize);
+      page.drawLine({
+        start: { x: labelX, y: y - 1.5 },
+        end: { x: labelX + labelW, y: y - 1.5 },
+        thickness: 0.6,
+        color: linkBlue,
+      });
+      sharedSheets.slots.push({ page, x: labelX + labelW, y, path });
+      const pageIndex = ctx.doc.getPages().indexOf(page);
+      if (pageIndex >= 0) {
+        docLinks.push({
+          pageIndex,
+          rect: [margin, y - 3, labelX + labelW + 70, y + 10],
+          kind: docItem.kind,
+          fileIndex: docItem.fileIndex,
+        });
+      }
+      y -= 14;
     }
   }
 
@@ -1715,14 +1778,24 @@ function addPaintSystemSchedule(
   };
 
   const showLocation = schedule.marks.some((mark) => mark.location.trim());
-  const markColumns: { header: string; weight: number; value: (mark: (typeof schedule.marks)[number]) => string; bold?: boolean }[] = [
-    { header: "Label", weight: 0.9, value: (mark) => mark.label, bold: true },
-    { header: "Color", weight: 2.2, value: (mark) => mark.color },
-    { header: "Product", weight: 1.4, value: (mark) => mark.product },
-    { header: "Sheen", weight: 1.6, value: (mark) => mark.sheen },
-    { header: "Primer", weight: 1.5, value: (mark) => paintSchedulePrimerText(mark) },
-  ];
-  if (showLocation) markColumns.push({ header: "Location", weight: 1.4, value: (mark) => mark.location });
+  const showTopcoat = schedule.marks.some((mark) => mark.topcoat.trim());
+  const markColumns: { header: string; weight: number; value: (mark: (typeof schedule.marks)[number]) => string; bold?: boolean }[] = showTopcoat
+    ? [
+        { header: "Label", weight: showLocation ? 0.7 : 0.8, value: (mark) => mark.label, bold: true },
+        { header: "Color", weight: showLocation ? 1.7 : 2.0, value: (mark) => mark.color },
+        { header: "Product", weight: showLocation ? 1.25 : 1.45, value: (mark) => mark.product },
+        { header: "Sheen", weight: showLocation ? 0.85 : 0.95, value: (mark) => mark.sheen },
+        { header: "Primer", weight: showLocation ? 1.2 : 1.35, value: (mark) => paintSchedulePrimerText(mark) },
+        { header: "Top coat", weight: showLocation ? 1.55 : 1.75, value: (mark) => mark.topcoat },
+      ]
+    : [
+        { header: "Label", weight: 0.9, value: (mark) => mark.label, bold: true },
+        { header: "Color", weight: 2.2, value: (mark) => mark.color },
+        { header: "Product", weight: 1.4, value: (mark) => mark.product },
+        { header: "Sheen", weight: 1.6, value: (mark) => mark.sheen },
+        { header: "Primer", weight: 1.5, value: (mark) => paintSchedulePrimerText(mark) },
+      ];
+  if (showLocation) markColumns.push({ header: "Location", weight: showTopcoat ? 1.15 : 1.4, value: (mark) => mark.location });
   const markWidths = columnWidthsFromWeights(
     tableW,
     markColumns.map((column) => column.weight),
@@ -1884,6 +1957,8 @@ export async function buildSdsPacketPdf(
   const groupedSections = chosenSchedule?.orderedSections.length
     ? chosenSchedule.orderedSections
     : sortSdsSectionsBySpec(packet.sections);
+  // Snapshots saved before this print cleanup keep the issued summary, columns, and sheet list.
+  const legacyPacketPrint = Boolean(packet.paint_schedule) && packet.paint_schedule?.topcoat_print !== true;
 
   const totalSteps =
     (packet.include_cover ? 1 : 0) +
@@ -1941,7 +2016,19 @@ export async function buildSdsPacketPdf(
   }
 
   tick("Product summary");
-  summaryRowRects = addMaterialSummaryPage(project, packet, branding, ctx, chosenSchedule);
+  summaryRowRects = addMaterialSummaryPage(
+    project,
+    packet,
+    branding,
+    ctx,
+    chosenSchedule,
+    legacyPacketPrint
+      ? {}
+      : {
+          sections: summarySectionsInApplicationOrder(packet.sections, chosenSchedule),
+          coatNotes: true,
+        },
+  );
   summaryPageIndex = pageCount() - 1;
   outlines.push({ title: "Product Summary", to: summaryPageIndex });
   if (packet.include_toc) {
@@ -1950,6 +2037,8 @@ export async function buildSdsPacketPdf(
 
   const seenDocPaths = new Set<string>();
   const pathFirstPage = new Map<string, number>();
+  const pathFirstSection = new Map<string, number>();
+  const sharedSheetSlots: { page: PDFPage; x: number; y: number; path: string }[] = [];
   const dividerDocLinks: { pageIndex: number; rect: RowRect; target: number }[] = [];
 
   for (let i = 0; i < groupedSections.length; i++) {
@@ -1979,6 +2068,9 @@ export async function buildSdsPacketPdf(
         branding,
         ctx,
         wallcoveringDividerCards(section, extras?.wallcoveringItems ?? []),
+        legacyPacketPrint
+          ? null
+          : { seenPaths: seenDocPaths, firstSection: pathFirstSection, slots: sharedSheetSlots },
       );
     }
 
@@ -2004,6 +2096,7 @@ export async function buildSdsPacketPdf(
       }
       const attachmentPage = pageCount();
       pathFirstPage.set(path, attachmentPage);
+      pathFirstSection.set(path, num);
       seenDocPaths.add(path);
       attachmentPages.set(docKey(doc.kind, doc.fileIndex), attachmentPage);
       if (packet.include_toc) {
@@ -2059,6 +2152,29 @@ export async function buildSdsPacketPdf(
       link.pageIndex = adjustPageIndexAfterTocInsert(link.pageIndex, tocInsertIndex, tocPageCount);
       link.target = adjustPageIndexAfterTocInsert(link.target, tocInsertIndex, tocPageCount);
     }
+  }
+
+  for (const slot of sharedSheetSlots) {
+    const first = pathFirstPage.get(slot.path);
+    if (first === undefined) continue;
+    const pageIndex = packet.include_toc
+      ? adjustPageIndexAfterTocInsert(first, tocInsertIndex, tocPageCount)
+      : first;
+    const pageLabel = `, page ${pageIndex + 1}`;
+    slot.page.drawText(pageLabel, {
+      x: slot.x,
+      y: slot.y,
+      size: 9,
+      font: ctx.font,
+      color: rgb(0.08, 0.22, 0.62),
+    });
+    const pageW = ctx.font.widthOfTextAtSize(pageLabel, 9);
+    slot.page.drawLine({
+      start: { x: slot.x, y: slot.y - 1.5 },
+      end: { x: slot.x + pageW, y: slot.y - 1.5 },
+      thickness: 0.6,
+      color: rgb(0.08, 0.22, 0.62),
+    });
   }
 
   for (const link of dividerDocLinks) {
