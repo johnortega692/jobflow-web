@@ -64,6 +64,7 @@ import {
   removeSubmittalFromHistory,
 } from "../lib/submittalHistory";
 import { issueSubmittalDraft, startNextRevision, submittalDraftIsLocked } from "../lib/submittalPackageActions";
+import { stampPaintItemTopcoat } from "../lib/paintItemCoats";
 import { stampPaintPacketTracking } from "../lib/paintPacketTracking";
 import { trackingLink } from "../lib/trackingLink";
 import { recordPdfLogRow } from "../lib/submittalLogService";
@@ -646,6 +647,7 @@ export function PaintSubmittalsPage() {
               showRevisionChange ? paintRevisionChangeLabel(item, previouslyOrderedItems) : null
             }
             autoLabel={options.autoLabel}
+            locked={draftLocked}
             dragging={dragFrom === index}
             dragOver={dragOver === index}
             onChange={(patch) => patchItem(index, patch)}
@@ -972,6 +974,8 @@ export function PaintSubmittalsPage() {
         draft,
         branding,
         previouslyOrderedItems,
+        undefined,
+        catalogProducts,
       );
       let nextHistory = history;
       if (draftLocked) {
@@ -1125,7 +1129,11 @@ export function PaintSubmittalsPage() {
 
   async function onIssueSubmittal() {
     if (!confirmGapsIfNeeded()) return;
-    const { draft: issued, history: nextHistory } = issueSubmittalDraft(draft, history, "paint");
+    const stamped = {
+      ...draft,
+      items: draft.items.map((item) => stampPaintItemTopcoat(item, catalogProducts)),
+    };
+    const { draft: issued, history: nextHistory } = issueSubmittalDraft(stamped, history, "paint");
     const ok = await persist(issued, nextHistory);
     if (ok) {
       setStatus(

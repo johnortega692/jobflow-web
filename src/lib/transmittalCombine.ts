@@ -23,7 +23,9 @@ import {
 import { projectPrintInfoForContract } from "./jobInfo";
 import { buildFrpSubmittalSections } from "./frpSubmittalPrint";
 import { mergePdfBytes } from "./pdfMerge";
+import { loadPaintProducts } from "./paintCatalog";
 import { buildPaintSubmittalSections } from "./paintSubmittalPrint";
+import { isLockedPackageStatus } from "./submittalHistory";
 import type { PrintBranding } from "./printCore";
 import { buildTransmittalPdfBytes } from "./transmittalPdf";
 import { buildTradeSubmittalPdfBytes } from "./tradeSubmittalPdf";
@@ -250,6 +252,7 @@ export async function buildTransmittalDownloadPdf(
     tradeData,
     "paint",
   );
+  const paintCatalog = paintNums.length ? await loadPaintProducts(null, { includeHidden: true }) : [];
   for (const num of paintNums) {
     const paintData = resolvePaintData(tradeData, num);
     if (!paintData) {
@@ -274,6 +277,8 @@ export async function buildTransmittalDownloadPdf(
             paintData.submittal_number,
             paintData.revision_number,
           )?.items as PaintItem[] | undefined) ?? [],
+          paintCatalog,
+          { storedOnly: isLockedPackageStatus(paintData.issue_status) },
         ),
       }),
     );

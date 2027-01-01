@@ -19,8 +19,10 @@ import {
   paintSpecShowFloor,
 } from "../types/tradeDocuments";
 import { downloadTradeSubmittalPdf, type SubmittalPdfFloorSection } from "./tradeSubmittalPdf";
+import { isLockedPackageStatus } from "./submittalHistory";
 import { paintRevisionChangeLabel } from "./paintBrushouts";
-import { formatSheenSelection, parseSheenSelection } from "./paintCatalog";
+import { formatSheenSelection, parseSheenSelection, loadPaintProducts, type PaintProduct } from "./paintCatalog";
+import { paintItemPrintedProduct, paintItemPrintedSheen, type PaintTopcoatResolveOptions } from "./paintItemCoats";
 
 const SUBMITTAL_CSS = `
 @page { size: letter; margin: 0.5in 0.55in; }
@@ -98,6 +100,21 @@ function scheduleSheen(sheen: string): string {
   return formatSheenSelection(parseSheenSelection(sheen));
 }
 
+function printedProduct(item: PaintItem, products: PaintProduct[], options: PaintTopcoatResolveOptions = {}): string {
+  return paintItemPrintedProduct(item, products, options);
+}
+
+function printedSheen(item: PaintItem, products: PaintProduct[], options: PaintTopcoatResolveOptions = {}): string {
+  return scheduleSheen(paintItemPrintedSheen(item, products, options));
+}
+
+function printedProductHtml(item: PaintItem, products: PaintProduct[], options: PaintTopcoatResolveOptions = {}): string {
+  return printedProduct(item, products, options)
+    .split("\n")
+    .map((line) => esc(line))
+    .join("<br>");
+}
+
 function paintItemNote(item: PaintItem): string {
   if (!item.show_note) return "";
   const note = item.note?.trim() ?? "";
@@ -120,6 +137,8 @@ function paintTableRows(
   isSub: boolean,
   previousItems: PaintItem[],
   showLocation: boolean,
+  products: PaintProduct[],
+  options: PaintTopcoatResolveOptions = {},
 ): string {
   const markRevision = !isSub && previousItems.some((row) => row.color.trim() || row.label.trim());
   return items
@@ -133,8 +152,8 @@ function paintTableRows(
           ${locationCell}
           <td>${esc(item.previous_color)}</td>
           <td><strong>${esc(displayColor)}</strong></td>
-          <td>${esc(item.product)}</td>
-          <td>${esc(scheduleSheen(item.sheen))}</td>
+          <td>${printedProductHtml(item, products, options)}</td>
+          <td>${esc(printedSheen(item, products, options))}</td>
         </tr>${paintNoteRow(item, showLocation ? 7 : 6)}`;
       }
       const change = markRevision ? paintRevisionChangeLabel(item, previousItems) : null;
@@ -150,8 +169,8 @@ function paintTableRows(
         <td>${esc(item.label)}</td>
         ${locationCell}
         <td><strong>${esc(displayColor)}</strong></td>
-        <td>${esc(item.product)}</td>
-        <td>${esc(scheduleSheen(item.sheen))}</td>
+        <td>${printedProductHtml(item, products, options)}</td>
+        <td>${esc(printedSheen(item, products, options))}</td>
         ${changeCell}
       </tr>${paintNoteRow(item, cols)}`;
     })
@@ -197,6 +216,8 @@ function paintItemRowsForPdf(
   isSub: boolean,
   previousItems: PaintItem[],
   showLocation: boolean,
+  products: PaintProduct[],
+  options: PaintTopcoatResolveOptions = {},
 ): string[][] {
   const markRevision = !isSub && previousItems.some((row) => row.color.trim() || row.label.trim());
   return items.map((item, i) => {
@@ -209,8 +230,8 @@ function paintItemRowsForPdf(
         ...location,
         item.previous_color.trim(),
         displayColor,
-        item.product.trim(),
-        scheduleSheen(item.sheen),
+        printedProduct(item, products, options),
+        printedSheen(item, products, options),
       ];
     }
     const row = [
@@ -218,8 +239,8 @@ function paintItemRowsForPdf(
       item.label.trim(),
       ...location,
       displayColor,
-      item.product.trim(),
-      scheduleSheen(item.sheen),
+      printedProduct(item, products, options),
+      printedSheen(item, products, options),
     ];
     if (markRevision) row.push(paintRevisionChangeLabel(item, previousItems) ?? "");
     return row;
@@ -260,6 +281,8 @@ function paintSectionColumns(
 export function buildPaintSubmittalSections(
   data: PaintSubmittalData,
   previousItems: PaintItem[] = [],
+  products: PaintProduct[] = [],
+  options: PaintTopcoatResolveOptions = {},
 ): SubmittalPdfFloorSection[] {
   const isSub = data.submittal_type === "substitution";
   const markRevision = !isSub && previousItems.some((row) => row.color.trim() || row.label.trim());
@@ -273,7 +296,7 @@ export function buildPaintSubmittalSections(
     if (items.length) {
       sections.push({
         ...paintSectionColumns(isSub, markRevision, showLocation),
-        rows: paintItemRowsForPdf(items, isSub, previousItems, showLocation),
+        rows: paintItemRowsForPdf(items, isSub, previousItems, showLocation, products, options),
         rowNotes: items.map(paintItemNote),
       });
     }
@@ -288,7 +311,7 @@ export function buildPaintSubmittalSections(
     sections.push({
       ...(isLead ? {} : { bannerSubject: data.subject, bannerSpec: spec }),
       ...paintSectionColumns(isSub, markRevision, showLocation),
-      rows: paintItemRowsForPdf(scoped, isSub, previousItems, showLocation),
+      rows: paintItemRowsForPdf(scoped, isSub, previousItems, showLocation, products, options),
       rowNotes: scoped.map(paintItemNote),
     });
   });
@@ -302,7 +325,9 @@ export async function downloadPaintSubmittal(
   branding: PrintBranding,
   previousItems: PaintItem[] = [],
   relatedNote?: string,
+  products: PaintProduct[] = [],
 ): Promise<void> {
+  const catalog = products.length ? products : await loadPaintProducts(null, { includeHidden: true });
   const filename = paintSubmittalFilename(
     project.job_name,
     project.job_number,
@@ -323,7 +348,9 @@ export async function downloadPaintSubmittal(
     revisionNote: data.revision_note,
     submittalType: data.submittal_type,
     relatedNote,
-    sections: buildPaintSubmittalSections(data, previousItems),
+    sections: buildPaintSubmittalSections(data, previousItems, catalog, {
+      storedOnly: isLockedPackageStatus(data.issue_status),
+    }),
   });
 }
 
@@ -334,17 +361,19 @@ export function buildPaintSubmittalHtml(
   branding: PrintBranding,
   saveFilename?: string,
   previousItems: PaintItem[] = [],
+  products: PaintProduct[] = [],
 ): string {
   const isSub = data.submittal_type === "substitution";
   const markRevision = !isSub && previousItems.some((row) => row.color.trim() || row.label.trim());
   const items = data.items.filter((i) => !i.pdf_hidden && (i.color.trim() || i.label.trim()));
   const specSections = paintSpecSectionsOf(data);
   const secondaryOn = paintSecondarySpecEnabled(data);
+  const printOptions = { storedOnly: isLockedPackageStatus(data.issue_status) };
   const tables = !secondaryOn
     ? items.length
       ? (() => {
           const showLocation = paintSpecShowFloor(data, 0);
-          return `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(items, isSub, previousItems, showLocation)}</tbody></table>`;
+          return `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(items, isSub, previousItems, showLocation, products, printOptions)}</tbody></table>`;
         })()
       : ""
     : specSections
@@ -353,7 +382,7 @@ export function buildPaintSubmittalHtml(
           if (!scoped.length) return "";
           const isLead = specIndex === 0;
           const showLocation = paintSpecShowFloor(data, specIndex);
-          const table = `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(scoped, isSub, previousItems, showLocation)}</tbody></table>`;
+          const table = `<table><thead>${paintTableHead(isSub, markRevision, showLocation)}</thead><tbody>${paintTableRows(scoped, isSub, previousItems, showLocation, products, printOptions)}</tbody></table>`;
           return isLead ? table : `${submittalSubjectSpecBannerHtml(data.subject, spec)}${table}`;
         })
         .join("");

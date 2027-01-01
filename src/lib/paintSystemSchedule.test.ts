@@ -219,7 +219,78 @@ test("a color with a top coat lists that clear on the packet product data", () =
   );
 });
 
-test("a saved packet list that omitted the top coat still shows the clear", () => {
+test("an item top coat lists that coat and keeps an old catalog pair when the item has none", () => {
+  const catalog = [
+    ...wolfGordonCatalog,
+    {
+      id: "bonding",
+      product: "Bonding Primer",
+      manufacturer: "WolfGordon",
+      sheens: ["Primer"],
+      is_primer: true,
+    },
+  ];
+  const oldItem = buildPaintSystemSchedule(
+    [item({ label: "P-3", product: "Solid Metal", manufacturer: "WolfGordon", sheen: "Satin", primer_override_id: null })],
+    catalog.map((product) => (product.id === "solid-metal" ? { ...product, paired_primer_id: "bonding" } : product)),
+    [],
+    "09 91 00",
+  );
+  assert.deepEqual(
+    oldItem?.products.map((product) => product.product),
+    ["Bonding Primer", "Solid Metal · No Sheen", "Ultra Clear · Satin"],
+  );
+
+  const clearItem = buildPaintSystemSchedule(
+    [
+      item({
+        label: "P-3",
+        product: "Solid Metal",
+        manufacturer: "WolfGordon",
+        sheen: "Satin",
+        color: "Silver",
+        primer_override_id: null,
+        topcoat_product: "Ultra Clear",
+        topcoat_type: "clear",
+        topcoat_sheen: "Gloss",
+      }),
+    ],
+    catalog.map((product) =>
+      product.id === "solid-metal" ? { ...product, paired_primer_id: "bonding", paired_topcoat_id: null } : product,
+    ),
+    [],
+    "09 91 00",
+  );
+  assert.deepEqual(
+    clearItem?.products.map((product) => `${product.use}|${product.product}`),
+    ["Primer for Solid Metal|Bonding Primer", "Finish|Solid Metal · Satin", "Top coat for Solid Metal|Ultra Clear · Gloss"],
+  );
+  assert.match(clearItem?.marks[0]?.product ?? "", /Clear top coat: Ultra Clear/);
+
+  const tintedItem = buildPaintSystemSchedule(
+    [
+      item({
+        label: "P-4",
+        product: "Solid Metal",
+        manufacturer: "WolfGordon",
+        sheen: "Satin",
+        color: "Silver",
+        primer_override_id: "none",
+        topcoat_product: "Ultra Clear",
+        topcoat_type: "tinted",
+        topcoat_sheen: "Gloss",
+      }),
+    ],
+    catalog,
+    [],
+    "09 91 00",
+  );
+  assert.equal(tintedItem?.products.find((product) => product.product.startsWith("Solid Metal"))?.use, "Intermediate");
+  assert.match(tintedItem?.marks[0]?.product ?? "", /Intermediate: Solid Metal/);
+  assert.equal(tintedItem?.marks[0]?.sheen, "Gloss");
+});
+
+test("a saved packet snapshot prints as stored and does not insert a catalog clear", () => {
   const sections = [
     section({ id: "solid", product: "Solid Metal", manufacturer: "WolfGordon", finish_type: "" }, { pds: true, sds: true }),
     section({ id: "clear", product: "Ultra Clear", manufacturer: "WolfGordon", finish_type: "Satin" }, { pds: true, sds: true }),
@@ -256,10 +327,8 @@ test("a saved packet list that omitted the top coat still shows the clear", () =
   );
   assert.deepEqual(
     schedule.products.map((product) => product.product),
-    ["Solid Metal · Satin", "Ultra Clear · Satin"],
+    ["Solid Metal · Satin"],
   );
-  assert.equal(schedule.products[1]?.use, "Top coat for Solid Metal");
-  assert.equal(schedule.products[1]?.tds, true);
 });
 
 test("a saved packet still lists a clear section when the catalog is unavailable", () => {
@@ -296,7 +365,11 @@ test("a saved packet still lists a clear section when the catalog is unavailable
     },
     sections,
   );
-  assert.equal(schedule.products.some((product) => product.product.startsWith("Ultra Clear")), true);
+  assert.equal(schedule.products.some((product) => product.product.startsWith("Ultra Clear")), false);
+  assert.deepEqual(
+    schedule.products.map((product) => product.product),
+    ["Solid Metal · Satin"],
+  );
 });
 
 test("a primer with VOC saved on the Primer sheen still prints that VOC", () => {

@@ -62,6 +62,15 @@ export type PaintItem = {
    * "none" is an explicit self-priming override. A uuid overrides to that primer.
    */
   primer_override_id?: string | null;
+  /**
+   * Top coat on this finish. A product name wins. "none" means no top coat.
+   * Blank follows the catalog pair when the row is a live draft.
+   */
+  topcoat_product?: string;
+  /** Clear leaves color on the finish. Tinted puts color on the top coat. */
+  topcoat_type?: PaintTopcoatType | "";
+  /** Sheen of the top coat product. */
+  topcoat_sheen?: string;
   /** When true, the row stays on the submittal but is left out of the downloaded PDF. */
   pdf_hidden?: boolean;
   /** PM special order. Stays on this paint package and gets a Material Tracker procurement row. */
@@ -74,6 +83,8 @@ export type PaintItem = {
 
 /** Stored primer_override_id when the finish is explicitly self-priming. */
 export const PAINT_PRIMER_OVERRIDE_NONE = "none";
+
+export type PaintTopcoatType = "clear" | "tinted";
 
 /** Order-form unit of measure (vendor-facing). */
 export type MaterialOrderUnit =
@@ -1042,6 +1053,11 @@ function normalizePrimerOverrideId(raw: unknown): string | null {
   return value || null;
 }
 
+function normalizeTopcoatType(raw: unknown, product: string): PaintTopcoatType | "" {
+  if (!product || product.toLowerCase() === "none") return "";
+  return raw === "tinted" ? "tinted" : "clear";
+}
+
 export function emptyPaintItem(): PaintItem {
   return {
     label: "",
@@ -1055,6 +1071,9 @@ export function emptyPaintItem(): PaintItem {
     spec_scope: "primary",
     spec_index: 0,
     primer_override_id: null,
+    topcoat_product: "",
+    topcoat_type: "",
+    topcoat_sheen: "",
     pdf_hidden: false,
     special_order: false,
     note: "",
@@ -1618,6 +1637,18 @@ export function normalizePaintSubmittal(raw: Partial<PaintSubmittalData> | null 
           ? 1
           : 0,
     primer_override_id: normalizePrimerOverrideId(i.primer_override_id),
+    topcoat_product: typeof i.topcoat_product === "string" ? i.topcoat_product.trim() : "",
+    topcoat_type: normalizeTopcoatType(
+      i.topcoat_type,
+      typeof i.topcoat_product === "string" ? i.topcoat_product.trim() : "",
+    ),
+    topcoat_sheen:
+      typeof i.topcoat_product === "string" &&
+      i.topcoat_product.trim() &&
+      i.topcoat_product.trim().toLowerCase() !== "none" &&
+      typeof i.topcoat_sheen === "string"
+        ? i.topcoat_sheen.trim()
+        : "",
     pdf_hidden: i.pdf_hidden === true,
     special_order: i.special_order === true,
     note: typeof i.note === "string" ? i.note : "",

@@ -1,4 +1,5 @@
 import { parseSheenSelection, type PaintProduct } from "./paintCatalog.js";
+import { effectivePaintTopcoat } from "./paintItemCoats";
 import { paintManufacturerFullName } from "./paintManufacturerName.js";
 import { formatRevisionTag, formatSubmittalNumberDisplay } from "./printCore.js";
 import { sectionHasAnyAttachment } from "./sdsSectionModel.js";
@@ -21,6 +22,12 @@ export type PaintPackageGroup = {
   primerFor?: string;
   /** Color product this top coat covers. Blank on a finish group. */
   topcoatFor?: string;
+  /** Item-level top coat on this finish group. Blank when the item has none. */
+  topcoatProduct?: string;
+  topcoatSheen?: string;
+  topcoatTinted?: boolean;
+  topcoatFromCatalog?: boolean;
+  topcoatNone?: boolean;
 };
 
 export type PaintPackageMerge = {
@@ -246,8 +253,17 @@ export function groupPaintItemsForPackage(
       color: item.color.trim(),
       location: item.floor.trim(),
     };
+    const topcoat = effectivePaintTopcoat(item, products);
+    const topcoatProduct = topcoat.product;
+    const topcoatSheen = topcoat.sheen;
+    const topcoatTinted = topcoat.type === "tinted";
     for (const sheen of paintSheenParts(item.sheen, catalogSheens)) {
-      const key = `${paintProductKey(packetManufacturer, item.product, sheen)}|${norm(specSection)}`;
+      const topcoatKey = topcoatProduct
+        ? `|tc:${norm(topcoatProduct)}|${topcoatTinted ? "tinted" : "clear"}|${norm(topcoatSheen)}|${topcoat.fromCatalog ? "catalog" : "item"}`
+        : topcoat.source === "none"
+          ? "|tc:none"
+          : "";
+      const key = `${paintProductKey(packetManufacturer, item.product, sheen)}|${norm(specSection)}${topcoatKey}`;
       let index = indexByKey.get(key);
       if (index === undefined) {
         index = groups.length;
@@ -259,6 +275,11 @@ export function groupPaintItemsForPackage(
           sheen,
           specSection,
           marks: [],
+          ...(topcoatProduct
+            ? { topcoatProduct, topcoatSheen, topcoatTinted, topcoatFromCatalog: topcoat.fromCatalog }
+            : topcoat.source === "none"
+              ? { topcoatNone: true }
+              : {}),
         });
       }
       groups[index]!.marks.push(mark);

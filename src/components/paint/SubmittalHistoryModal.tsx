@@ -6,6 +6,9 @@ import type {
   WallcoveringItem,
 } from "../../types/tradeDocuments";
 import { formatSubmittalHistoryLabel } from "../../lib/submittalHistory";
+import { paintItemHasTopcoat, paintItemPrintedProduct, paintItemPrintedSheen } from "../../lib/paintItemCoats";
+
+const HISTORY_TOPCOAT = { storedOnly: true };
 import type { SubmittalScope } from "../../lib/submittalHistory";
 
 type Props = {
@@ -155,8 +158,10 @@ export function SubmittalHistoryModal({
                         <td>{item.floor}</td>
                         <td>{item.previous_color}</td>
                         <td>{item.color}</td>
-                        <td>{item.product}</td>
-                        <td>{item.sheen}</td>
+                        <td style={{ whiteSpace: "pre-line" }}>
+                          {paintItemHasTopcoat(item, [], HISTORY_TOPCOAT) ? paintItemPrintedProduct(item, [], HISTORY_TOPCOAT) : item.product}
+                        </td>
+                        <td>{paintItemHasTopcoat(item, [], HISTORY_TOPCOAT) ? paintItemPrintedSheen(item, [], HISTORY_TOPCOAT) : item.sheen}</td>
                       </tr>
                     ))}
                   </tbody>

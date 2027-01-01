@@ -11,8 +11,6 @@ import {
   primerOverrideAfterProductChange,
   searchPaintColors,
   findCatalogPaintProduct,
-  paintProductTopcoat,
-  sheensForPaintProduct,
   shouldSkipColorLookup,
   type PaintColorMatch,
   type PaintColorsDb,
@@ -25,6 +23,17 @@ import {
   type PaintRevisionChange,
 } from "../../types/tradeDocuments";
 import { paintItemProductVendor } from "../../lib/paintPackageLink";
+import {
+  applyPaintTopcoatChoice,
+  effectivePaintTopcoat,
+  isPaintTopcoatNone,
+  paintItemCoatLine,
+  paintItemCoatOrder,
+  paintItemHasTopcoat,
+  sheensForPaintItem,
+  storedPaintTopcoat,
+  topcoatSheensForProduct,
+} from "../../lib/paintItemCoats";
 import { ProductPicker, type ProductPickerOption } from "../settings/ProductPicker";
 import { ColorLookupModal } from "./ColorLookupModal";
 import { PaintProductSelect, PaintSheenSelect } from "./PaintFieldSelects";
@@ -45,6 +54,7 @@ type Props = {
   showFloor: boolean;
   revisionChange?: PaintRevisionChange | null;
   autoLabel: boolean;
+  locked?: boolean;
   dragging: boolean;
   dragOver: boolean;
   onChange: (patch: Partial<PaintItem>) => void;
@@ -362,7 +372,7 @@ function SearchIcon() {
   );
 }
 
-type SystemBadgeState = "paired" | "changed" | "none";
+type SystemBadgeState = "used" | "changed" | "none";
 
 function catalogPickerVendor(product: PaintProduct): string {
   return product.category?.trim() || product.manufacturer.trim();
@@ -390,8 +400,9 @@ function uniquePickerOptions(
 }
 
 function primerBadgeState(primer: ReturnType<typeof paintItemPrimerView>): SystemBadgeState {
-  if (primer.tag === "override") return "changed";
-  if (primer.tag === "paired") return "paired";
+  if (!primer.show) return "none";
+  if (primer.tag === "override" && primer.selectValue !== PAINT_PRIMER_OVERRIDE_NONE) return "changed";
+  if (primer.tag === "paired") return "used";
   return "none";
 }
 
@@ -407,38 +418,82 @@ function systemTooltip(
   const primerPart = !primer.show
     ? "Primer: none"
     : primer.tag === "paired"
-      ? `Primer: ${primerName} (paired)`
-      : primer.tag === "override"
-        ? `Primer: ${primerName} (changed)`
+      ? `Primer: ${primerName}`
+      : primer.tag === "override" && primer.selectValue !== PAINT_PRIMER_OVERRIDE_NONE
+        ? `Primer: ${primerName}`
         : "Primer: none";
-  const topcoatPart = topcoatName ? `Top coat: ${topcoatName} (paired)` : "Top coat: none";
+  const topcoatPart = topcoatName ? `Top coat: ${topcoatName}` : "Top coat: none";
   return `${primerPart} / ${topcoatPart}`;
+}
+
+type CoatDraft = {
+  primerOverrideId: string | null;
+  topcoatProduct: string;
+  topcoatType: "clear" | "tinted";
+  topcoatSheen: string;
+  rowSheen: string;
+};
+
+function draftFromItem(item: PaintItem): CoatDraft {
+  return {
+    primerOverrideId: item.primer_override_id ?? null,
+    topcoatProduct: storedPaintTopcoat(item),
+    topcoatType: item.topcoat_type === "tinted" ? "tinted" : "clear",
+    topcoatSheen: item.topcoat_sheen?.trim() ?? "",
+    rowSheen: item.sheen.trim(),
+  };
+}
+
+function itemFromDraft(item: PaintItem, draft: CoatDraft): PaintItem {
+  const stored = draft.topcoatProduct.trim();
+  return {
+    ...item,
+    sheen: draft.rowSheen,
+    primer_override_id: draft.primerOverrideId,
+    topcoat_product: stored,
+    topcoat_type: stored && !isPaintTopcoatNone(stored) ? draft.topcoatType : "",
+    topcoat_sheen: draft.topcoatSheen,
+  };
 }
 
 function PaintSystemField({
   item,
   products,
+  sheenOptions,
   index,
+  locked,
   onChange,
 }: {
   item: PaintItem;
   products: PaintProduct[];
+  sheenOptions: string[];
   index: number;
+  locked: boolean;
   onChange: (patch: Partial<PaintItem>) => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const primer = useMemo(() => paintItemPrimerView(item, products), [item, products]);
+  const [draft, setDraft] = useState<CoatDraft>(() => draftFromItem(item));
+  const preview = useMemo(() => itemFromDraft(item, draft), [draft, item]);
+  const draftTopcoat = useMemo(
+    () => effectivePaintTopcoat(preview, products, { storedOnly: locked }),
+    [locked, preview, products],
+  );
+  const primer = useMemo(() => paintItemPrimerView(preview, products), [preview, products]);
+  const savedPrimer = useMemo(() => paintItemPrimerView(item, products), [item, products]);
   const catalog = useMemo(
     () => findCatalogPaintProduct(products, item.product, item.manufacturer),
     [item.manufacturer, item.product, products],
   );
-  const topcoat = useMemo(() => paintProductTopcoat(catalog, products), [catalog, products]);
-  const topcoatName = topcoat?.product.trim() ?? "";
-  const tooltip = systemTooltip(primer, topcoatName);
-  const primerState = primer.show ? primerBadgeState(primer) : "none";
-  const topcoatState: SystemBadgeState = topcoatName ? "paired" : "none";
+  const resolve = { storedOnly: locked };
+  const savedTopcoat = useMemo(
+    () => effectivePaintTopcoat(item, products, resolve),
+    [item, locked, products],
+  );
+  const tooltip = systemTooltip(savedPrimer, savedTopcoat.product);
+  const primerState = savedPrimer.show ? primerBadgeState(savedPrimer) : "none";
+  const topcoatState: SystemBadgeState = paintItemHasTopcoat(item, products, resolve) ? "used" : "none";
   const pairedPrimerId =
     catalog?.paired_primer_id && paintPrimers(products).some((row) => row.id === catalog.paired_primer_id)
       ? catalog.paired_primer_id
@@ -447,23 +502,68 @@ function PaintSystemField({
     primer.selectValue === PAINT_PRIMER_OVERRIDE_NONE
       ? PAINT_PRIMER_OVERRIDE_NONE
       : primer.selectValue || pairedPrimerId;
-  const primerDiffers = Boolean((item.primer_override_id ?? "").trim());
   const ownVendor = catalog ? catalogPickerVendor(catalog) : item.manufacturer.trim();
   const primerOptions = useMemo(() => {
     const options = uniquePickerOptions(products, (product) => Boolean(product.is_primer), primerValue);
     options.push({ id: PAINT_PRIMER_OVERRIDE_NONE, name: "None (self-priming)", vendor: "" });
     return options;
   }, [primerValue, products]);
-  const topcoatOptions = useMemo(
-    () => uniquePickerOptions(products, (product) => product.id !== catalog?.id, catalog?.paired_topcoat_id ?? ""),
-    [catalog?.id, catalog?.paired_topcoat_id, products],
+  const displayedTopcoatName = draftTopcoat.product;
+  const topcoatProduct = products.find((product) => product.product.trim() === displayedTopcoatName);
+  const topcoatOptions = useMemo(() => {
+    const options = uniquePickerOptions(products, (product) => product.id !== catalog?.id, topcoatProduct?.id ?? "");
+    const saved = storedPaintTopcoat(preview);
+    const savedMissing = Boolean(saved && !isPaintTopcoatNone(saved) && !products.some((product) => product.product.trim() === saved));
+    if (savedMissing) {
+      options.unshift({ id: "__saved_topcoat__", name: saved, vendor: "" });
+    }
+    return savedMissing ? options : [{ id: "__no_topcoat__", name: "No top coat", vendor: ownVendor }, ...options];
+  }, [catalog?.id, ownVendor, preview, products, topcoatProduct?.id]);
+  const topcoatSheens = useMemo(
+    () => (displayedTopcoatName ? topcoatSheensForProduct(products, displayedTopcoatName, sheenOptions) : []),
+    [displayedTopcoatName, products, sheenOptions],
   );
-  const title = `${item.label.trim() || `Row ${index + 1}`} · ${item.product.trim() || "No product"}`;
+  const coatOrder = useMemo(
+    () => paintItemCoatOrder(preview, products, { storedOnly: locked }),
+    [locked, preview, products],
+  );
+  const topcoatChip = draftTopcoat.fromCatalog
+    ? "From catalog"
+    : draftTopcoat.source === "item" && !draftTopcoat.inCatalog
+      ? "Not in catalog"
+      : "";
+  const catalogPairId = catalog?.paired_topcoat_id ?? "";
+  const topcoatPickerValue = !displayedTopcoatName
+    ? "__no_topcoat__"
+    : topcoatProduct?.id ?? (draftTopcoat.inCatalog ? "" : "__saved_topcoat__");
+  const title = `${item.label.trim() || `Row ${index + 1}`} primer and top coat`;
+  const subtitle = [item.product.trim(), item.color.trim()].filter(Boolean).join(", ");
+  const chip =
+    primer.tag === "paired" ? "Paired" : primer.tag === "override" ? "Override" : primer.tag === "missing" ? "None set" : "";
 
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(false);
     if (restoreFocus) buttonRef.current?.focus();
   }, []);
+
+  function openPopup() {
+    setDraft(draftFromItem(item));
+    setOpen(true);
+  }
+
+  function applyAndClose() {
+    if (!locked) {
+      const next = itemFromDraft(item, draft);
+      onChange({
+        primer_override_id: next.primer_override_id ?? null,
+        topcoat_product: next.topcoat_product ?? "",
+        topcoat_type: next.topcoat_product && !isPaintTopcoatNone(next.topcoat_product) ? next.topcoat_type ?? "" : "",
+        topcoat_sheen: next.topcoat_product && !isPaintTopcoatNone(next.topcoat_product) ? next.topcoat_sheen ?? "" : "",
+        sheen: next.sheen,
+      });
+    }
+    close(true);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -481,9 +581,28 @@ function PaintSystemField({
       event.preventDefault();
       close(true);
     }
+    function onTab(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Tab" || !popupRef.current) return;
+      if (document.querySelector(".product-picker-panel")) return;
+      const nodes = [...popupRef.current.querySelectorAll<HTMLElement>("button, [href], input, select, textarea")].filter(
+        (node) => !node.hasAttribute("disabled") && node.tabIndex !== -1,
+      );
+      if (!nodes.length) return;
+      const first = nodes[0]!;
+      const last = nodes[nodes.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
     document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onTab);
     return () => {
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onTab);
     };
   }, [close, open]);
 
@@ -494,10 +613,10 @@ function PaintSystemField({
         type="button"
         className="paint-system-btn"
         aria-label={tooltip}
+        title={tooltip}
         aria-haspopup="dialog"
         aria-expanded={open}
-        data-tip={tooltip}
-        onClick={() => (open ? close(true) : setOpen(true))}
+        onClick={() => (open ? close(true) : openPopup())}
       >
         <span className={`paint-system-badge paint-system-badge--${primerState}`} aria-hidden="true">
           P
@@ -524,46 +643,179 @@ function PaintSystemField({
               aria-labelledby={`paint-system-title-${index}`}
               onClick={(event) => event.stopPropagation()}
             >
-              <h3 id={`paint-system-title-${index}`} className="paint-system-popup-title">{title}</h3>
+              <div className="paint-system-popup-head">
+                <div>
+                  <h3 id={`paint-system-title-${index}`} className="paint-system-popup-title">{title}</h3>
+                  {subtitle ? <p className="paint-system-popup-subtitle">{subtitle}</p> : null}
+                </div>
+                <button type="button" className="btn btn-ghost btn-small" aria-label="Close" onClick={() => close(true)}>
+                  ×
+                </button>
+              </div>
               {primer.show ? (
-                <label className="paint-system-popup-field">
+                <div className="paint-system-popup-field">
                   <span>Primer</span>
-                  <ProductPicker
-                    options={primerOptions}
-                    value={primerValue}
-                    ownVendor={ownVendor}
-                    label={`Primer row ${index + 1}`}
-                    emptyLabel={primer.firstLabel}
-                    onChange={(value) => {
-                      if (!value || value === pairedPrimerId) onChange({ primer_override_id: null });
-                      else onChange({ primer_override_id: value });
-                    }}
-                  />
-                </label>
+                  <div className="paint-system-popup-primer">
+                    <ProductPicker
+                      options={primerOptions}
+                      value={primerValue}
+                      ownVendor={ownVendor}
+                      label={`Primer row ${index + 1}`}
+                      emptyLabel={primer.firstLabel}
+                      disabled={locked}
+                      onChange={(value) => {
+                        setDraft((current) => ({
+                          ...current,
+                          primerOverrideId: !value || value === pairedPrimerId ? null : value,
+                        }));
+                      }}
+                    />
+                    {chip ? <span className={`paint-primer-tag paint-primer-tag--${primer.tag}`}>{chip}</span> : null}
+                  </div>
+                </div>
               ) : null}
-              <label className="paint-system-popup-field">
+              <div className="paint-system-popup-field">
                 <span>Top coat</span>
+                <div className="paint-system-popup-primer">
                 <ProductPicker
                   options={topcoatOptions}
-                  value={catalog?.paired_topcoat_id ?? ""}
+                  value={topcoatPickerValue}
                   ownVendor={ownVendor}
                   label={`Top coat row ${index + 1}`}
-                  emptyLabel="None"
-                  disabled
-                  onChange={() => undefined}
+                  emptyLabel="No top coat"
+                  disabled={locked}
+                  onChange={(id) => {
+                    setDraft((current) => {
+                      const currentItem = itemFromDraft(item, current);
+                      if (id === "__no_topcoat__" || !id) {
+                        const next = applyPaintTopcoatChoice(currentItem, products, "none");
+                        return { ...current, ...next, topcoatType: "clear", rowSheen: next.sheen };
+                      }
+                      if (id === catalogPairId) {
+                        const next = applyPaintTopcoatChoice(currentItem, products, "catalog");
+                        return { ...current, ...next, topcoatType: "clear", rowSheen: next.sheen };
+                      }
+                      const product = products.find((row) => row.id === id);
+                      const name = product?.product.trim() ?? displayedTopcoatName;
+                      const next = applyPaintTopcoatChoice(currentItem, products, { name, type: current.topcoatType });
+                      return { ...current, ...next, rowSheen: next.sheen, topcoatType: next.topcoat_type === "tinted" ? "tinted" : "clear" };
+                    });
+                  }}
                 />
-              </label>
+                {topcoatChip ? <span className="paint-primer-tag paint-primer-tag--paired">{topcoatChip}</span> : null}
+                </div>
+              </div>
+              {displayedTopcoatName ? (
+                <>
+                  <div className="paint-system-popup-field">
+                    <span>Type</span>
+                    <div className="paint-system-type" role="group" aria-label="Top coat type">
+                      <button
+                        type="button"
+                        className={`paint-toggle-btn${draftTopcoat.type !== "tinted" ? " is-on" : ""}`}
+                        aria-pressed={draftTopcoat.type !== "tinted"}
+                        disabled={locked}
+                        onClick={() =>
+                          setDraft((current) => {
+                            if (draftTopcoat.fromCatalog) return { ...current, topcoatType: "clear" };
+                            return { ...current, topcoatType: "clear", topcoatProduct: displayedTopcoatName };
+                          })
+                        }
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        className={`paint-toggle-btn${draftTopcoat.type === "tinted" ? " is-on" : ""}`}
+                        aria-pressed={draftTopcoat.type === "tinted"}
+                        disabled={locked}
+                        onClick={() =>
+                          setDraft((current) => {
+                            const currentItem = itemFromDraft(item, current);
+                            if (!draftTopcoat.fromCatalog) return { ...current, topcoatType: "tinted" };
+                            const next = applyPaintTopcoatChoice(currentItem, products, {
+                              name: displayedTopcoatName,
+                              type: "tinted",
+                            });
+                            return {
+                              ...current,
+                              ...next,
+                              rowSheen: next.sheen,
+                              topcoatType: "tinted",
+                            };
+                          })
+                        }
+                      >
+                        Tinted
+                      </button>
+                    </div>
+                    <p className="paint-system-popup-help">
+                      {draftTopcoat.type === "tinted"
+                        ? "Top coat takes the color. Main product becomes the intermediate."
+                        : "Color stays on the main product."}
+                    </p>
+                  </div>
+                  <label className="paint-system-popup-field">
+                    <span>Top coat sheen</span>
+                    <select
+                      className="paint-field-select"
+                      value={draftTopcoat.fromCatalog ? draft.rowSheen : draft.topcoatSheen}
+                      disabled={locked}
+                      aria-label={`Top coat sheen row ${index + 1}`}
+                      onChange={(event) =>
+                        setDraft((current) =>
+                          draftTopcoat.fromCatalog
+                            ? { ...current, rowSheen: event.target.value }
+                            : { ...current, topcoatSheen: event.target.value },
+                        )
+                      }
+                    >
+                      <option value="">Select sheen</option>
+                      {topcoatSheens.map((sheen) => (
+                        <option key={sheen} value={sheen}>
+                          {sheen}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              ) : null}
+              <div className="paint-system-popup-order">
+                <span>Coat order on submittal</span>
+                <ol>
+                  {coatOrder.map((step) => (
+                    <li key={`${step.role}-${step.product}`}>{paintItemCoatLine(step)}</li>
+                  ))}
+                </ol>
+              </div>
               <div className="paint-system-popup-actions">
-                {primerDiffers ? (
+                {draftTopcoat.hasCatalogPair && storedPaintTopcoat(preview) && !locked ? (
                   <button
                     type="button"
                     className="btn btn-secondary btn-small"
-                    onClick={() => onChange({ primer_override_id: null })}
+                    onClick={() =>
+                      setDraft((current) => {
+                        const next = applyPaintTopcoatChoice(itemFromDraft(item, current), products, "catalog");
+                        return { ...current, ...next, topcoatType: "clear", rowSheen: next.sheen };
+                      })
+                    }
+                  >
+                    Use catalog top coat
+                  </button>
+                ) : null}
+                {primer.show && Boolean((draft.primerOverrideId ?? "").trim()) && !locked ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-small"
+                    onClick={() => setDraft((current) => ({ ...current, primerOverrideId: null }))}
                   >
                     Reset to paired
                   </button>
                 ) : null}
-                <button type="button" className="btn btn-primary btn-small" onClick={() => close(true)}>
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => close(true)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-primary btn-small" onClick={applyAndClose} disabled={locked}>
                   Done
                 </button>
               </div>
@@ -587,6 +839,7 @@ export function PaintItemRow({
   showFloor,
   revisionChange = null,
   autoLabel,
+  locked = false,
   dragging,
   dragOver,
   onChange,
@@ -646,8 +899,8 @@ export function PaintItemRow({
   const missingColor = !item.color.trim();
   const missingSheen = !item.sheen.trim();
   const productSheens = useMemo(
-    () => sheensForPaintProduct(products, item.product, sheenOptions),
-    [item.product, products, sheenOptions],
+    () => sheensForPaintItem(item, catalogProducts?.length ? catalogProducts : products, sheenOptions, { storedOnly: locked }),
+    [catalogProducts, item, locked, products, sheenOptions],
   );
   const noteOn = item.show_note === true;
   const noteSeeded = useRef(false);
@@ -762,7 +1015,12 @@ export function PaintItemRow({
             products={products}
             ariaLabel={`Product row ${index + 1}`}
             onChange={(productName, manufacturer) => {
-              const nextOptions = sheensForPaintProduct(products, productName, sheenOptions);
+              const nextOptions = sheensForPaintItem(
+                { ...item, product: productName, manufacturer },
+                catalogProducts?.length ? catalogProducts : products,
+                sheenOptions,
+                { storedOnly: locked },
+              );
               const kept = parseSheenSelection(item.sheen, nextOptions).filter((sheen) =>
                 nextOptions.some((option) => option.toLowerCase() === sheen.toLowerCase()),
               );
@@ -785,7 +1043,9 @@ export function PaintItemRow({
           <PaintSystemField
             item={item}
             products={catalogProducts?.length ? catalogProducts : products}
+            sheenOptions={sheenOptions}
             index={index}
+            locked={locked}
             onChange={onChange}
           />
         </div>
