@@ -311,7 +311,7 @@ test("the work window scores Monday as a noon pull-off and ignores rain outside 
 
   const overnight = scoreWorkWindow(strip([[5, 95], [6, 5], [9, 10], [14, 0], [15, 90], [17, 80]]));
   assert.equal(overnight.verdict, "go");
-  assert.equal(overnight.note, "Dry through the work window.");
+  assert.equal(overnight.note, "Low rain chance through the work window.");
 
   const early = scoreWorkWindow(strip([[6, 70], [7, 20], [12, 10]]));
   assert.equal(early.note, "Rain likely from the start. Consider holding.");
