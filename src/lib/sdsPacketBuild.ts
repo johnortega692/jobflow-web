@@ -1867,6 +1867,7 @@ export async function buildSdsPacketPdf(
         extras.paint.items,
         packet.sections,
         extras.paint.otherPackageSections ?? [],
+        extras.paint.products,
       )
     : [];
   const builtSchedule = !packet.paint_schedule && extras?.paint
