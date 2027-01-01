@@ -61,3 +61,9 @@ verify_jwt = false
 
 [functions.field-tools-letterhead-logo]
 verify_jwt = false
+
+[functions.manpower-read-agreement]
+enabled = true
+verify_jwt = false
+import_map = "./functions/manpower-read-agreement/deno.json"
+entrypoint = "./functions/manpower-read-agreement/index.ts"

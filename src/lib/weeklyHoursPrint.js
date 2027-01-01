@@ -1,0 +1,149 @@
+/** Matches Plan week: one person is one 8-hour day. */
+const HOURS_PER_PERSON = 8;
+const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function isoParts(iso) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!match)
+        return null;
+    return { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) };
+}
+function addDays(iso, days) {
+    const parts = isoParts(iso);
+    if (!parts)
+        return iso;
+    const date = new Date(parts.y, parts.m - 1, parts.d + days);
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+export function printWeekDayIsos(mondayIso) {
+    return Array.from({ length: 7 }, (_, index) => addDays(mondayIso, index));
+}
+export function printWeekLabel(mondayIso) {
+    const parts = isoParts(mondayIso);
+    if (!parts)
+        return mondayIso;
+    return `${parts.m}/${parts.d}`;
+}
+export function printDateLabel(iso) {
+    const parts = isoParts(iso);
+    if (!parts)
+        return iso;
+    return `${parts.m}/${parts.d}/${parts.y}`;
+}
+export function weeklyPrintPhaseLabel(phase) {
+    const code = phase.costCode.trim();
+    const name = phase.name.trim();
+    if (code && name && name !== code)
+        return `${code}  ${name}`;
+    return code || name || phase.id;
+}
+/** Hours, or people where 8 hours is one person. */
+export function weeklyPrintQuantity(hours, measure) {
+    if (!(hours > 0) || !Number.isFinite(hours))
+        return 0;
+    if (measure === "people")
+        return hours / HOURS_PER_PERSON;
+    return hours;
+}
+/** 1 person is 8 hours. 1.5 is 12 hours. */
+export const PEOPLE_PRINT_KEY = "1 person = 8 hours. 0.5 person = 4 hours.";
+export function formatWeeklyPrintQuantity(value, measure = "hours") {
+    if (!(value > 0) || !Number.isFinite(value))
+        return "";
+    if (measure === "people") {
+        const hours = Math.round(value * HOURS_PER_PERSON);
+        if (hours <= 0)
+            return "";
+        const people = hours / HOURS_PER_PERSON;
+        return String(people);
+    }
+    const rounded = Math.round(value * 100) / 100;
+    if (Number.isInteger(rounded))
+        return String(rounded);
+    const tenth = Math.round(rounded * 10) / 10;
+    if (Math.abs(tenth - rounded) < 0.001)
+        return tenth.toFixed(1);
+    return rounded.toFixed(2);
+}
+/** People totals keep the headcount and add the hours those people represent. */
+export function formatWeeklyPrintTotal(value, measure) {
+    const shown = formatWeeklyPrintQuantity(value, measure);
+    if (!shown || measure !== "people")
+        return shown;
+    const hours = Math.round(value * HOURS_PER_PERSON);
+    return `${shown} (${hours}h)`;
+}
+function dayHoursForCell(cell) {
+    const days = [0, 0, 0, 0, 0, 0, 0];
+    if (!cell || !(cell.hours > 0))
+        return { days, seeded: false };
+    if (cell.dayHours && cell.dayHours.length === 7) {
+        for (let i = 0; i < 7; i += 1) {
+            const hours = cell.dayHours[i] ?? 0;
+            days[i] = Number.isFinite(hours) && hours > 0 ? hours : 0;
+        }
+        return { days, seeded: false };
+    }
+    days[0] = cell.hours;
+    return { days, seeded: true };
+}
+export function weekdayShort(dayIndex) {
+    return WEEKDAY[dayIndex] ?? "";
+}
+export function buildWeeklyHoursGrid(input) {
+    const holidaySet = new Set(input.holidays);
+    const rainSet = new Set(input.rainDays ?? []);
+    const delaySet = new Set(input.delayDays ?? []);
+    const cells = new Map(input.cells.map((cell) => [`${cell.phaseId}|${cell.weekStartIso}`, cell]));
+    const columns = [];
+    for (const weekStart of input.weekStarts) {
+        const isos = printWeekDayIsos(weekStart);
+        if (input.layout === "week") {
+            columns.push({
+                weekStart,
+                dayIndex: null,
+                weekend: false,
+                holiday: isos.some((iso) => holidaySet.has(iso)),
+                rain: isos.some((iso) => rainSet.has(iso)),
+                delay: isos.some((iso) => delaySet.has(iso)),
+            });
+            continue;
+        }
+        isos.forEach((iso, dayIndex) => {
+            columns.push({
+                weekStart,
+                dayIndex,
+                weekend: dayIndex >= 5,
+                holiday: holidaySet.has(iso),
+                rain: rainSet.has(iso),
+                delay: delaySet.has(iso),
+            });
+        });
+    }
+    let seededMonday = false;
+    const rows = input.phases.map((phase) => {
+        const values = columns.map((column) => {
+            const cell = cells.get(`${phase.id}|${column.weekStart}`);
+            if (column.dayIndex == null)
+                return weeklyPrintQuantity(cell?.hours ?? 0, input.measure);
+            const { days, seeded } = dayHoursForCell(cell);
+            if (seeded)
+                seededMonday = true;
+            return weeklyPrintQuantity(days[column.dayIndex] ?? 0, input.measure);
+        });
+        const total = values.reduce((sum, value) => sum + value, 0);
+        return { phaseId: phase.id, label: weeklyPrintPhaseLabel(phase), values, total };
+    });
+    const columnTotals = columns.map((_, index) => rows.reduce((sum, row) => sum + (row.values[index] ?? 0), 0));
+    const grandTotal = rows.reduce((sum, row) => sum + row.total, 0);
+    return {
+        measure: input.measure,
+        layout: input.layout,
+        columns,
+        rows,
+        columnTotals,
+        grandTotal,
+        seededMonday: input.layout === "days" && seededMonday,
+    };
+}

@@ -1,0 +1,15 @@
+import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { Link } from "react-router-dom";
+import { DashboardTablerIcon } from "../jobinfo/DashboardTablerIcon";
+import { formatProjectUpdatedShort, } from "../../lib/projectListSummary";
+export function ProjectsAttentionCard({ spotlight, desktop = false }) {
+    if (desktop && spotlight.kind === "clear")
+        return null;
+    if (spotlight.kind === "clear") {
+        return (_jsxs("div", { className: "projects-attention-card projects-attention-card--clear", role: "status", children: [_jsxs("div", { className: "projects-attention-card-main", children: [_jsxs("div", { className: "projects-attention-card-eyebrow", children: [_jsx(DashboardTablerIcon, { name: "check", size: 14 }), "All clear"] }), _jsx("span", { className: "projects-attention-card-title", children: "No open attention flags" }), _jsxs("span", { className: "projects-attention-card-meta muted small", children: [spotlight.projectCount, " active job", spotlight.projectCount === 1 ? "" : "s", " running clean"] })] }), _jsxs("div", { className: "projects-attention-card-stat", children: [_jsx("span", { className: "projects-attention-card-stat-label muted small", children: "Open flags" }), _jsx("strong", { className: "projects-attention-card-stat-value", children: "0" })] })] }));
+    }
+    const { project, summary, totalFlags, jobCount, daysStale } = spotlight;
+    const title = `${project.job_number} — ${project.job_name || "Untitled job"}`;
+    const staleLabel = daysStale === 0 ? "updated today" : `${daysStale}d stale`;
+    return (_jsxs(Link, { className: `projects-attention-card${desktop ? " projects-attention-card--bar" : ""}`, to: `/projects/${project.id}`, title: `Most attention needed · last updated ${formatProjectUpdatedShort(project.updated_at)}`, children: [_jsxs("div", { className: "projects-attention-card-main", children: [_jsxs("div", { className: "projects-attention-card-eyebrow", children: [_jsx(DashboardTablerIcon, { name: "flag", size: 14 }), "Most attention"] }), desktop ? (_jsxs(_Fragment, { children: [_jsx("span", { className: "projects-attention-card-job", children: project.job_number }), _jsx("span", { className: "projects-attention-card-title", children: project.job_name || "Untitled job" })] })) : _jsx("span", { className: "projects-attention-card-title", children: title }), _jsxs("span", { className: "projects-attention-card-flags-pill", children: [summary.attentionCount, " flag", summary.attentionCount === 1 ? "" : "s"] }), _jsxs("span", { className: "projects-attention-card-meta muted small", children: [summary.submittalStage, " \u00B7 ", staleLabel] })] }), _jsxs("div", { className: "projects-attention-card-stat", children: [_jsx("span", { className: "projects-attention-card-stat-label muted small", children: "Open flags" }), _jsx("strong", { className: "projects-attention-card-stat-value", children: totalFlags }), _jsxs("span", { className: "muted small", children: ["\u00B7 ", jobCount, " job", jobCount === 1 ? "" : "s"] })] })] }));
+}

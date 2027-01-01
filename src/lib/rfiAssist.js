@@ -1,0 +1,24 @@
+async function readApiJson(res) {
+    const text = await res.text();
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        const snippet = text.trim().slice(0, 160);
+        throw new Error(snippet || `AI assist failed (${res.status})`);
+    }
+}
+import { authFetch } from "./apiAuth";
+export async function requestRfiAssist(input) {
+    const res = await authFetch("/api/rfi-assist", {
+        method: "POST",
+        body: JSON.stringify(input),
+    });
+    const body = await readApiJson(res);
+    if (!res.ok) {
+        throw new Error(body.error ?? `AI assist failed (${res.status})`);
+    }
+    if (!body.question?.trim())
+        throw new Error("AI returned an empty request.");
+    return body;
+}
